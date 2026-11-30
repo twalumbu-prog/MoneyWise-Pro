@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { revalueOrg } from './investmentRevaluation.service';
+import { revalueOrg, revalueTarget } from './investmentRevaluation.service';
 
 /**
  * Portal confirmations. The investment company's own portal (e.g. Longhorn's) is the source of truth for what an investor holds. The investor
@@ -80,6 +80,8 @@ export async function recordTotals(orgId: string, userId: string, b: PortalTotal
     if (error) throw new Error(error.message);
 
     const ledger = await revalueOrg(orgId, userId).catch((e: any) => { console.error('[Portal] revaluation failed:', e?.message ?? e); return null; });
+    // A confirmed price is the company's price for everyone, so every other investor in this company gets their gain booked too.
+    await revalueTarget(fund.investment_target_id).catch((e: any) => console.error('[Portal] revaluing other holders failed:', e?.message ?? e));
     return {
         fund: fund.name, asOf, nav: r6(nav), ledger,
         checks: {
@@ -133,6 +135,7 @@ export async function recordOrderBook(orgId: string, userId: string, b: { target
     }
     const notInPortal = order.filter((o) => !used.has(o.id)).map((o) => ({ investmentId: o.id, date: o.date, amount: o.amount }));
     const ledger = await revalueOrg(orgId, userId).catch((e: any) => { console.error('[Portal] revaluation failed:', e?.message ?? e); return null; });
+    await revalueTarget(fund.investment_target_id).catch((e: any) => console.error('[Portal] revaluing other holders failed:', e?.message ?? e));
     return { fund: fund.name, ledger, matched, missingInMoneywise, notInPortal, allTied: missingInMoneywise.length === 0 && notInPortal.length === 0 };
 }
 
