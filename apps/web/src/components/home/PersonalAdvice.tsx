@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatKwacha, reportService, savingsService, scheduleService } from 'core';
 import { useAuth } from '../../context/AuthContext';
 
@@ -225,29 +225,25 @@ export const PersonalAdvice: React.FC<Props> = ({ totalBalance, walletCount, cou
 
     return (
         <div
-            className="rounded-2xl bg-[#E8F0FE] p-4 text-[#1F1F1F]"
+            className="flex flex-col rounded-2xl bg-[#E8F0FE] p-4 text-[#1F1F1F] lg:h-full lg:overflow-hidden"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
             onBlur={() => setPaused(false)}
         >
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1967D2]">
-                <Sparkles size={12} />
-                Advice for you
-            </div>
-            <div className={`min-h-[84px] transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} aria-live="polite">
-                <p className="text-[13px] leading-relaxed text-[#1F1F1F]">{current.text}</p>
+            <div className={`min-h-[84px] lg:min-h-0 lg:flex-1 lg:overflow-hidden flex flex-col transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`} aria-live="polite">
+                <p className="min-h-0 overflow-hidden text-[13px] leading-relaxed text-[#1F1F1F] line-clamp-4 lg:line-clamp-3">{current.text}</p>
                 <button
                     type="button"
                     onClick={() => onAsk(current.prompt)}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B57D0] shadow-sm transition hover:bg-[#0B57D0] hover:text-white"
+                    className="mt-3 inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B57D0] shadow-sm transition hover:bg-[#0B57D0] hover:text-white"
                 >
                     {current.action}
                     <ArrowRight size={12} />
                 </button>
             </div>
             {advice.length > 1 && (
-                <div className="mt-3 flex items-center gap-1.5">
+                <div className="mt-3 flex shrink-0 items-center gap-1.5">
                     {advice.map((a, i) => (
                         <button
                             key={a.id}

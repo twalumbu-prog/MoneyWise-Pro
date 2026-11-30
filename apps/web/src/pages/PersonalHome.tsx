@@ -1,9 +1,10 @@
+import { AsteroidIcon } from '../components/icons/AsteroidIcon';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
     ArrowDownToLine, ArrowLeftRight, ChevronRight,
-    Plus, Sparkles, Wallet,
+    Plus,
 } from 'lucide-react';
 import { cashbookService, formatKwacha } from 'core';
 import { Layout } from '../components/Layout';
@@ -81,10 +82,9 @@ export const PersonalHome: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 xl:grid-cols-12">
-                    {/* Balance and wallets */}
-                    <div className="flex flex-col gap-6 lg:col-span-2 xl:col-span-8">
-                        {/* Balance hero */}
-                        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0B57D0] to-[#0842A0] p-7 text-white md:p-8">
+                    {/* Balance hero */}
+                    <div className="flex flex-col lg:col-span-2 xl:col-span-8">
+                        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#001533] to-[#003580] p-7 text-white md:p-8">
                             <p className="text-[11px] font-medium uppercase tracking-wider text-white/60">Total balance</p>
                             <p className="mt-2 text-4xl font-bold leading-none tracking-tight tabular-nums md:text-[44px]">{isLoading ? '…' : formatKwacha(total)}</p>
                             <p className="mt-2 text-[11px] font-medium text-white/60">
@@ -95,7 +95,7 @@ export const PersonalHome: React.FC = () => {
                                     type="button"
                                     onClick={() => setReceiveOpen(true)}
                                     disabled={!mainWallet}
-                                    className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#0B57D0] transition hover:bg-white/90 active:opacity-90 disabled:opacity-50"
+                                    className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#041E49] transition hover:bg-white/90 active:opacity-90 disabled:opacity-50"
                                 >
                                     <ArrowDownToLine size={16} strokeWidth={2} />
                                     Receive money
@@ -110,8 +110,31 @@ export const PersonalHome: React.FC = () => {
                                 </button>
                             </div>
                         </section>
+                    </div>
 
-                        {/* Wallets */}
+                    {/* Assistant: pinned to the height of the balance card beside it; long advice is cut off with an ellipsis. */}
+                    <div className="order-3 lg:order-none relative lg:col-span-1 xl:col-span-4">
+                        <Card className="flex flex-col lg:absolute lg:inset-0 lg:overflow-hidden">
+                            <div className="mb-3 flex shrink-0 items-center gap-2">
+                                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8F0FE] text-[#0B57D0]">
+                                    <AsteroidIcon size={16} />
+                                </span>
+                                <h2 className="text-sm font-bold text-[#1F1F1F]">Advice for you</h2>
+                            </div>
+                            <div className="lg:min-h-0 lg:flex-1">
+                                <PersonalAdvice
+                                    totalBalance={total}
+                                    walletCount={wallets.length}
+                                    counts={counts}
+                                    ready={!isLoading}
+                                    onAsk={ask}
+                                />
+                            </div>
+                        </Card>
+                    </div>
+
+                    {/* Wallets */}
+                    <div className="order-2 lg:order-none flex flex-col lg:col-span-2 xl:col-span-8">
                         <Card className="flex-1" title="Accounts" actionLabel="Manage wallets" onAction={() => navigate('/cashbook')}>
                             <button type="button" onClick={() => navigate('/manual-entry')} className="mb-4 -mt-2 text-xs font-semibold text-[#0B57D0] hover:underline">Record money by hand</button>
                             {isLoading ? (
@@ -128,8 +151,8 @@ export const PersonalHome: React.FC = () => {
                                             className="group flex flex-col gap-4 rounded-2xl border border-[rgba(116,119,117,0.22)] p-4 text-left transition hover:border-[#0B57D0]/40 hover:bg-[#E8F0FE]"
                                         >
                                             <div className="flex items-center justify-between">
-                                                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#041E49]">
-                                                    <Wallet size={16} />
+                                                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0F7FF]">
+                                                    <img src="/logo-mark.svg" alt="MoneyWise" className="h-[13px] w-auto" />
                                                 </span>
                                                 {w.isMain && <span className="rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B57D0]">Main</span>}
                                             </div>
@@ -152,25 +175,8 @@ export const PersonalHome: React.FC = () => {
                         </Card>
                     </div>
 
-                    {/* Advice and insights */}
-                    <div className="flex flex-col gap-6 lg:col-span-1 xl:col-span-4">
-                        {/* Assistant */}
-                        <Card>
-                            <div className="mb-3 flex items-center gap-2">
-                                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8F0FE] text-[#0B57D0]">
-                                    <Sparkles size={16} />
-                                </span>
-                                <h2 className="text-sm font-bold text-[#1F1F1F]">Ask MoneyWise</h2>
-                            </div>
-                            <PersonalAdvice
-                                totalBalance={total}
-                                walletCount={wallets.length}
-                                counts={counts}
-                                ready={!isLoading}
-                                onAsk={ask}
-                            />
-                        </Card>
-
+                    {/* Insights */}
+                    <div className="order-4 lg:order-none flex flex-col lg:col-span-1 xl:col-span-4">
                         {/* Insights */}
                         <Card className="flex-1" title="Insights" actionLabel="Reports" onAction={() => navigate('/reporting')}>
                             <PersonalInsights />

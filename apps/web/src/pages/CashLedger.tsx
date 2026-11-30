@@ -157,16 +157,12 @@ const SearchableAccountSelect: React.FC<{
 };
 
 
-// Moneywise "M" wave mark used on the dark wallet cards.
+// Moneywise logo mark (same artwork as the sidebar top bar), drawn in currentColor so it can sit on any card.
 const MoneywiseMark: React.FC<{ className?: string }> = ({ className }) => (
-    <svg viewBox="0 0 34 18" fill="none" className={className} aria-hidden>
-        <path
-            d="M2 15 C5 3, 8 3, 11.5 9 C15 15, 18 15, 21.5 9 C25 3, 28 3, 31.5 12"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            fill="none"
-        />
+    <svg viewBox="0 0 26 18" fill="none" className={className} aria-hidden>
+        <path d="M2.85474 12.4959L6.10299 4.53705C6.78008 2.87804 9.12932 2.87804 9.80642 4.53705L11.203 7.95881C11.88 9.61782 14.2293 9.61782 14.9064 7.95881L16.3029 4.53705C16.98 2.87804 19.3293 2.87804 20.0063 4.53705L23.2546 12.4959" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M25 9.46973L19.3273 9.46973" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        <path d="M6.5636 9.4707H1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
 );
 
@@ -184,24 +180,24 @@ const DesktopWalletCard: React.FC<{
         onClick={onClick}
         className={`w-64 h-28 flex-shrink-0 text-left p-4 rounded-xl flex flex-col justify-between transition-all ${
             isActive
-                ? 'bg-gradient-to-l from-[#0842A0] to-[#0B57D0] '
-                : 'bg-[#F7F7F8] hover:bg-[#E9EEF6]'
+                ? 'bg-gradient-to-r from-[#001533] to-[#003580] border border-transparent'
+                : 'bg-white border border-gray-100 hover:bg-gray-50'
         }`}
     >
         <div className="flex items-center justify-between gap-2">
-            <span className={`text-[10px] font-normal uppercase tracking-wide truncate ${isActive ? 'text-white' : 'text-[#80868B]'}`}>
+            <span className={`text-[10px] font-normal uppercase tracking-wide truncate ${isActive ? 'text-white' : 'text-[#A0A4A8]'}`}>
                 {label}
             </span>
-            <MoneywiseMark className={`w-6 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-[#9AA0A6]'}`} />
+            <MoneywiseMark className={`w-6 h-[17px] flex-shrink-0 ${isActive ? 'text-white' : 'text-[#C4C7CA]'}`} />
         </div>
-        <div className={`text-2xl font-bold tracking-tight whitespace-nowrap truncate ${isActive ? 'text-white' : 'text-[#80868B]'}`}>
+        <div className={`text-2xl tracking-tight whitespace-nowrap truncate ${isActive ? 'font-bold text-white' : 'font-normal text-[#A0A4A8]'}`}>
             {amount}
         </div>
         <div className="flex items-end justify-between gap-2">
-            <span className={`text-[8px] font-extrabold uppercase tracking-wide truncate ${isActive ? 'text-white/70' : 'text-[#9AA0A6]'}`}>
+            <span className={`text-[8px] font-extrabold uppercase tracking-wide truncate ${isActive ? 'text-white/70' : 'text-[#C4C7CA]'}`}>
                 {orgName}
             </span>
-            <span className={`font-advercase text-xs font-bold flex-shrink-0 ${isActive ? 'text-white/70' : 'text-[#9AA0A6]'}`}>
+            <span className={`font-advercase text-xs font-normal flex-shrink-0 ${isActive ? 'text-white/70' : 'text-[#C4C7CA]'}`}>
                 Moneywise
             </span>
         </div>
@@ -383,6 +379,7 @@ const CashLedger: React.FC = () => {
     const {
         data: overview,
         isFetching: overviewFetching,
+        isPlaceholderData: overviewIsPlaceholder,
     } = useQuery({
         queryKey: ['cashbook-overview', organizationId, { startDate, endDate, accountType: selectedAccountType, walletId: effectiveWalletId }],
         queryFn: () => cashbookService.getOverview({ startDate, endDate, accountType: selectedAccountType, walletId: effectiveWalletId }),
@@ -392,6 +389,13 @@ const CashLedger: React.FC = () => {
         // of flashing the full-page spinner (mirrors the old keep-stale render).
         placeholderData: keepPreviousData,
     });
+
+    // Which wallet/account the table is showing. While the next one is still loading (previous rows kept
+    // on screen as placeholder data) the key holds, so the slide only plays once the new rows are ready.
+    const currentViewKey = `${categoryGroup}:${selectedAccountType}:${effectiveWalletId ?? ''}`;
+    const settledViewKeyRef = useRef(currentViewKey);
+    if (!overviewIsPlaceholder) settledViewKeyRef.current = currentViewKey;
+    const tableViewKey = settledViewKeyRef.current;
 
     // "Cycle": run the Lenco sync for this organization immediately instead of waiting for the
     // 5-minute cron, then refetch the ledger so any missing transactions appear straight away.
@@ -1162,7 +1166,8 @@ Status: VERIFIED`;
         }
     };
 
-    if (loading && entries.length === 0) {
+    // Full-page spinner only for the very first load; switching wallets/accounts keeps the page and table in place.
+    if (loading && !overview) {
         return (
             <Layout noPadding={true} backgroundColor="bg-[#F8FAFD] md:bg-white">
                 <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -1217,6 +1222,16 @@ Status: VERIFIED`;
         { id: 'CASH', name: 'Cash Account' },
         ...(overview?.additionalExternalAccounts ?? []).filter(a => a.id !== 'MASTERFEES' && a.id !== 'LIPILA_WALLET'),
     ];
+    // Position of the selected wallet/account in the card row — drives the slide direction of the desktop table.
+    const tableSlideIndex = (() => {
+        const order: string[] = categoryGroup === 'MONEYWISE'
+            ? moneywiseCards.map(c => c.kind === 'wallet' ? c.id : c.kind === 'lipila' ? 'LIPILA_WALLET' : 'MASTERFEES')
+            : externalAccounts.map(a => a.id);
+        const sel = categoryGroup === 'MONEYWISE'
+            ? (selectedAccountType === 'MONEYWISE_WALLET' ? selectedWalletId : selectedAccountType)
+            : selectedAccountType;
+        return categoryIndex * 100 + Math.max(0, order.indexOf(String(sel)));
+    })();
     const slideCount = categoryGroup === 'MONEYWISE'
         ? Math.max(moneywiseCards.length, 1) + (!isRequestor && moneywiseCards.length > 0 ? 1 : 0)
         : externalAccounts.length;
@@ -1292,7 +1307,7 @@ Status: VERIFIED`;
                             <TabPillGroup
                                 value={categoryGroup}
                                 onChange={(v) => handleCategoryChange(v as 'MONEYWISE' | 'EXTERNAL' | 'VIRTUAL')}
-                                trackClassName="h-8 p-1 bg-[#F8FAFD] md:bg-[#F8FAFD] rounded-[10px] flex items-center gap-1"
+                                trackClassName="h-8 p-1 bg-[#F7F7F8] md:bg-[#F7F7F8] rounded-[10px] flex items-center gap-1"
                                 indicatorClassName="bg-white rounded-lg shadow-sm"
                                 tabs={[
                                     virtualTab('MONEYWISE', 'Main Wallets', false, hasNewMoneywise),
@@ -2068,10 +2083,11 @@ Status: VERIFIED`;
                 )}
 
                 {/* Transactions table */}
-                <div className="rounded-xl outline outline-1 outline-offset-[-1px] outline-[#E9EEF6] overflow-hidden overflow-x-auto">
-                    <table className="w-full text-left">
+                <AnimatedTabContent tabKey={tableViewKey} index={tableSlideIndex} className="flex-1 flex flex-col min-h-[200px]">
+                <div className={`flex-1 rounded-xl border border-gray-200 overflow-hidden overflow-x-auto transition-opacity duration-150 ${overviewIsPlaceholder ? 'opacity-60' : ''}`}>
+                    <table className="w-full h-full text-left [&_tr>:first-child]:pl-[26px] [&_tr>:last-child]:pr-[26px]">
                         <thead>
-                            <tr className="border-b border-[rgba(116,119,117,0.22)]">
+                            <tr className="border-b border-gray-100">
                                 <th className="py-2.5 px-3 w-9"></th>
                                 <th className="py-2.5 px-3 text-xs font-semibold text-[#1F1F1F]">Date</th>
                                 <th className="py-2.5 px-3 text-xs font-semibold text-[#1F1F1F]">Description</th>
@@ -2131,7 +2147,7 @@ Status: VERIFIED`;
                                         {group.entries.map((entry) => (
                                             <React.Fragment key={entry.id}>
                                                 <tr
-                                                    className={`group cursor-pointer transition-colors border-b border-[rgba(116,119,117,0.22)]/40 ${selectedEntry?.id === entry.id ? 'bg-[#F8FAFD]' : 'hover:bg-[#F8FAFD]/70'}`}
+                                                    className={`group cursor-pointer transition-colors bg-[linear-gradient(#f3f4f6,#f3f4f6)] bg-no-repeat bg-[position:14px_100%] bg-[size:calc(100%-28px)_1px] ${selectedEntry?.id === entry.id ? 'bg-[#F8FAFD]' : 'hover:bg-[#F8FAFD]/70'}`}
                                                     onClick={() => { setSelectedEntry(entry); setPanelSections({ transactionInfo: false, financialSummary: true, lineItems: true, accounting: true }); }}
                                                 >
                                                     <td className="py-3.5 px-3" onClick={(e) => e.stopPropagation()}>
@@ -2189,9 +2205,12 @@ Status: VERIFIED`;
                                     </React.Fragment>
                                 ))
                             )}
+                            {/* Filler row: soaks up leftover height so the table frame always reaches the bottom of the card */}
+                            <tr aria-hidden><td colSpan={7} className="p-0" /></tr>
                         </tbody>
                     </table>
                 </div>
+                </AnimatedTabContent>
             </div>
             </div>
             )}

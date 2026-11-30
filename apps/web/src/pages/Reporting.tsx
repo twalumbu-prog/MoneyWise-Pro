@@ -1049,7 +1049,7 @@ export const Reporting: React.FC = () => {
                                     <div className="w-full flex flex-col gap-4">
                                         <div className="flex flex-col gap-2">
                                             {/* Desktop Summary Banner */}
-                                            <div className="w-full h-24 p-5 bg-gradient-to-l from-[#0B57D0] to-[#0842A0] rounded-2xl flex justify-between items-center overflow-hidden">
+                                            <div className="w-full h-24 p-5 bg-gradient-to-r from-[#001533] to-[#003580] rounded-2xl flex justify-between items-center overflow-hidden">
                                                 <div className="flex flex-col justify-start items-start gap-2">
                                                     <div className="text-white text-[10px] font-normal font-['Figtree'] uppercase tracking-wider text-white/70">
                                                         {reportView === 'PROFIT_LOSS' ? 'Total Profit' : 'Net Worth'}
@@ -1100,11 +1100,11 @@ export const Reporting: React.FC = () => {
                                         </div>
 
                                         {loading && (!displayData.isGrouped ? displayData.data?.length === 0 : displayData.flatData?.length === 0) ? (
-                                            <div className="w-full bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100 flex flex-col justify-center items-center p-8 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)]">
+                                            <div className="w-full bg-white rounded-xl border border-gray-200 flex flex-col justify-center items-center p-8 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)]">
                                                 <Loader2 className="h-7 w-7 animate-spin text-[#0B57D0]" />
                                             </div>
                                         ) : (!displayData.isGrouped ? displayData.data?.length === 0 : displayData.flatData?.length === 0) ? (
-                                            <div className="w-full bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100 flex flex-col justify-center items-center p-8 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)] text-center text-gray-500 font-bold">
+                                            <div className="w-full bg-white rounded-xl border border-gray-200 flex flex-col justify-center items-center p-8 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)] text-center text-gray-500 font-bold">
                                                 No financial records found for this period.
                                             </div>
                                         ) : (
@@ -1122,7 +1122,7 @@ export const Reporting: React.FC = () => {
                                                         const isExpanded = expandedGroups.has(groupId);
 
                                                         return (
-                                                            <AccordionItem value={groupId} key={`desk-group-${groupId}`} className="w-full bg-white rounded-xl shadow-md outline outline-1 outline-offset-[-1px] outline-violet-100 flex flex-col justify-start items-start overflow-hidden border-none">
+                                                            <AccordionItem value={groupId} key={`desk-group-${groupId}`} className="w-full bg-white rounded-xl border border-gray-200 flex flex-col justify-start items-start overflow-hidden">
                                                                 {/* Category Header */}
                                                                 <AccordionTrigger 
                                                                     showArrow={false}
@@ -1142,7 +1142,7 @@ export const Reporting: React.FC = () => {
 
                                                                 <AccordionContent className="w-full">
                                                                     <div className="w-full flex flex-col gap-4 px-5 pb-6">
-                                                                        <div className="h-px bg-violet-100 w-[calc(100%+40px)] -ml-5" />
+                                                                        <div className="h-px bg-gray-100 w-[calc(100%+40px)] -ml-5" />
                                                                     {groupData.totals.budgeted_amount > 0 && (
                                                                         <div className="w-full space-y-2 pb-1">
                                                                             <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -1872,7 +1872,7 @@ export const Reporting: React.FC = () => {
                     </div>
 
                     {/* Delta card — flex-shrink-0, anchored at bottom of the chart flex column */}
-                    <div className="flex-shrink-0 rounded-2xl p-6 text-white shadow-[0px_2px_6px_3px_rgba(0,0,0,0.25)] overflow-hidden bg-gradient-to-l from-[#0B57D0] to-[#0842A0]">
+                    <div className="flex-shrink-0 rounded-2xl p-6 text-white shadow-[0px_2px_6px_3px_rgba(0,0,0,0.25)] overflow-hidden bg-gradient-to-r from-[#001533] to-[#003580]">
                         <div className="flex items-center justify-between mb-1">
                             <p className="font-figtree text-xs font-normal uppercase tracking-wide leading-4 text-white">
                                 {reportView === 'PROFIT_LOSS' ? 'Net Profit' : 'Net Worth'}
