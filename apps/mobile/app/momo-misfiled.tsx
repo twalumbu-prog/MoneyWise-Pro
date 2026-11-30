@@ -38,7 +38,7 @@ export default function MomoMisfiledScreen() {
             void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
             void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY });
             void qc.invalidateQueries({ queryKey: ['external-wallets'] });
-            Alert.alert('All fixed', `${r.moved} transaction${r.moved === 1 ? '' : 's'} moved${r.removed ? ', and the "Mobile Money" account is gone' : ''}.`);
+            Alert.alert('All fixed', `${r.moved} transaction${r.moved === 1 ? '' : 's'} moved${r.removed ? `, and the "${account?.wallet.name ?? ''}" account is gone` : ''}.`);
             router.back();
         },
         onError: (e: Error) => Alert.alert('Could not move them', e.message),
@@ -52,7 +52,7 @@ export default function MomoMisfiledScreen() {
         const totals = new Map<string, number>();
         for (const e of account.entries) totals.set(choice[e.id], (totals.get(choice[e.id]) ?? 0) + (e.direction === 'IN' ? e.amount : -e.amount));
         const lines = [...totals].map(([id, net]) => `${nameOf(id)}: ${net >= 0 ? '+' : '−'}${formatKwacha(Math.abs(net))}`).join('\n');
-        Alert.alert('Move these transactions?', `Your balances will change by:\n${lines}\n\nThe "Mobile Money" account will then be removed.`, [
+        Alert.alert('Move these transactions?', `Your balances will change by:\n${lines}\n\nThe "${account.wallet.name}" account will then be removed.`, [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Move them', onPress: () => fix.mutate() },
         ]);
@@ -61,13 +61,13 @@ export default function MomoMisfiledScreen() {
     return (
         <View style={styles.root}>
             <Stack.Screen options={{ headerShown: false }} />
-            <ScreenHeader title="Fix Mobile Money" />
+            <ScreenHeader title={account ? `Fix “${account.wallet.name}”` : 'Fix accounts'} />
             {q.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.blue} /> : !account ? (
                 <Text style={styles.empty}>Nothing to fix. All your transactions are in the right accounts.</Text>
             ) : (
                 <ScrollView contentContainerStyle={styles.body}>
                     <Text style={styles.lead}>
-                        MoneyWise put {account.entries.length === 1 ? 'a transaction' : `${account.entries.length} transactions`} into an account called “Mobile Money” by mistake, because it couldn’t tell which provider the message came from.
+                        MoneyWise put {account.entries.length === 1 ? 'a transaction' : `${account.entries.length} transactions`} into “{account.wallet.name}”, an account it created by mistake instead of using yours.
                         {' '}Choose the account each one really went through. Nothing changes until you tap Move.
                     </Text>
                     {account.entries.map((e) => (

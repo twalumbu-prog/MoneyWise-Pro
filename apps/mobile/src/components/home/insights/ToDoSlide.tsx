@@ -92,10 +92,11 @@ export function useToDo() {
             href: { pathname: '/settings/momo-capture-setup', params: { mode: 'notifications' } },
         });
     }
-    const wrong = (Array.isArray(misfiled.data) ? misfiled.data : []).reduce((n, a) => n + a.entries.length, 0);
+    const misfiledList = Array.isArray(misfiled.data) ? misfiled.data : [];
+    const wrong = misfiledList.reduce((n, a) => n + a.entries.length, 0);
     if (wrong > 0) {
         tasks.push({
-            key: 'misfiled', tone: 'urgent', title: 'Fix your “Mobile Money” account',
+            key: 'misfiled', tone: 'urgent', title: `Fix your “${misfiledList[0].wallet.name}” account`,
             sub: `${wrong} transaction${wrong === 1 ? ' is' : 's are'} in the wrong account. Check and move ${wrong === 1 ? 'it' : 'them'}.`,
             href: '/momo-misfiled',
         });

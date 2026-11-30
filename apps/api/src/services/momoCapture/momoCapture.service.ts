@@ -19,6 +19,7 @@ import { supabase } from '../../lib/supabase';
 import { recordManualEntry, ensureCashWallet, listExternalWallets, categoriesFor, suggestCategory, ManualEntryError } from '../manualEntry.service';
 import { cashbookService } from '../cashbook.service';
 import { moveEntryToWallet } from '../ledgerCorrections/ledgerCorrections.service';
+import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, type WalletLike } from './walletMatch';
 import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
@@ -30,7 +31,6 @@ export class MomoCaptureError extends Error {
 export type CaptureSource = 'ANDROID_SMS' | 'ANDROID_NOTIFICATION' | 'IOS_SHORTCUT' | 'PASTE';
 const SOURCES: CaptureSource[] = ['ANDROID_SMS', 'ANDROID_NOTIFICATION', 'IOS_SHORTCUT', 'PASTE'];
 
-const PROVIDER_WALLET: Record<MomoProvider, string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile Money' };
 const LENCO_MATCH_WINDOW_MS = 30 * 60 * 1000;
 const SAME_MESSAGE_WINDOW_MS = 15 * 60 * 1000;
 const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -490,17 +490,6 @@ export function testParse(text: unknown) {
     return diagnoseMessage(t, null);
 }
 
-/**
- * The provider's account among the organisation's accounts: by name first; else the one mobile money account of this
- * provider, whatever it was nicknamed (onboarding lets people call their MTN line "Work line"). Two of the same
- * provider and none named after it: none (the default name is created). Used for booking AND for comparing balances,
- * so both always look at the same account.
- */
-function pickProviderWallet<W extends { name: string; provider_type?: string | null; provider_name?: string | null }>(wallets: W[], provider: MomoProvider): W | undefined {
-    const name = PROVIDER_WALLET[provider].toLowerCase();
-    const sameProvider = wallets.filter((w) => w.provider_type === 'MOBILE_MONEY' && (w.provider_name ?? '').toLowerCase() === name);
-    return wallets.find((w) => w.name.toLowerCase() === name) ?? (sameProvider.length === 1 ? sameProvider[0] : undefined);
-}
 
 /**
  * When the other side of an entry is another of the organisation's own wallets' accounts, that is a transfer: that wallet
@@ -528,7 +517,7 @@ async function walletFor(orgId: string, provider: MomoProvider, destination: str
         .select('id, name, provider_type, provider_name').single();
     if (data) { await ensureWalletAssetAccount(orgId, data as any); return data; }
     // Lost a race with a concurrent capture creating the same account.
-    const again = (await listExternalWallets(orgId)).find((w) => w.name.toLowerCase() === name.toLowerCase());
+    const again = pickProviderWallet(await listExternalWallets(orgId), provider);
     if (again) return again;
     throw new MomoCaptureError(`Could not create the ${name} account: ${error?.message}`, 500);
 }
@@ -938,8 +927,8 @@ function readFields(f: CaptureFields) {
 
 
 /** The provider a given external account stands for (its default name), or OTHER for banks and custom accounts. */
-function providerOfWallet(w: { name: string }): MomoProvider {
-    return (Object.entries(PROVIDER_WALLET) as [MomoProvider, string][]).find(([k, n]) => k !== 'OTHER' && n.toLowerCase() === w.name.toLowerCase())?.[0] ?? 'OTHER';
+function providerOfWallet(w: WalletLike): MomoProvider {
+    return walletProvider(w);
 }
 
 /** Validates a chosen account and fills `external_wallet_id` and the provider that goes with it. */
@@ -1050,9 +1039,9 @@ export async function previewPosting(userId: string, orgId: string, id: string, 
     if (!wallet) {
         if (settings.destination === 'CASH') wallet = wallets.find((w) => w.name.toLowerCase() === 'cash') ?? null;
         else {
-            const name = PROVIDER_WALLET[c.provider as MomoProvider];
-            wallet = wallets.find((w) => w.name.toLowerCase() === name.toLowerCase()) ?? null;
-            if (!wallet) walletWillBeCreated = true;
+            // The same match booking uses, so the preview shows the account it will really land in.
+            wallet = pickProviderWallet(wallets, c.provider as MomoProvider) ?? null;
+            if (!wallet && c.provider !== 'OTHER') walletWillBeCreated = true;
         }
     }
     const walletName = wallet?.name ?? (settings.destination === 'CASH' ? 'Cash' : PROVIDER_WALLET[c.provider as MomoProvider]);
@@ -1153,8 +1142,7 @@ export async function createAccount(_userId: string, orgId: string, nameIn: unkn
 // real accounts. Nothing moves until the person approves it; each move goes through the audited, reversible
 // moveEntryToWallet (it reposts the journal through the usual ledger path).
 
-const isMadeUpMobileMoney = (w: { name: string; provider_type?: string | null; provider_name?: string | null }) =>
-    w.name.trim().toLowerCase() === 'mobile money' && w.provider_type === 'MOBILE_MONEY' && (w.provider_name ?? '').trim().toLowerCase() === 'mobile money';
+
 
 export interface MisfiledAccount {
     wallet: { id: string; name: string; balance: number };
@@ -1165,9 +1153,9 @@ export interface MisfiledAccount {
 
 export async function misfiledAccounts(_userId: string, orgId: string): Promise<MisfiledAccount[]> {
     const all = await listExternalWallets(orgId);
-    const bad = all.filter(isMadeUpMobileMoney);
+    const bad = madeByMistake(all);
     if (bad.length === 0) return [];
-    const real = all.filter((w) => !isMadeUpMobileMoney(w));
+    const real = all.filter((w) => !bad.includes(w));
     const out: MisfiledAccount[] = [];
     for (const w of bad) {
         const { data: entries } = await supabase.from('cashbook_entries').select('id, date, description, debit, credit')
@@ -1185,7 +1173,8 @@ export async function misfiledAccounts(_userId: string, orgId: string): Promise<
             wallets: real.map((x) => ({ id: x.id, name: x.name })),
             entries: (entries ?? []).map((e: any) => {
                 const c: any = capFor.get(e.id);
-                const provider: MomoProvider = c ? detectProvider(String(c.raw_text ?? ''), c.sender) : 'OTHER';
+                const fromMessage: MomoProvider = c ? detectProvider(String(c.raw_text ?? ''), c.sender) : 'OTHER';
+                const provider: MomoProvider = fromMessage !== 'OTHER' ? fromMessage : walletProvider(w);
                 const suggested = provider !== 'OTHER' ? pickProviderWallet(real, provider) : undefined;
                 return {
                     id: e.id as string, date: String(e.date).slice(0, 10), description: String(e.description ?? ''),
@@ -1205,10 +1194,11 @@ export async function misfiledAccounts(_userId: string, orgId: string): Promise<
  */
 export async function fixMisfiled(userId: string, orgId: string, walletId: string, moves: unknown) {
     const all = await listExternalWallets(orgId);
-    const bad = all.find((w) => w.id === walletId);
-    if (!bad || !isMadeUpMobileMoney(bad)) throw new MomoCaptureError('That account is not one to fix', 400);
+    const wrong = madeByMistake(all);
+    const bad = wrong.find((w) => w.id === walletId);
+    if (!bad) throw new MomoCaptureError('That account is not one to fix', 400);
     const list = Array.isArray(moves) ? moves : [];
-    const real = all.filter((w) => !isMadeUpMobileMoney(w));
+    const real = all.filter((w) => !wrong.includes(w));
     const targets = new Set(real.map((w) => w.id));
     let moved = 0;
     for (const m of list as any[]) {
@@ -1217,7 +1207,7 @@ export async function fixMisfiled(userId: string, orgId: string, walletId: strin
         if (!entryId || !targets.has(to)) throw new MomoCaptureError('Choose one of your accounts for each transaction', 400);
         const { data: e } = await supabase.from('cashbook_entries').select('id').eq('id', entryId).eq('organization_id', orgId).eq('account_type', walletId).maybeSingle();
         if (!e) continue; // already moved
-        const r = await moveEntryToWallet(orgId, entryId, to, `misfiled-mobile-money:${walletId}`, 'Booked into a made-up "Mobile Money" account; moved by the person', { actor: userId, apply: true });
+        const r = await moveEntryToWallet(orgId, entryId, to, `misfiled-mobile-money:${walletId}`, `Booked into "${bad.name}", an account a capture made by mistake; moved by the person`, { actor: userId, apply: true });
         if (r.outcome !== 'APPLIED') continue;
         moved++;
         const target = real.find((w) => w.id === to)!;
