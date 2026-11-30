@@ -121,19 +121,38 @@ export type MomoDiagnosis =
     | { kind: 'BALANCE'; balance: { provider: string; balance: number } }
     | { kind: 'IGNORED'; reason: string; sensitive: boolean };
 
-/** A made-up "Mobile Money" account a capture once created, with where each of its entries belongs. */
-export interface MomoMisfiledAccount {
-    wallet: { id: string; name: string; balance: number };
-    entries: { id: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT'; suggestedWalletId: string | null; suggestedWhy: string | null }[];
-    wallets: { id: string; name: string }[];
+export interface MomoMisfiledEntry {
+    id: string; walletId: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT';
+    /** A "Balance set" correction, not a transaction. */
+    adjustment: boolean;
+    suggestedWalletId: string | null; suggestedWhy: string | null;
+    /** The same transaction already recorded in another account. */
+    twin: { walletId: string; walletName: string; entryId: string } | null;
+}
+/** An account a capture made by mistake: a made-up "Mobile Money", or a duplicate of the person's own account. */
+export type MomoMisfiledAccount =
+    | { kind: 'MADE_UP'; wallet: { id: string; name: string; balance: number }; entries: MomoMisfiledEntry[]; wallets: { id: string; name: string }[] }
+    | {
+        kind: 'DUPLICATE'; wallet: { id: string; name: string; balance: number }; provider: 'MTN' | 'AIRTEL' | 'ZAMTEL' | 'OTHER';
+        accounts: { id: string; name: string; balance: number; transactions: number; madeByCapture: boolean }[];
+        suggestedKeepId: string; entries: MomoMisfiledEntry[];
+    };
+export interface MomoMisfiledFix { walletId: string; keepId?: string; moves?: { entryId: string; toWalletId: string }[]; setAside?: string[] }
+export interface MomoMisfiledPreview {
+    removed: { id: string; name: string; balance: number };
+    balances: { walletId: string; name: string; before: number; after: number; basis: 'PHONE' | 'SUM'; asOf: string | null }[];
+    moving: number; settingAside: number;
 }
 
 export const momoCaptureService = {
     misfiled(): Promise<MomoMisfiledAccount[]> {
         return apiJson('/momo-capture/misfiled');
     },
-    fixMisfiled(walletId: string, moves: { entryId: string; toWalletId: string }[]): Promise<{ moved: number; removed: boolean }> {
-        return apiJson(`/momo-capture/misfiled/${walletId}/fix`, { method: 'POST', body: JSON.stringify({ moves }) });
+    previewMisfiledFix(fix: MomoMisfiledFix): Promise<{ preview: MomoMisfiledPreview }> {
+        return apiJson('/momo-capture/misfiled/preview', { method: 'POST', body: JSON.stringify(fix) });
+    },
+    fixMisfiled(fix: MomoMisfiledFix): Promise<{ preview: MomoMisfiledPreview; moved: number; setAside: number; removed: boolean }> {
+        return apiJson('/momo-capture/misfiled/fix', { method: 'POST', body: JSON.stringify(fix) });
     },
     balances(): Promise<MomoBalance[]> {
         return apiJson('/momo-capture/balances');

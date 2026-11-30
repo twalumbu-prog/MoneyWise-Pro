@@ -3,7 +3,7 @@
  * Whatever the person called their account, a capture must find it rather than make another.
  */
 import assert from 'assert';
-import { walletProvider, pickProviderWallet, madeByMistake } from '../services/momoCapture/walletMatch';
+import { walletProvider, pickProviderWallet, madeByMistake, findDoubles, isBalanceAdjustment } from '../services/momoCapture/walletMatch';
 
 const w = (name: string, provider_type = 'MOBILE_MONEY', provider_name: string | null = null) => ({ name, provider_type, provider_name });
 let failed = 0;
@@ -37,6 +37,24 @@ check('"MTN MoMo" made beside the person\'s own MTN account is a mistake', () =>
 check('"MTN MoMo" on its own is fine', () => assert.deepStrictEqual(madeByMistake([w('MTN MoMo', 'MOBILE_MONEY', 'MTN MoMo')]), []));
 check('two accounts the person made are both kept', () =>
     assert.deepStrictEqual(madeByMistake([w('Work line', 'MOBILE_MONEY', 'MTN Mobile Money'), w('Home line', 'MOBILE_MONEY', 'MTN Mobile Money')]), []));
+
+// The same transaction in two accounts (typed in by hand, and also captured) is set aside, never counted twice.
+const e = (id: string, date: string, debit: number, credit: number, description = 'Paid') => ({ id, date, debit, credit, description });
+check('same payment, same day: a double', () =>
+    assert.deepStrictEqual(findDoubles([e('a', '2026-11-28', 0, 50)], [e('x', '2026-11-28', 0, 50)]), [{ entryId: 'a', twinId: 'x' }]));
+check('a day apart still counts (a late-night message)', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 0, 50)], [e('x', '2026-11-29', 0, 50)]).length, 1));
+check('two days apart: not a double', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 0, 50)], [e('x', '2026-11-30', 0, 50)]).length, 0));
+check('money in vs money out: not a double', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 50, 0)], [e('x', '2026-11-28', 0, 50)]).length, 0));
+check('different amount: not a double', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 0, 50)], [e('x', '2026-11-28', 0, 50.5)]).length, 0));
+check('two real K50 payments vs one recorded: only one is a double', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 0, 50), e('b', '2026-11-28', 0, 50)], [e('x', '2026-11-28', 0, 50)]).length, 1));
+check('a "Balance set" correction is never a double', () =>
+    assert.strictEqual(findDoubles([e('a', '2026-11-28', 10, 0, 'MTN MoMo · Balance set to K19.72 from the 14 Nov message')], [e('x', '2026-11-28', 10, 0)]).length, 0));
+check('a "Balance set" correction is recognised', () => assert.ok(isBalanceAdjustment(e('a', '2026-11-28', 10, 0, 'Airtel Money · Balance set to K299.20 from the 27 Nov, 13:03 message'))));
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');

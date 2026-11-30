@@ -71,8 +71,12 @@ router.get('/balances', handle('balances', (req) => momo.balances(req.user.id, r
 // Android onboarding: set each mobile money account from the newest balance its own messages state.
 router.post('/opening-balances', handle('opening-balances', (req) => momo.openingBalancesFromMessages(req.user.id, req.user.organization_id)));
 router.get('/misfiled', handle('misfiled', (req) => momo.misfiledAccounts(req.user.id, req.user.organization_id)));
+// What a fix would do (balances it leaves), before the person approves it.
+router.post('/misfiled/preview', handle('misfiled-preview', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, req.body ?? {}, false)));
 // Moving booked entries changes the workspace's books: only whoever keeps them.
-router.post('/misfiled/:walletId/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.fixMisfiled(req.user.id, req.user.organization_id, req.params.walletId, req.body?.moves)));
+router.post('/misfiled/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, req.body ?? {}, true)));
+// The first version of the app's fix screen (moves only).
+router.post('/misfiled/:walletId/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, { walletId: req.params.walletId, moves: req.body?.moves }, true)));
 router.get('/', handle('list', (req) => momo.list(req.user.id, req.user.organization_id, req.query.status)));
 router.post('/paste', handle('paste', (req) => momo.ingest({ userId: req.user.id, orgId: req.user.organization_id, source: 'PASTE', text: req.body?.text })));
 router.get('/activity', handle('activity', (req) => momo.listWithEntries(req.user.id, req.user.organization_id, req.query.status)));

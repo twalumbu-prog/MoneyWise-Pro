@@ -18,8 +18,9 @@ import crypto from 'crypto';
 import { supabase } from '../../lib/supabase';
 import { recordManualEntry, ensureCashWallet, listExternalWallets, categoriesFor, suggestCategory, ManualEntryError } from '../manualEntry.service';
 import { cashbookService } from '../cashbook.service';
-import { moveEntryToWallet } from '../ledgerCorrections/ledgerCorrections.service';
-import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, type WalletLike } from './walletMatch';
+import { moveEntryToWallet, logCorrection } from '../ledgerCorrections/ledgerCorrections.service';
+import { ledgerService } from '../ledger.service';
+import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
 import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
@@ -1136,92 +1137,229 @@ export async function createAccount(_userId: string, orgId: string, nameIn: unkn
 }
 
 
-// ── Misfiled "Mobile Money" accounts ────────────────────────────────────────────────────────────────────────────────
-// Before the app could always tell the provider, a message it couldn't place was booked into an account it made up,
-// named "Mobile Money". Zambia's mobile money is MTN, Airtel or Zamtel, so those entries belong in one of the person's
-// real accounts. Nothing moves until the person approves it; each move goes through the audited, reversible
-// moveEntryToWallet (it reposts the journal through the usual ledger path).
+// ── Accounts a capture made by mistake ──────────────────────────────────────────────────────────────────────────────
+// Two kinds: a made-up "Mobile Money" (the provider couldn't be told), and a default-named duplicate ("MTN MoMo")
+// made beside the person's own account for that provider. Nothing changes until the person approves, and they see
+// the balances it will leave first. Each transaction moves through the audited, reversible moveEntryToWallet; one
+// recorded twice is set aside (zeroed, the amount kept in its description, audited) instead of counted twice; and a
+// provider account ends at the balance in the person's latest message from that provider, through the same
+// syncToLatestBalance booking uses, so "Balance set" corrections from two accounts can never stack up.
 
-
-
-export interface MisfiledAccount {
-    wallet: { id: string; name: string; balance: number };
-    entries: { id: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT'; suggestedWalletId: string | null; suggestedWhy: string | null }[];
-    /** The accounts these can move to. */
-    wallets: { id: string; name: string }[];
+export interface MisfiledEntry {
+    id: string; walletId: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT';
+    /** A "Balance set" correction, not a transaction: it moves with the account and the balance is set again after. */
+    adjustment: boolean;
+    suggestedWalletId: string | null; suggestedWhy: string | null;
+    /** The same transaction already recorded in another account (same amount and direction, within a day). */
+    twin: { walletId: string; walletName: string; entryId: string } | null;
 }
+export type MisfiledAccount =
+    | { kind: 'MADE_UP'; wallet: { id: string; name: string; balance: number }; entries: MisfiledEntry[]; wallets: { id: string; name: string }[] }
+    | {
+        kind: 'DUPLICATE'; wallet: { id: string; name: string; balance: number }; provider: MomoProvider;
+        /** The two accounts for this provider: keep one, the other's transactions move into it and it is removed. */
+        accounts: { id: string; name: string; balance: number; transactions: number; madeByCapture: boolean }[];
+        suggestedKeepId: string; entries: MisfiledEntry[];
+    };
+
+type BookedEntry = EntryLike & { account_type: string; created_at: string; wallet_id: string | null };
+
+async function walletEntries(orgId: string, walletId: string): Promise<BookedEntry[]> {
+    const { data } = await supabase.from('cashbook_entries').select('id, date, debit, credit, description, entry_type, account_type, created_at, wallet_id')
+        .eq('organization_id', orgId).eq('account_type', walletId).order('date', { ascending: false }).limit(500);
+    return ((data ?? []) as any[]).map((e) => ({ ...e, date: String(e.date).slice(0, 10), debit: Number(e.debit) || 0, credit: Number(e.credit) || 0 }));
+}
+
+async function capturesFor(orgId: string, entryIds: string[]) {
+    if (!entryIds.length) return new Map<string, any>();
+    const { data } = await supabase.from('momo_captures').select('id, cashbook_entry_id, raw_text, sender, provider, direction, amount, fee, balance_after, occurred_at')
+        .eq('organization_id', orgId).in('cashbook_entry_id', entryIds);
+    return new Map(((data ?? []) as any[]).map((c) => [c.cashbook_entry_id as string, c]));
+}
+
+const toMisfiledEntry = (e: BookedEntry, extra: Partial<MisfiledEntry> = {}): MisfiledEntry => ({
+    id: e.id, walletId: e.account_type, date: e.date, description: String(e.description ?? ''),
+    amount: e.debit || e.credit, direction: e.debit > 0 ? 'IN' : 'OUT', adjustment: isBalanceAdjustment(e),
+    suggestedWalletId: null, suggestedWhy: null, twin: null, ...extra,
+});
+const balanceOf = async (orgId: string, walletId: string) => Math.round(Number(await cashbookService.getCurrentBalance(orgId, walletId)) * 100) / 100;
 
 export async function misfiledAccounts(_userId: string, orgId: string): Promise<MisfiledAccount[]> {
     const all = await listExternalWallets(orgId);
-    const bad = madeByMistake(all);
-    if (bad.length === 0) return [];
-    const real = all.filter((w) => !bad.includes(w));
+    const wrong = madeByMistake(all);
+    if (wrong.length === 0) return [];
+    const real = all.filter((w) => !wrong.includes(w));
     const out: MisfiledAccount[] = [];
-    for (const w of bad) {
-        const { data: entries } = await supabase.from('cashbook_entries').select('id, date, description, debit, credit')
-            .eq('organization_id', orgId).eq('account_type', w.id).order('date', { ascending: false }).limit(200);
-        const ids = (entries ?? []).map((e: any) => e.id as string);
-        const caps = ids.length
-            ? (await supabase.from('momo_captures').select('cashbook_entry_id, raw_text, sender').eq('organization_id', orgId).in('cashbook_entry_id', ids)).data ?? []
-            : [];
-        const capFor = new Map(caps.map((c: any) => [c.cashbook_entry_id as string, c]));
-        // Only one a capture actually booked into: an account the person made and named "Mobile Money" is theirs.
-        if (capFor.size === 0) continue;
-        const balance = await cashbookService.getCurrentBalance(orgId, w.id);
+    for (const w of wrong) {
+        const entries = await walletEntries(orgId, w.id);
+        const caps = await capturesFor(orgId, entries.map((e) => e.id));
+        // Only one a capture actually booked into: an account the person made themselves is theirs.
+        if (caps.size === 0) continue;
+        if (isMadeUpMobileMoney(w)) {
+            const cache = new Map<string, BookedEntry[]>();
+            const list: MisfiledEntry[] = [];
+            for (const e of entries) {
+                const c = caps.get(e.id);
+                const provider: MomoProvider = c ? detectProvider(String(c.raw_text ?? ''), c.sender) : 'OTHER';
+                const target = provider !== 'OTHER' ? pickProviderWallet(real, provider) : undefined;
+                let twin: MisfiledEntry['twin'] = null;
+                if (target) {
+                    if (!cache.has(target.id)) cache.set(target.id, await walletEntries(orgId, target.id));
+                    const d = findDoubles([e], cache.get(target.id)!)[0];
+                    if (d) twin = { walletId: target.id, walletName: target.name, entryId: d.twinId };
+                }
+                list.push(toMisfiledEntry(e, { suggestedWalletId: target?.id ?? null, suggestedWhy: target ? `The message came from ${PROVIDER_WALLET[provider]}` : null, twin }));
+            }
+            out.push({ kind: 'MADE_UP', wallet: { id: w.id, name: w.name, balance: await balanceOf(orgId, w.id) }, entries: list, wallets: real.map((x) => ({ id: x.id, name: x.name })) });
+            continue;
+        }
+        const provider = walletProvider(w);
+        const partner = pickProviderWallet(real, provider);
+        if (!partner) continue;
+        const partnerEntries = await walletEntries(orgId, partner.id);
+        const twinsOfW = new Map(findDoubles(entries, partnerEntries).map((d) => [d.entryId, d.twinId]));
+        const twinsOfP = new Map(findDoubles(partnerEntries, entries).map((d) => [d.entryId, d.twinId]));
+        const txCount = (l: BookedEntry[]) => l.filter((e) => !isBalanceAdjustment(e)).length;
         out.push({
-            wallet: { id: w.id, name: w.name, balance: Math.round(Number(balance) * 100) / 100 },
-            wallets: real.map((x) => ({ id: x.id, name: x.name })),
-            entries: (entries ?? []).map((e: any) => {
-                const c: any = capFor.get(e.id);
-                const fromMessage: MomoProvider = c ? detectProvider(String(c.raw_text ?? ''), c.sender) : 'OTHER';
-                const provider: MomoProvider = fromMessage !== 'OTHER' ? fromMessage : walletProvider(w);
-                const suggested = provider !== 'OTHER' ? pickProviderWallet(real, provider) : undefined;
-                return {
-                    id: e.id as string, date: String(e.date).slice(0, 10), description: String(e.description ?? ''),
-                    amount: Number(e.debit) || Number(e.credit) || 0, direction: Number(e.debit) > 0 ? 'IN' as const : 'OUT' as const,
-                    suggestedWalletId: suggested?.id ?? null,
-                    suggestedWhy: suggested ? `The message came from ${PROVIDER_WALLET[provider]}` : null,
-                };
-            }),
+            kind: 'DUPLICATE', provider,
+            wallet: { id: w.id, name: w.name, balance: await balanceOf(orgId, w.id) },
+            accounts: [
+                { id: partner.id, name: partner.name, balance: await balanceOf(orgId, partner.id), transactions: txCount(partnerEntries), madeByCapture: false },
+                { id: w.id, name: w.name, balance: await balanceOf(orgId, w.id), transactions: txCount(entries), madeByCapture: true },
+            ],
+            // Keep the one holding the history (fewer moves, same result); a tie keeps the person's own.
+            suggestedKeepId: txCount(entries) > txCount(partnerEntries) ? w.id : partner.id,
+            entries: [
+                ...entries.map((e) => toMisfiledEntry(e, { twin: twinsOfW.has(e.id) ? { walletId: partner.id, walletName: partner.name, entryId: twinsOfW.get(e.id)! } : null })),
+                ...partnerEntries.map((e) => toMisfiledEntry(e, { twin: twinsOfP.has(e.id) ? { walletId: w.id, walletName: w.name, entryId: twinsOfP.get(e.id)! } : null })),
+            ],
         });
     }
     return out;
 }
 
+export interface MisfiledFixInput { walletId?: unknown; keepId?: unknown; moves?: unknown; setAside?: unknown }
+export interface MisfiledPreview {
+    removed: { id: string; name: string; balance: number };
+    balances: { walletId: string; name: string; before: number; after: number; basis: 'PHONE' | 'SUM'; asOf: string | null }[];
+    moving: number; settingAside: number;
+}
+
 /**
- * Moves the entries the person approved out of a made-up "Mobile Money" account, then removes that account once it is
- * empty (its chart account is switched off, not deleted, so history still reads).
+ * Works out a fix (what moves where, what is set aside, the balances it leaves) and, with `apply`, does it. The same
+ * plan is shown to the person first, so what they approve is what happens.
  */
-export async function fixMisfiled(userId: string, orgId: string, walletId: string, moves: unknown) {
+export async function planMisfiledFix(userId: string, orgId: string, input: MisfiledFixInput, apply: boolean) {
     const all = await listExternalWallets(orgId);
     const wrong = madeByMistake(all);
-    const bad = wrong.find((w) => w.id === walletId);
+    const bad = wrong.find((w) => w.id === input.walletId);
     if (!bad) throw new MomoCaptureError('That account is not one to fix', 400);
-    const list = Array.isArray(moves) ? moves : [];
+    const aside = new Set((Array.isArray(input.setAside) ? input.setAside : []).filter((x): x is string => typeof x === 'string'));
     const real = all.filter((w) => !wrong.includes(w));
-    const targets = new Set(real.map((w) => w.id));
-    let moved = 0;
-    for (const m of list as any[]) {
-        const entryId = typeof m?.entryId === 'string' ? m.entryId : '';
-        const to = typeof m?.toWalletId === 'string' ? m.toWalletId : '';
-        if (!entryId || !targets.has(to)) throw new MomoCaptureError('Choose one of your accounts for each transaction', 400);
-        const { data: e } = await supabase.from('cashbook_entries').select('id').eq('id', entryId).eq('organization_id', orgId).eq('account_type', walletId).maybeSingle();
-        if (!e) continue; // already moved
-        const r = await moveEntryToWallet(orgId, entryId, to, `misfiled-mobile-money:${walletId}`, `Booked into "${bad.name}", an account a capture made by mistake; moved by the person`, { actor: userId, apply: true });
-        if (r.outcome !== 'APPLIED') continue;
-        moved++;
-        const target = real.find((w) => w.id === to)!;
-        await supabase.from('momo_captures').update({ external_wallet_id: to, provider: providerOfWallet(target), updated_at: new Date().toISOString() })
-            .eq('organization_id', orgId).eq('cashbook_entry_id', entryId);
+
+    // removed: the account that goes. kept: every account receiving entries.
+    let removed: typeof bad;
+    const moveTo = new Map<string, string>();               // entryId -> wallet id
+    let removedEntries: BookedEntry[];
+    let remaining: typeof all;                                // the accounts left afterwards
+    if (isMadeUpMobileMoney(bad)) {
+        removed = bad;
+        removedEntries = await walletEntries(orgId, bad.id);
+        remaining = real;
+        const chosen = new Map(((Array.isArray(input.moves) ? input.moves : []) as any[])
+            .filter((m) => typeof m?.entryId === 'string' && typeof m?.toWalletId === 'string').map((m) => [m.entryId as string, m.toWalletId as string]));
+        for (const e of removedEntries) {
+            const to = chosen.get(e.id);
+            if (!to || !real.some((w) => w.id === to)) throw new MomoCaptureError('Choose one of your accounts for each transaction', 400);
+            moveTo.set(e.id, to);
+        }
+    } else {
+        const provider = walletProvider(bad);
+        const partner = pickProviderWallet(real, provider);
+        if (!partner) throw new MomoCaptureError('That account is not one to fix', 400);
+        const keepId = input.keepId === bad.id ? bad.id : partner.id;
+        removed = keepId === bad.id ? partner : bad;
+        removedEntries = await walletEntries(orgId, removed.id);
+        remaining = all.filter((w) => w.id !== removed.id && !(wrong.includes(w) && w.id !== keepId));
+        for (const e of removedEntries) moveTo.set(e.id, keepId);
     }
-    const { count } = await supabase.from('cashbook_entries').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('account_type', walletId);
-    let removed = false;
+
+    // A transaction set aside must really be recorded already where it is going.
+    const targetIds = [...new Set(moveTo.values())];
+    const targetEntries = new Map<string, BookedEntry[]>();
+    for (const id of targetIds) targetEntries.set(id, await walletEntries(orgId, id));
+    const twinOf = new Map<string, string>();
+    for (const e of removedEntries) {
+        if (!aside.has(e.id)) continue;
+        const d = findDoubles([e], targetEntries.get(moveTo.get(e.id)!) ?? [])[0];
+        if (!d) throw new MomoCaptureError('Only a transaction already recorded in the account it moves to can be set aside', 400);
+        twinOf.set(e.id, d.twinId);
+    }
+
+    // The balances it leaves: a provider's account is set to the person's latest message from that provider when one
+    // states a balance (counting the captures moving into it), else it is what was there plus what moves in.
+    const caps = await capturesFor(orgId, removedEntries.map((e) => e.id));
+    const synced = new Map<string, MomoProvider>();         // target wallet -> provider whose balance it follows
+    const balances: MisfiledPreview['balances'] = [];
+    for (const id of targetIds) {
+        const w = all.find((x) => x.id === id)!;
+        const before = await balanceOf(orgId, id);
+        const net = removedEntries.filter((e) => moveTo.get(e.id) === id && !aside.has(e.id)).reduce((s, e) => s + e.debit - e.credit, 0);
+        const sum = Math.round((before + net) * 100) / 100;
+        const provider = walletProvider(w);
+        let phone: { balance: number; asOf: string } | null = null;
+        if (provider !== 'OTHER' && pickProviderWallet(remaining, provider)?.id === id) {
+            synced.set(id, provider);
+            const incoming: RecordedCapture[] = removedEntries
+                .filter((e) => moveTo.get(e.id) === id && !aside.has(e.id))
+                .map((e) => caps.get(e.id)).filter((c) => c && c.provider !== provider)
+                .map((c: any) => ({ direction: c.direction, amount: c.amount, fee: c.fee, balance_after: c.balance_after, occurred_at: new Date(c.occurred_at).toISOString() }));
+            phone = latestBalanceTarget([...(await balanceAnchors(orgId, provider)), ...incoming]);
+        }
+        balances.push({ walletId: id, name: w.name, before, after: phone?.balance ?? sum, basis: phone ? 'PHONE' : 'SUM', asOf: phone?.asOf ?? null });
+    }
+    const preview: MisfiledPreview = {
+        removed: { id: removed.id, name: removed.name, balance: await balanceOf(orgId, removed.id) },
+        balances, moving: removedEntries.length - aside.size, settingAside: aside.size,
+    };
+    if (!apply) return { preview };
+
+    const sourceRef = `misfiled:${removed.id}`;
+    for (const e of removedEntries) {
+        const to = moveTo.get(e.id)!;
+        if (aside.has(e.id)) await setAsideDouble(orgId, userId, e, twinOf.get(e.id)!, sourceRef);
+        const r = await moveEntryToWallet(orgId, e.id, to, sourceRef, `Was in "${removed.name}", an account a capture made by mistake; moved by the person`, { actor: userId, apply: true });
+        if (r.outcome !== 'APPLIED' && r.outcome !== 'NOOP') continue;
+        const target = all.find((w) => w.id === to)!;
+        const p = walletProvider(target);
+        await supabase.from('momo_captures').update({ external_wallet_id: to, ...(p !== 'OTHER' ? { provider: p } : {}), updated_at: new Date().toISOString() })
+            .eq('organization_id', orgId).eq('cashbook_entry_id', e.id);
+    }
+    const { count } = await supabase.from('cashbook_entries').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('account_type', removed.id);
+    let gone = false;
     if ((count ?? 0) === 0) {
-        const acct = await findWalletAssetAccountId(orgId, bad as any);
+        const acct = await findWalletAssetAccountId(orgId, removed as any);
         if (acct) await supabase.from('accounts').update({ is_active: false }).eq('id', acct).eq('organization_id', orgId);
-        await supabase.from('momo_captures').update({ external_wallet_id: null }).eq('organization_id', orgId).eq('external_wallet_id', walletId);
-        const { error } = await supabase.from('external_wallets').delete().eq('id', walletId).eq('organization_id', orgId);
-        removed = !error;
+        await supabase.from('momo_captures').update({ external_wallet_id: null }).eq('organization_id', orgId).eq('external_wallet_id', removed.id);
+        gone = !(await supabase.from('external_wallets').delete().eq('id', removed.id).eq('organization_id', orgId)).error;
     }
-    return { moved, removed };
+    // Last: each provider account to its latest message, the same correction booking makes.
+    for (const provider of new Set(synced.values())) await syncToLatestBalance(orgId, userId, provider, 'PROVIDER');
+    return { preview, moved: removedEntries.length - aside.size, setAside: aside.size, removed: gone };
+}
+
+/**
+ * One transaction recorded twice: zeroed and its ledger lines removed, as a capture undo does, with the amount kept
+ * in its description and an audit row, so it can be restored. It stays in the history.
+ */
+async function setAsideDouble(orgId: string, userId: string, e: BookedEntry, twinId: string, sourceRef: string) {
+    if (!(e.debit > 0 || e.credit > 0)) return;
+    const was = e.debit - e.credit;
+    const tag = `[Set aside: recorded twice, kept ${twinId.slice(0, 8)}] | was ${was >= 0 ? '+' : ''}${was.toFixed(2)} | `;
+    const { error } = await supabase.from('cashbook_entries').update({ debit: 0, credit: 0, description: `${tag}${e.description ?? ''}`.slice(0, 500) })
+        .eq('id', e.id).eq('organization_id', orgId).eq('debit', e.debit).eq('credit', e.credit);
+    if (error) throw new MomoCaptureError(`Could not set the double aside: ${error.message}`, 500);
+    await ledgerService.removeForCashbookEntry(e.id, orgId);
+    await cashbookService.recalculateBalancesFrom(orgId, e.date, e.created_at, e.account_type, e.wallet_id || undefined);
+    await logCorrection({ orgId, entryId: e.id, field: 'amount', oldValue: was.toFixed(2), newValue: '0.00', actionCode: 'SET_ASIDE_DOUBLE', reason: `Same transaction as ${twinId}`, sourceRef, actor: userId });
 }

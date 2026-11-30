@@ -62,3 +62,30 @@ export function madeByMistake<W extends WalletLike>(all: W[]): W[] {
         return isDefaultNamed(w, p) && all.some((o) => o !== w && walletProvider(o) === p && !isDefaultNamed(o, p));
     });
 }
+
+/** A booked entry, enough to tell whether two records are the same transaction. */
+export interface EntryLike { id: string; date: string; debit: number; credit: number; description?: string | null; entry_type?: string | null }
+
+/** A "Balance set to K… from the … message" correction: not a transaction, never a double. */
+export const isBalanceAdjustment = (e: EntryLike) =>
+    String(e.entry_type ?? '').toUpperCase() === 'ADJUSTMENT' || /· Balance set to K/.test(String(e.description ?? ''));
+
+/**
+ * Entries in `from` that look like a transaction already recorded in `into`: same direction, same amount (to the
+ * ngwee) and dated within a day of each other. Each entry in `into` pairs at most once, so two real K50 payments on
+ * the same day are only treated as doubles if both sides have two. Adjustments are left out. Pure.
+ */
+export function findDoubles(from: EntryLike[], into: EntryLike[]): { entryId: string; twinId: string }[] {
+    const day = (d: string) => Math.floor(Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`) / 86_400_000);
+    const used = new Set<string>();
+    const out: { entryId: string; twinId: string }[] = [];
+    for (const e of from) {
+        if (isBalanceAdjustment(e)) continue;
+        const twin = into.find((t) => !used.has(t.id) && !isBalanceAdjustment(t)
+            && Math.abs(Number(t.debit) - Number(e.debit)) < 0.005 && Math.abs(Number(t.credit) - Number(e.credit)) < 0.005
+            && (Number(e.debit) > 0 || Number(e.credit) > 0)
+            && Math.abs(day(t.date) - day(e.date)) <= 1);
+        if (twin) { used.add(twin.id); out.push({ entryId: e.id, twinId: twin.id }); }
+    }
+    return out;
+}

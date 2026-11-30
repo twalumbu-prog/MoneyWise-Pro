@@ -93,11 +93,14 @@ export function useToDo() {
         });
     }
     const misfiledList = Array.isArray(misfiled.data) ? misfiled.data : [];
-    const wrong = misfiledList.reduce((n, a) => n + a.entries.length, 0);
-    if (wrong > 0) {
+    if (misfiledList.length > 0) {
+        const m = misfiledList[0];
+        const n = m.kind === 'MADE_UP' ? m.entries.length : 0;
         tasks.push({
-            key: 'misfiled', tone: 'urgent', title: `Fix your “${misfiledList[0].wallet.name}” account`,
-            sub: `${wrong} transaction${wrong === 1 ? ' is' : 's are'} in the wrong account. Check and move ${wrong === 1 ? 'it' : 'them'}.`,
+            key: 'misfiled', tone: 'urgent', title: `Fix your “${m.wallet.name}” account`,
+            sub: m.kind === 'DUPLICATE'
+                ? 'You have two accounts for the same provider. Keep one.'
+                : `${n} transaction${n === 1 ? ' is' : 's are'} in the wrong account. Check and move ${n === 1 ? 'it' : 'them'}.`,
             href: '/momo-misfiled',
         });
     }
