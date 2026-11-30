@@ -68,13 +68,13 @@ export function useToDo() {
     let captureOn: boolean | null = null; // null = this phone can't capture at all, so don't ask
     let accessLost = false;
     if (androidCaptureAvailable) {
+        // On means a source is switched on, Android still allows it, AND the phone holds a capture key (without one
+        // nothing is ever sent, so it isn't really capturing). A status that can't be read counts as off.
         const s = getAndroidStatus();
-        if (s) {
-            const notif = s.notificationsEnabled && s.notificationAccess;
-            const sms = s.smsEnabled && s.smsPermission;
-            captureOn = notif || sms;
-            accessLost = s.notificationsEnabled && !s.notificationAccess && !sms;
-        }
+        const notif = !!s && s.notificationsEnabled && s.notificationAccess;
+        const sms = !!s && s.smsEnabled && s.smsPermission;
+        captureOn = !!s && s.hasToken && (notif || sms);
+        accessLost = !!s && s.hasToken && s.notificationsEnabled && !s.notificationAccess && !sms;
     } else if (iosCaptureAvailable) {
         captureOn = iosIntentAvailable ? !!getIosStatus()?.hasToken : iosShortcut.data ?? true;
     }
