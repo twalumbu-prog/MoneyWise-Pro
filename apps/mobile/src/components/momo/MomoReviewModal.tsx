@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, StyleSheet } from 'react-native';
 import { X, Mic, Square, FileText } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
-import { accountService, formatKwacha, momoCaptureService } from 'core';
+import { accountService, cashbookService, formatKwacha, momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { colors, fonts, radius } from '../../theme/tokens';
 import { useDictation } from '../../hooks/useDictation';
@@ -26,7 +26,7 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
     capture: MomoCapture | null;
     busy: boolean;
     onClose: () => void;
-    onConfirm: (choice: { accountId: string | null; description: string | null }) => void;
+    onConfirm: (choice: { accountId: string | null; description: string | null; walletId?: string | null }) => void;
     /** 1-based position and total, when working through a queue. */
     queue?: { position: number; total: number };
     onSkip?: () => void;
@@ -45,6 +45,12 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
             .map(({ a }) => a);
     }, [accounts.data, isIn, capture?.ranked_account_ids, capture?.suggested_account_id]);
     const [accountId, setAccountId] = useState<string | null>(null);
+    // A message the app couldn't place (no provider named, no sender) asks which of the person's accounts it went
+    // through, instead of booking into a made-up "Mobile Money" account.
+    const needsWallet = !!capture && capture.provider === 'OTHER' && !capture.external_wallet_id;
+    const walletsQ = useQuery({ queryKey: ['external-wallets'], queryFn: () => cashbookService.getExternalWallets(), enabled: needsWallet });
+    const wallets: { id: string; name: string }[] = Array.isArray(walletsQ.data) ? walletsQ.data : ((walletsQ.data as any)?.data ?? []);
+    const [walletId, setWalletId] = useState<string | null>(null);
     const [note, setNote] = useState('');
     const dictation = useDictation(note, setNote);
     const chipsRef = useRef<ScrollView>(null);
@@ -56,7 +62,7 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
 
     // A fresh capture each time the modal opens; nothing carries over from the last one reviewed.
     useEffect(() => {
-        setAccountId(null); setNote(''); setTapped(false); setFromNote(null); setGuessing(false);
+        setAccountId(null); setWalletId(null); setNote(''); setTapped(false); setFromNote(null); setGuessing(false);
         chipsRef.current?.scrollTo({ x: 0, animated: false });
     }, [capture?.id]);
 
@@ -98,8 +104,8 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
     if (!capture) return null;
     const close = () => { dictation.stop(); onClose(); };
     // Categories exist but none is chosen yet: Done waits (with no categories at all, a note is enough).
-    const needsCategory = options.length > 0 && !accountId;
-    const confirm = () => { if (needsCategory) return; dictation.stop(); onConfirm({ accountId, description: note.trim() || null }); };
+    const needsCategory = (options.length > 0 && !accountId) || (needsWallet && !walletId);
+    const confirm = () => { if (needsCategory) return; dictation.stop(); onConfirm({ accountId, description: note.trim() || null, walletId: needsWallet ? walletId : undefined }); };
     const skip = () => { dictation.stop(); onSkip?.(); };
     const suggested = !!capture.suggested_account_id && accountId === capture.suggested_account_id;
     const guessedName = fromNote?.accountId && fromNote.accountId === accountId ? options.find((a) => a.id === accountId)?.name : null;
@@ -128,7 +134,7 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
 
                     <View style={styles.detailsOuter}>
                         <Text style={styles.detailsLabel}>
-                            {isIn ? 'Money received in your' : 'Money spent from your'} {PROVIDER_LABEL[capture.provider]} account
+                            {needsWallet ? (isIn ? 'Money received' : 'Money spent') : `${isIn ? 'Money received in your' : 'Money spent from your'} ${PROVIDER_LABEL[capture.provider]} account`}
                         </Text>
                         <View style={styles.detailsInner}>
                             <View style={styles.detailsHeadRow}>
@@ -141,6 +147,20 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                             <Row label="Amount" value={formatKwacha(Number(capture.amount))} />
                         </View>
                     </View>
+
+                    {needsWallet && (
+                        <>
+                            <Text style={styles.sectionLabel}>Which account was this?</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                                {walletsQ.isLoading && <ActivityIndicator color={colors.blue} />}
+                                {wallets.map((w) => (
+                                    <Pressable key={w.id} onPress={() => setWalletId((v) => (v === w.id ? null : w.id))} style={[styles.chip, walletId === w.id && styles.chipOn]}>
+                                        <Text style={[styles.chipText, walletId === w.id && styles.chipTextOn]} numberOfLines={1}>{w.name}</Text>
+                                    </Pressable>
+                                ))}
+                            </ScrollView>
+                        </>
+                    )}
 
                     <Text style={styles.sectionLabel}>Please choose how this should be treated</Text>
                     {guessing
@@ -181,7 +201,7 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                             </Pressable>
                         )}
                         <Pressable onPress={confirm} disabled={busy || needsCategory || guessing} style={({ pressed }) => [styles.done, { flex: 1 }, pressed && { opacity: 0.85 }, (busy || needsCategory || guessing) && { opacity: 0.45 }]}>
-                            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.doneText}>{needsCategory ? 'Choose a category' : last ? 'Done' : 'Next'}</Text>}
+                            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.doneText}>{needsWallet && !walletId ? 'Choose the account' : needsCategory ? 'Choose a category' : last ? 'Done' : 'Next'}</Text>}
                         </Pressable>
                     </View>
                 </View>

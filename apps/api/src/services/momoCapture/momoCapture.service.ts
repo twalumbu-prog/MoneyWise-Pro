@@ -507,6 +507,9 @@ async function transferWalletFor(orgId: string, accountId: string | null | undef
 
 async function walletFor(orgId: string, provider: MomoProvider, destination: string) {
     if (destination === 'CASH') return ensureCashWallet(orgId);
+    // Zambia has three mobile money services (MTN, Airtel, Zamtel). A message we can't place is never given a made-up
+    // "Mobile Money" account: the person chooses which of their accounts it went through.
+    if (provider === 'OTHER') throw new MomoCaptureError('We couldn’t tell which account this was. Choose the account the money went through.', 400);
     const name = PROVIDER_WALLET[provider];
     const existing = pickProviderWallet(await listExternalWallets(orgId), provider);
     if (existing) return existing;

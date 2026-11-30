@@ -37,7 +37,10 @@ export function isPersonalNumber(sender?: string | null): boolean {
 export function detectProvider(text: string, sender?: string | null): MomoProvider {
     const hay = `${sender ?? ''} ${text}`.toLowerCase();
     if (/\bmtn\b|momo/.test(hay)) return 'MTN';
-    if (/airtel/.test(hay) || /\bTID:?\s*(?:CI|PP)\d{6}\./i.test(text)) return 'AIRTEL';
+    // Airtel Money's own transaction ID: two letters, the date, the time, a letter and five digits (CI251129.1016.J18453
+    // for money in, CO… withdrawals, MP… sends, PP… payments). The iPhone shortcut passes no sender and Airtel's texts
+    // often don't say "Airtel", so the ID is often the only sign.
+    if (/airtel/.test(hay) || /\b[A-Z]{2}\d{6}\.\d{4}\.[A-Z]\d{5}\b/.test(text)) return 'AIRTEL';
     if (/zamtel|kwacha\b/.test(hay)) return 'ZAMTEL';
     return 'OTHER';
 }

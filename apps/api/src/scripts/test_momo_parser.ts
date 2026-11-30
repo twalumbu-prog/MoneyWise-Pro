@@ -14,6 +14,12 @@ const cases: { text: string; sender?: string; expect: Expect }[] = [
         text: 'SUCCESS: ZMW 92.0200 incl. FX fee at SUPABASE card *2863 21-11-2026 17:19. Bal: ZMW 13.05 TID 598956',
         expect: { direction: 'OUT', amount: 92.02, balanceAfter: 13.05, reference: '598956' },
     },
+    // Airtel Money through the iPhone shortcut: no sender, no "Airtel" in the text, only Airtel's own transaction ID.
+    // These once landed in a made-up "Mobile Money" account.
+    { text: 'You have withdrawn ZMW 48.00 from 123456 JOHN BANDA. Bal is ZMW 1114.90. TID: CO251130.1619.K58343.', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 48 } },
+    { text: 'You have sent Money to Mary Phiri on 0971234567.Amount K50. Txn. ID : MP251130.0346.Z50281.Your available balance is K11.20', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 50 } },
+    { text: 'You have received K745 from broadpay. Txn. ID: CI251129.1016.J18453. Reason: Disbursement', expect: { provider: 'AIRTEL', direction: 'IN', amount: 745 } },
+    { text: 'PAID ZMW 105.00 to GLOBAL PAY COLLECTIONS Charge ZMW 0.00, TID XX251121.1119.A36863. Bal ZMW 14.62', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 105 } },
     {
         // Zamtel Kwacha: the transaction id is all letters.
         text: 'Dear Stephen Kapambwe, you have received ZMW 3.00 from CLIVE NGANDU - 770676303 on 25-11-2026 14:51:14 under Txn ID: FLPFCKRP. Your account balance is now ZMW 7.74. Manage your money smarter download the MyZamtel App today!',
