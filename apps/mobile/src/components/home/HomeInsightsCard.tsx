@@ -13,7 +13,7 @@ import { UpdatesSlide } from './insights/UpdatesSlide';
 import { SavingsSlide } from './insights/SavingsSlide';
 import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
-import { ToDoSlide, useToDo } from './insights/ToDoSlide';
+import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
 import { colors } from '../../theme/tokens';
 
 /** How long each slide stays before the card moves on by itself. */
@@ -25,7 +25,7 @@ const AUTO_ADVANCE_MS = 6500;
 const PUSH_MS = 520;
 const PUSH_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
-type Route = '/momo-captures' | '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest';
+type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest' | ToDoTask['href'];
 
 /**
  * The Home information card. One white card whose header (title + "See more") follows the slide on show:
@@ -54,11 +54,14 @@ export const HomeInsightsCard: React.FC = () => {
 
     const { data: portfolio } = useQuery({ queryKey: [...INVESTMENTS_KEY, organizationId], queryFn: () => investmentService.getPortfolio(), enabled: !!organizationId, retry: false, staleTime: 60_000 });
     const hasInvestments = (portfolio?.holdings.length ?? 0) > 0;
-    const hasToDo = useToDo().count > 0;
+    // "See more" on To do opens the first task.
+    const firstTask = useToDo().tasks[0]?.href ?? null;
+    const hasToDo = firstTask !== null;
+    const firstTaskKey = JSON.stringify(firstTask);
 
     const slides = useMemo(() => {
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
-            ...(hasToDo ? [{ key: 'todo', title: 'To do', route: '/momo-captures' as Route, node: <ToDoSlide /> }] : []),
+            ...(hasToDo ? [{ key: 'todo', title: 'To do', route: firstTask as Route, node: <ToDoSlide /> }] : []),
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
             { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },
@@ -66,7 +69,7 @@ export const HomeInsightsCard: React.FC = () => {
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         return list;
-    }, [hasInvestments, portfolio, hasToDo]);
+    }, [hasInvestments, portfolio, hasToDo, firstTaskKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const count = slides.length;
     const looping = count > 1;
@@ -128,7 +131,7 @@ export const HomeInsightsCard: React.FC = () => {
     }, [count, showIndex, settleOnFirst, stopForGood]);
 
     return (
-        <HomeCard title={shown.title} actionLabel="See more" onAction={() => router.navigate(shown.route)}>
+        <HomeCard title={shown.title} actionLabel="See more" onAction={() => router.navigate(shown.route as any)}>
             <View onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); setWidth(w); widthSV.value = w; }}>
                 {width > 0 && (
                     <Animated.ScrollView

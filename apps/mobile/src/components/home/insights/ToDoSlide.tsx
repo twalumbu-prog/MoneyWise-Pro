@@ -1,19 +1,50 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, AppState } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Scale, ChevronRight } from 'lucide-react-native';
-import { momoCaptureService, formatKwacha } from 'core';
+import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff, ListChecks } from 'lucide-react-native';
+import { momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
-import { MOMO_CAPTURES_KEY } from '../../../lib/momoCapture';
+import { usePersonalOnboarding } from '../../../hooks/usePersonalOnboarding';
+import {
+    MOMO_CAPTURES_KEY, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
+} from '../../../lib/momoCapture';
 import { colors, fonts, radius } from '../../../theme/tokens';
 
+/** At most this many tasks on the slide; the rest wait until the first ones are done. */
+const MAX_TASKS = 3;
+
+type Href = string | { pathname: string; params?: Record<string, string> };
+export interface ToDoTask {
+    key: string;
+    title: string;
+    sub: string;
+    href: Href;
+    tone: 'urgent' | 'money' | 'setup';
+}
+
+/** Re-reads what only the phone knows (is capture on?) each time Home shows and when the app comes back to the front. */
+function usePhoneTick() {
+    const [tick, setTick] = useState(0);
+    useFocusEffect(useCallback(() => {
+        setTick((t) => t + 1);
+        const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setTick((t) => t + 1); });
+        return () => sub.remove();
+    }, []));
+    return tick;
+}
+
 /**
- * What needs doing: the captured transactions waiting to be booked and any balance that needs a look. The same query
- * keys as the Captured transactions page, so booking there updates this straight away.
+ * Everything the person should do next, most important first: fix capture if Android turned it off, book the
+ * transactions waiting, check a balance that doesn't match, switch automatic capture on if it never was, then the
+ * setup steps they skipped. Each one opens the page where it gets done, so the app teaches itself.
+ * The captures use the same query keys as the Captured transactions page, so booking there updates this straight away.
  */
 export function useToDo() {
     const { organizationId } = useAuth();
+    const tick = usePhoneTick();
+    const { state, checklist } = usePersonalOnboarding();
     const pending = useQuery({
         queryKey: [...MOMO_CAPTURES_KEY, 'PENDING'],
         queryFn: () => momoCaptureService.list('PENDING'),
@@ -24,60 +55,117 @@ export function useToDo() {
         queryFn: () => momoCaptureService.balanceChecks(),
         enabled: !!organizationId, retry: false, staleTime: 30_000,
     });
+    const iosShortcut = useQuery({
+        queryKey: ['momo-capture', 'ios-shortcut', tick],
+        queryFn: () => isIosShortcutSetUp(),
+        enabled: iosCaptureAvailable && !iosIntentAvailable,
+    });
+
     const captures: MomoCapture[] = Array.isArray(pending.data) ? pending.data : [];
     const balanceChecks = Array.isArray(checks.data) ? checks.data.length : 0;
-    return { captures, balanceChecks, count: captures.length + balanceChecks };
+    const tasks: ToDoTask[] = [];
+
+    // Capture on this phone. `tick` is read so this is worked out again each time Home is shown.
+    void tick;
+    let captureOn: boolean | null = null; // null = this phone can't capture at all, so don't ask
+    let accessLost = false;
+    if (androidCaptureAvailable) {
+        const s = getAndroidStatus();
+        if (s) {
+            const notif = s.notificationsEnabled && s.notificationAccess;
+            const sms = s.smsEnabled && s.smsPermission;
+            captureOn = notif || sms;
+            accessLost = s.notificationsEnabled && !s.notificationAccess && !sms;
+        }
+    } else if (iosCaptureAvailable) {
+        captureOn = iosIntentAvailable ? !!getIosStatus()?.hasToken : iosShortcut.data ?? true;
+    }
+
+    if (accessLost) {
+        tasks.push({
+            key: 'capture-fix', tone: 'urgent', title: 'Capture stopped working',
+            sub: 'Android turned off notification access. Tap to switch it back on.',
+            href: { pathname: '/settings/momo-capture-setup', params: { mode: 'notifications' } },
+        });
+    }
+    if (captures.length > 0) {
+        const n = captures.length;
+        tasks.push({
+            key: 'book', tone: 'money', title: `Book ${n} transaction${n === 1 ? '' : 's'}`,
+            sub: 'Tap a category for each one, one after another.', href: '/momo-captures?queue=1',
+        });
+    }
+    if (balanceChecks > 0) {
+        tasks.push({
+            key: 'balance', tone: 'money', title: `Check ${balanceChecks === 1 ? 'a balance' : `${balanceChecks} balances`}`,
+            sub: 'What your phone says doesn’t match MoneyWise.', href: '/momo-captures',
+        });
+    }
+    if (captureOn === false && !accessLost) {
+        tasks.push({
+            key: 'capture-on', tone: 'setup', title: 'Turn on automatic capture',
+            sub: 'MoneyWise reads your mobile money messages so you don’t type them in.', href: '/settings/momo-capture',
+        });
+    }
+    // The onboarding steps they skipped (capture is handled above from the phone itself).
+    if (state?.status === 'COMPLETED') {
+        for (const { def, done } of checklist) {
+            if (done || def.key === 'capture') continue;
+            tasks.push({
+                key: `setup-${def.key}`, tone: 'setup', title: def.checklistLabel, sub: 'Takes a minute.',
+                href: { pathname: '/personal-onboarding', params: { step: def.key, single: '1' } },
+            });
+        }
+    }
+
+    return { tasks, captures, balanceChecks, count: tasks.length };
 }
 
+const ICON: Record<ToDoTask['tone'], { bg: string; node: (k: string) => React.ReactNode }> = {
+    urgent: { bg: '#FEF2F2', node: () => <BellOff size={14} color={colors.danger} /> },
+    money: { bg: colors.tabActiveBg, node: (k) => (k === 'balance' ? <Scale size={14} color={colors.warn} /> : <ArrowDownLeft size={14} color={colors.blue} />) },
+    setup: { bg: '#F3F4F6', node: (k) => (k === 'capture-on' ? <Radio size={14} color="#000000" /> : <ListChecks size={14} color="#000000" />) },
+};
+
 /**
- * The first slide on the Home card when there's something to do: how many transactions are waiting, the latest few, and
- * one button that opens them one after another to book (the same quick-confirm the daily reminder opens).
+ * The first slide on the Home card whenever there's something to do: the next few tasks, each a tap away from the page
+ * that does it. The first one is the main button.
  */
 export const ToDoSlide: React.FC = () => {
     const router = useRouter();
-    const { captures, balanceChecks } = useToDo();
-    const n = captures.length;
-    const start = () => router.push(n > 0 ? '/momo-captures?queue=1' : '/momo-captures');
+    const { tasks } = useToDo();
+    const shown = tasks.slice(0, MAX_TASKS);
+    const go = (t: ToDoTask) => router.push(t.href as any);
 
     return (
-        <View style={{ gap: 10 }}>
-            <Text style={styles.summary}>
-                {[n > 0 ? `${n} transaction${n === 1 ? '' : 's'} to book` : null, balanceChecks > 0 ? `${balanceChecks} balance${balanceChecks === 1 ? '' : 's'} to check` : null].filter(Boolean).join(' · ')}
-            </Text>
-            {captures.slice(0, 2).map((c) => {
-                const isIn = c.direction === 'IN';
-                return (
-                    <View key={c.id} style={styles.row}>
-                        <View style={[styles.icon, isIn ? styles.iconIn : styles.iconOut]}>
-                            {isIn ? <ArrowDownLeft size={14} color={colors.positiveInk} /> : <ArrowUpRight size={14} color={colors.blue} />}
-                        </View>
-                        <Text style={styles.title} numberOfLines={1}>{c.counterparty || (isIn ? 'Money received' : 'Money sent')}</Text>
-                        <Text style={[styles.amount, isIn && { color: colors.positiveInk }]}>{isIn ? '+' : '−'}{formatKwacha(Number(c.amount))}</Text>
+        <View style={{ gap: 12 }}>
+            {shown.map((t, i) => (
+                <Pressable key={t.key} onPress={() => go(t)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${t.title}. ${t.sub}`}>
+                    <View style={[styles.icon, { backgroundColor: ICON[t.tone].bg }]}>{ICON[t.tone].node(t.key)}</View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.title, i === 0 && t.tone === 'urgent' && { color: colors.danger }]} numberOfLines={1}>{t.title}</Text>
+                        <Text style={styles.sub} numberOfLines={2}>{t.sub}</Text>
                     </View>
-                );
-            })}
-            {n === 0 && balanceChecks > 0 && (
-                <View style={styles.row}>
-                    <View style={[styles.icon, { backgroundColor: '#FFF7E6' }]}><Scale size={14} color={colors.warn} /></View>
-                    <Text style={styles.title} numberOfLines={1}>A balance doesn’t match your phone</Text>
-                </View>
+                    <ChevronRight size={16} color="#000000" />
+                </Pressable>
+            ))}
+            {tasks.length > MAX_TASKS && <Text style={styles.more}>+{tasks.length - MAX_TASKS} more after these</Text>}
+            {shown[0] && (
+                <Pressable onPress={() => go(shown[0])} style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+                    <Text style={styles.buttonText}>{shown[0].key === 'book' ? 'Start booking' : 'Do this first'}</Text>
+                    <ChevronRight size={16} color="#FFFFFF" />
+                </Pressable>
             )}
-            <Pressable onPress={start} style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-                <Text style={styles.buttonText}>{n > 0 ? 'Start booking' : 'Check balances'}</Text>
-                <ChevronRight size={16} color="#FFFFFF" />
-            </Pressable>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    summary: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    icon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-    iconIn: { backgroundColor: '#E6F8F0' },
-    iconOut: { backgroundColor: colors.tabActiveBg },
-    title: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    amount: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
+    icon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    title: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint, marginTop: 1 },
+    more: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint },
     button: { marginTop: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 40, borderRadius: radius.pill, backgroundColor: colors.blue },
     buttonText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
 });
