@@ -33,7 +33,7 @@ export interface MomoPostingPreview {
     lines: MomoPostingLine[];
     totals: { debit: number; credit: number; balanced: boolean };
 }
-export interface MomoPostingInput { feeWalletId?: string | null; direction?: 'IN' | 'OUT'; amount?: number | string; fee?: number | string | null; accountId?: string | null; feeAccountId?: string | null; walletId?: string | null; description?: string; date?: string }
+export interface MomoPostingInput { /** Take the categoriser's best match however unsure (a guess the person confirms). */ bestGuess?: boolean; feeWalletId?: string | null; direction?: 'IN' | 'OUT'; amount?: number | string; fee?: number | string | null; accountId?: string | null; feeAccountId?: string | null; walletId?: string | null; description?: string; date?: string }
 
 /** The fields of a capture a person can correct before booking. */
 export interface MomoCaptureFields {

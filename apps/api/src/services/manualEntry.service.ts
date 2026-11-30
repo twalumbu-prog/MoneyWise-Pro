@@ -56,15 +56,19 @@ export async function categoriesFor(orgId: string, direction: 'IN' | 'OUT'): Pro
     return data ?? [];
 }
 
-/** The organisation's own categorisation (learned memory → rules → AI), the same one the app uses. */
-export async function suggestCategory(orgId: string, direction: 'IN' | 'OUT', description: string, amount: number) {
+/**
+ * The organisation's own categorisation (learned memory → rules → AI), the same one the app uses. `minConfidence` is
+ * how sure it must be: bookings keep the default, while a review screen that shows the guess for the person to confirm
+ * can take any match (0), so a typed note always lands on a category instead of staying uncategorised.
+ */
+export async function suggestCategory(orgId: string, direction: 'IN' | 'OUT', description: string, amount: number, minConfidence = 0.5) {
     const candidates = await categoriesFor(orgId, direction);
     if (candidates.length === 0) return null;
     try {
         const decision = await decisionRouter.classify(candidates, { description, amount }, orgId);
         const byCode = new Map(candidates.map((a: any) => [String(a.code || '').toLowerCase(), a]));
         const match = decision.account_code ? byCode.get(String(decision.account_code).toLowerCase()) : null;
-        if (match && decision.confidence >= 0.5) return { account: match, reasoning: decision.reasoning as string | null, confidence: decision.confidence as number };
+        if (match && decision.confidence >= minConfidence) return { account: match, reasoning: decision.reasoning as string | null, confidence: decision.confidence as number };
     } catch (e: any) {
         console.error('[Manual entry] AI categorisation failed:', e.message);
     }

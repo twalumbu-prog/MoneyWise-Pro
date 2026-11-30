@@ -818,7 +818,7 @@ export const getCashbookOverview = async (req: any, res: any): Promise<any> => {
         // fixed Cash/Airtel/Bank set every org gets. "Separate Lenco" collections
         // gets its own tile only in that mode; the manual bucket applies whenever
         // Master Fees is connected, since manual entries never touch a real wallet.
-        const additionalExternalAccounts: { id: string; name: string }[] = [];
+        const additionalExternalAccounts: { id: string; name: string; provider_type?: string | null; provider_name?: string | null }[] = [];
         let masterFeesBal = 0, masterFeesManualBal = 0;
         let recentMasterFees: any[] = [], recentMasterFeesManual: any[] = [];
         const mfConfig = mfIntegration?.data?.config as { lencoMode?: string } | undefined;
@@ -851,7 +851,7 @@ export const getCashbookOverview = async (req: any, res: any): Promise<any> => {
 
         // Add custom external wallets to additionalExternalAccounts so frontend renders them
         extWalletList.forEach(w => {
-            additionalExternalAccounts.push({ id: w.id, name: w.name });
+            additionalExternalAccounts.push({ id: w.id, name: w.name, provider_type: w.provider_type ?? null, provider_name: w.provider_name ?? null });
         });
 
         // Construct external balances map

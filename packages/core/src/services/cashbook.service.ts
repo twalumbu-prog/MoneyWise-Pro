@@ -119,7 +119,7 @@ export const cashbookService = {
         entries: any[];
         balance: number;
         externalBalances: Record<string, number>;
-        additionalExternalAccounts?: { id: string; name: string }[];
+        additionalExternalAccounts?: { id: string; name: string; provider_type?: string | null; provider_name?: string | null }[];
         wallets: any[];
         recent: { moneywise: any[]; external: any[] };
     }> {

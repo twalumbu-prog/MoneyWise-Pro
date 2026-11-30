@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, StyleSheet } from 'react-native';
 import { X, Mic, Square, FileText } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
-import { accountService, formatKwacha } from 'core';
+import { accountService, formatKwacha, momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { colors, fonts, radius } from '../../theme/tokens';
 import { useDictation } from '../../hooks/useDictation';
@@ -18,6 +18,9 @@ const PROVIDER_LABEL: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo
  * With `queue`, it is the quick-confirm mode for working through several waiting captures in a row (from the daily
  * "N transactions to confirm" push): the category used last time with the same contact is already picked, the
  * person's most-used categories come first, and Done becomes Next, with Skip to leave one for later.
+ *
+ * Every booking gets a category: typing (or saying) what it was for picks the matching one by itself, and Done waits
+ * until one is chosen, so nothing lands uncategorised.
  */
 export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSkip }: {
     capture: MomoCapture | null;
@@ -45,9 +48,42 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
     const [note, setNote] = useState('');
     const dictation = useDictation(note, setNote);
     const chipsRef = useRef<ScrollView>(null);
+    // A category tapped by hand is never replaced by one guessed from the note.
+    const [tapped, setTapped] = useState(false);
+    // The category picked from the note: its name for the hint, or "none" when nothing matched.
+    const [fromNote, setFromNote] = useState<{ note: string; accountId: string | null } | null>(null);
+    const [guessing, setGuessing] = useState(false);
 
     // A fresh capture each time the modal opens; nothing carries over from the last one reviewed.
-    useEffect(() => { setAccountId(null); setNote(''); chipsRef.current?.scrollTo({ x: 0, animated: false }); }, [capture?.id]);
+    useEffect(() => {
+        setAccountId(null); setNote(''); setTapped(false); setFromNote(null); setGuessing(false);
+        chipsRef.current?.scrollTo({ x: 0, animated: false });
+    }, [capture?.id]);
+
+    // What was typed picks the category: a moment after typing stops, the app's own categoriser (the one bookings use)
+    // reads the note, and its match is selected and scrolled into view. A wrong guess is one tap to change.
+    useEffect(() => {
+        const text = note.trim();
+        if (!capture || tapped || text.length < 3 || options.length === 0) { setGuessing(false); return; }
+        let live = true;
+        setGuessing(true);
+        const t = setTimeout(async () => {
+            try {
+                const p = await momoCaptureService.previewPosting(capture.id, { description: text, bestGuess: true });
+                if (!live) return;
+                const id = p.category?.accountId ?? null;
+                const hit = id && options.some((a) => a.id === id) ? id : null;
+                setFromNote({ note: text, accountId: hit });
+                if (hit) {
+                    setAccountId(hit);
+                    const i = options.findIndex((a) => a.id === hit);
+                    chipsRef.current?.scrollTo({ x: Math.max(0, i * 110 - 40), animated: true });
+                }
+            } catch { if (live) setFromNote({ note: text, accountId: null }); }
+            finally { if (live) setGuessing(false); }
+        }, 700);
+        return () => { live = false; clearTimeout(t); };
+    }, [note, tapped, capture, options]);
     // Pre-pick the suggestion once the categories are loaded (only if it is still an active category of the right kind),
     // and only once per capture, so it never overrides a choice the person made.
     const prefilledFor = useRef<string | null>(null);
@@ -61,9 +97,12 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
 
     if (!capture) return null;
     const close = () => { dictation.stop(); onClose(); };
-    const confirm = () => { dictation.stop(); onConfirm({ accountId, description: note.trim() || null }); };
+    // Categories exist but none is chosen yet: Done waits (with no categories at all, a note is enough).
+    const needsCategory = options.length > 0 && !accountId;
+    const confirm = () => { if (needsCategory) return; dictation.stop(); onConfirm({ accountId, description: note.trim() || null }); };
     const skip = () => { dictation.stop(); onSkip?.(); };
     const suggested = !!capture.suggested_account_id && accountId === capture.suggested_account_id;
+    const guessedName = fromNote?.accountId && fromNote.accountId === accountId ? options.find((a) => a.id === accountId)?.name : null;
     // The person's three most-used categories of this kind get a star, so the usual choice is one glance away.
     const frequent = new Set((capture.ranked_account_ids ?? []).filter((id) => options.some((a) => a.id === id)).slice(0, 3));
     const last = !queue || queue.position >= queue.total;
@@ -104,13 +143,19 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                     </View>
 
                     <Text style={styles.sectionLabel}>Please choose how this should be treated</Text>
-                    {suggested
-                        ? <Text style={styles.suggestedHint}>Picked from what you chose last time with them. Tap another to change it.</Text>
-                        : frequent.size > 0 && <Text style={styles.suggestedHint}>★ Your most-used categories come first.</Text>}
+                    {guessing
+                        ? <Text style={styles.suggestedHint}>Finding the category for “{note.trim()}”…</Text>
+                        : guessedName
+                            ? <Text style={styles.suggestedHint}>Picked “{guessedName}” from what you typed. Tap another to change it.</Text>
+                            : fromNote && !fromNote.accountId && !accountId
+                                ? <Text style={[styles.suggestedHint, { color: colors.warn }]}>Couldn’t tell which category that is. Please tap one.</Text>
+                                : suggested
+                                    ? <Text style={styles.suggestedHint}>Picked from what you chose last time with them. Tap another to change it.</Text>
+                                    : frequent.size > 0 && <Text style={styles.suggestedHint}>★ Your most-used categories come first.</Text>}
                     <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                         {accounts.isLoading && <ActivityIndicator color={colors.blue} />}
                         {options.map((a) => (
-                            <Pressable key={a.id} onPress={() => setAccountId((v) => (v === a.id ? null : a.id))}
+                            <Pressable key={a.id} onPress={() => { setTapped(true); setAccountId((v) => (v === a.id ? null : a.id)); }}
                                 style={[styles.chip, accountId === a.id && styles.chipOn]}>
                                 <Text style={[styles.chipText, accountId === a.id && styles.chipTextOn]} numberOfLines={1}>{frequent.has(a.id) ? '★ ' : ''}{a.name}</Text>
                             </Pressable>
@@ -121,7 +166,7 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                     <View style={styles.inputRow}>
                         <TextInput
                             style={styles.input} value={note} onChangeText={setNote}
-                            placeholder={dictation.listening ? 'Listening…' : 'What was this for? (optional)'}
+                            placeholder={dictation.listening ? 'Listening…' : 'Or type what it was for, e.g. lunch'}
                             placeholderTextColor={colors.textFaint}
                         />
                         <Pressable onPress={dictation.toggle} style={[styles.micBtn, dictation.listening && styles.micBtnOn]} hitSlop={6}>
@@ -135,8 +180,8 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                                 <Text style={styles.skipText}>Skip</Text>
                             </Pressable>
                         )}
-                        <Pressable onPress={confirm} disabled={busy} style={({ pressed }) => [styles.done, { flex: 1 }, pressed && { opacity: 0.85 }, busy && { opacity: 0.7 }]}>
-                            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.doneText}>{last ? 'Done' : 'Next'}</Text>}
+                        <Pressable onPress={confirm} disabled={busy || needsCategory || guessing} style={({ pressed }) => [styles.done, { flex: 1 }, pressed && { opacity: 0.85 }, (busy || needsCategory || guessing) && { opacity: 0.45 }]}>
+                            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.doneText}>{needsCategory ? 'Choose a category' : last ? 'Done' : 'Next'}</Text>}
                         </Pressable>
                     </View>
                 </View>

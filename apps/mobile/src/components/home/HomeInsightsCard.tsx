@@ -13,6 +13,7 @@ import { UpdatesSlide } from './insights/UpdatesSlide';
 import { SavingsSlide } from './insights/SavingsSlide';
 import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
+import { ToDoSlide, useToDo } from './insights/ToDoSlide';
 import { colors } from '../../theme/tokens';
 
 /** How long each slide stays before the card moves on by itself. */
@@ -24,11 +25,11 @@ const AUTO_ADVANCE_MS = 6500;
 const PUSH_MS = 520;
 const PUSH_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
-type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest';
+type Route = '/momo-captures' | '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest';
 
 /**
  * The Home information card. One white card whose header (title + "See more") follows the slide on show:
- * Financial Overview → Updates → Savings → Coming up → Investments (only when the person has invested). The card keeps the
+ * To do (only when transactions are waiting to be booked or a balance needs checking) → Financial Overview → Updates → Savings → Coming up → Investments (only when the person has invested). The card keeps the
  * height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, like the highlights on
  * Reporting, and stops for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
  */
@@ -53,9 +54,11 @@ export const HomeInsightsCard: React.FC = () => {
 
     const { data: portfolio } = useQuery({ queryKey: [...INVESTMENTS_KEY, organizationId], queryFn: () => investmentService.getPortfolio(), enabled: !!organizationId, retry: false, staleTime: 60_000 });
     const hasInvestments = (portfolio?.holdings.length ?? 0) > 0;
+    const hasToDo = useToDo().count > 0;
 
     const slides = useMemo(() => {
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
+            ...(hasToDo ? [{ key: 'todo', title: 'To do', route: '/momo-captures' as Route, node: <ToDoSlide /> }] : []),
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
             { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },
@@ -63,7 +66,7 @@ export const HomeInsightsCard: React.FC = () => {
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         return list;
-    }, [hasInvestments, portfolio]);
+    }, [hasInvestments, portfolio, hasToDo]);
 
     const count = slides.length;
     const looping = count > 1;

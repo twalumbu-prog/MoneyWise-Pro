@@ -69,6 +69,7 @@ export function HomeScreen() {
             qc.invalidateQueries({ queryKey: ['requisitions'] }),
             qc.invalidateQueries({ queryKey: ['savings'] }),
             qc.invalidateQueries({ queryKey: ['badge-total'] }),
+            qc.invalidateQueries({ queryKey: ['momo-capture', 'list'] }),
         ]);
         setRefreshing(false);
     }, [qc]);

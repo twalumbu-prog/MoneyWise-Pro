@@ -540,7 +540,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         // No category chosen (the prompt's quick Record, or auto-record): the one last used with this contact, if any;
         // otherwise recordManualEntry suggests one as before.
         let accountId = typeof overrides.accountId === 'string' ? overrides.accountId : null;
-        if (!accountId) {
+        // A note the person typed says what it was for, so it is categorised from that (in recordManualEntry), not from
+        // what was used with this contact last time.
+        const typedNote = typeof overrides.description === 'string' && overrides.description.trim().length >= 2;
+        if (!accountId && !typedNote) {
             const key = contactKey(direction, claimed.counterparty);
             if (key) accountId = (await categorySuggestions(userId, orgId).catch(() => null))?.byContact.get(key) ?? null;
         }
@@ -1001,7 +1004,7 @@ export async function accountingOptions(_userId: string, orgId: string) {
     };
 }
 
-interface PreviewInput { feeWalletId?: unknown; direction?: unknown; amount?: unknown; fee?: unknown; accountId?: unknown; feeAccountId?: unknown; walletId?: unknown; description?: unknown; date?: unknown }
+interface PreviewInput { bestGuess?: unknown; feeWalletId?: unknown; direction?: unknown; amount?: unknown; fee?: unknown; accountId?: unknown; feeAccountId?: unknown; walletId?: unknown; description?: unknown; date?: unknown }
 
 /**
  * The double entry booking this capture would post, without posting it: the money account on one side, the category
@@ -1052,7 +1055,8 @@ export async function previewPosting(userId: string, orgId: string, id: string, 
             if (assetAcct && a.id === assetAcct.id) throw new MomoCaptureError('The debit and credit can\'t be the same account', 400);
             return { account: a, source: 'USER' as const, reasoning: null as string | null, confidence: null as number | null };
         }
-        const sug = await suggestCategory(orgId, dir, desc, amt);
+        // bestGuess: the app's review screen shows the pick for the person to confirm, so any match beats none.
+        const sug = await suggestCategory(orgId, dir, desc, amt, input.bestGuess === true ? 0 : 0.5);
         return sug ? { account: sug.account, source: 'AI' as const, reasoning: sug.reasoning, confidence: sug.confidence } : { account: null, source: null, reasoning: null, confidence: null };
     };
     const main = await lookup(input.accountId, direction, description, amount, categories);
