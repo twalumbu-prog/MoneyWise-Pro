@@ -542,7 +542,9 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         let accountId = typeof overrides.accountId === 'string' ? overrides.accountId : null;
         // A note the person typed says what it was for, so it is categorised from that (in recordManualEntry), not from
         // what was used with this contact last time.
-        const typedNote = typeof overrides.description === 'string' && overrides.description.trim().length >= 2;
+        // (The web review sends its pre-filled description back unchanged; that is not a note, so it keeps the contact's.)
+        const typedNote = typeof overrides.description === 'string' && overrides.description.trim().length >= 2
+            && overrides.description.trim() !== describe({ ...claimed, direction, counterparty: claimed.counterparty } as ParsedMomoMessage);
         if (!accountId && !typedNote) {
             const key = contactKey(direction, claimed.counterparty);
             if (key) accountId = (await categorySuggestions(userId, orgId).catch(() => null))?.byContact.get(key) ?? null;
