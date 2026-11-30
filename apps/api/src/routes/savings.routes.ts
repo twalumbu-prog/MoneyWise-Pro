@@ -52,7 +52,7 @@ router.post('/:id/member-deposit', handle((req) => savingsService.memberWalletDe
 })));
 router.post('/:id/withdraw', handle((req) => savingsService.withdraw({
     goalId: req.params.id, orgId: req.user.organization_id, userId: req.user.id,
-    amount: req.body?.amount, destinationWalletId: req.body?.destinationWalletId,
+    amount: req.body?.amount, destinationWalletId: req.body?.destinationWalletId, approvalId: req.body?.approvalId,
 })));
 router.post('/:id/contributions', handle((req) => savingsService.contributionIntent({
     goalId: req.params.id, orgId: req.user.organization_id, userId: req.user.id,

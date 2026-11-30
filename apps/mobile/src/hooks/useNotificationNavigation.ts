@@ -34,6 +34,14 @@ export function useNotificationNavigation() {
                 return;
             }
             switch (data.type) {
+                case 'partner_approval':
+                    // Your partner needs you to approve or decline something.
+                    if (data.approvalId) router.push(`/couple/approve/${data.approvalId}` as any);
+                    break;
+                case 'partner_answer':
+                case 'partner_goal':
+                    router.push('/couple' as any);
+                    break;
                 case 'momo_confirm':
                     // Captures waiting for a category. `queue=1` asks for the one-after-another confirm mode.
                     router.push('/momo-captures?queue=1');

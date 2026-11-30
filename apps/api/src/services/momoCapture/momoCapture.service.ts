@@ -316,11 +316,21 @@ export async function list(userId: string, orgId: string, status?: unknown) {
         return null;
     });
     if (!s) return rows;
-    return rows.map((r: any) => ({
+    const withSuggestion: any[] = rows.map((r: any) => ({
         ...r,
         suggested_account_id: (() => { const k = contactKey(r.direction, r.counterparty); return k ? s.byContact.get(k) ?? null : null; })(),
         ranked_account_ids: s.ranked[r.direction as 'IN' | 'OUT'] ?? [],
     }));
+    // Nobody to learn from (a new contact): fall back to the workspace's own categoriser (memory, rules, then AI), the same one
+    // that categorises manual entries, so the category is already picked and confirming is one tap. The newest few only, to keep this quick.
+    const unsuggested = withSuggestion.filter((r) => !r.suggested_account_id).slice(0, 8);
+    await Promise.all(unsuggested.map(async (r) => {
+        try {
+            const pick = await suggestCategory(orgId, r.direction === 'IN' ? 'IN' : 'OUT', describe({ ...r, counterparty: r.counterparty } as ParsedMomoMessage), Number(r.amount));
+            if (pick?.account?.id) r.suggested_account_id = pick.account.id;
+        } catch { /* leave it for the person to pick */ }
+    }));
+    return withSuggestion;
 }
 
 /**

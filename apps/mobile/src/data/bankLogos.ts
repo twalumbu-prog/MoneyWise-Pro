@@ -41,6 +41,14 @@ const BANK_MAP: [string[], BankMeta][] = [
     [['ab bank'],
         { local: 'ab-bank', color: '#8B1A1A' }],
 
+    // Mobile money wallets: the operators' own marks (favicon service), with their brand colours as the fallback badge.
+    [['airtel'],
+        { clearbit: 'airtel.com', favicon: 'airtel.co.zm', color: '#E40000' }],
+    [['mtn', 'momo'],
+        { clearbit: 'mtn.com', favicon: 'mtn.zm', color: '#FFCB05' }],
+    [['zamtel'],
+        { favicon: 'zamtel.zm', color: '#00A651' }],
+
     [['stanbic'],
         { clearbit: 'standardbank.com', favicon: 'standardbank.com', color: '#0083CA' }],
     [['standard chartered'],

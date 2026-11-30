@@ -4,14 +4,14 @@ import Animated, {
     Easing, interpolate, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { router } from 'expo-router';
-import { Plus, PenLine, CalendarPlus, ArrowLeftRight, Link2, ChevronRight } from 'lucide-react-native';
+import { Plus, PenLine, CalendarPlus, TrendingUp, PiggyBank, ChevronRight } from 'lucide-react-native';
 import { colors, fonts } from '../../theme/tokens';
 
 const ACTIONS = [
     { key: 'entry', label: 'Add a transaction', hint: 'Log money you received or spent', Icon: PenLine, go: '/manual-entry' },
     { key: 'bill', label: 'Add a bill', hint: 'Something you pay on a regular date', Icon: CalendarPlus, go: '/schedules?new=1' },
-    { key: 'send', label: 'Send money', hint: 'Pay someone from your account', Icon: ArrowLeftRight, go: '/requisition/new' },
-    { key: 'link', label: 'Create a pay link', hint: 'Let anyone pay you with mobile money', Icon: Link2, go: '/wallet/pay-link' },
+    { key: 'invest', label: 'Invest', hint: 'Put money to work and watch it grow', Icon: TrendingUp, go: '/apps/invest' },
+    { key: 'save', label: 'Start saving', hint: 'Set a goal or save with friends', Icon: PiggyBank, go: '/savings' },
 ] as const;
 
 const FAB = 56;

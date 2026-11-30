@@ -11,6 +11,7 @@ import { sendMomoConfirmDigests } from '../services/momoCapture/confirmDigest';
 import { sendWeeklyProgress, sendDailyProgress } from '../services/progressPush.service';
 import { runNudgeEmails } from '../services/nudgeEmail.service';
 import { sendInflowDigests } from '../services/inflowDigest.service';
+import { runPartnerSavingsNudges } from '../services/couple.service';
 import { checkMetaTokens, purgeOldEvidence } from '../services/capture/capture.maintenance';
 
 /**
@@ -241,6 +242,7 @@ export const progressWeekly = cronTask('ProgressWeekly', () => sendWeeklyProgres
 export const progressDaily = cronTask('ProgressDaily', () => sendDailyProgress(45_000));
 // POST /cron/inflow-digest — 19:00 Lusaka: one email summarising the day's deposits for people who were over the daily email cap.
 export const inflowDigest = cronTask('InflowDigest', async () => { const r = await sendInflowDigests({ budgetMs: 45_000 }); return { orgs: r.orgs, sent: r.sent, skipped: r.skipped, errors: r.errors }; });
+export const partnerNudges = cronTask('PartnerNudges', async () => { const r = await runPartnerSavingsNudges(45_000); return { checked: r.checked, sent: r.sent, errors: r.errors }; });
 // POST /cron/nudge-emails — 07:00 Lusaka: personal nudge emails (bills due, setup steps, Sunday progress, Friday team recap).
 export const nudgeEmails = cronTask('NudgeEmails', async () => {
     const r = await runNudgeEmails({ budgetMs: 45_000 });

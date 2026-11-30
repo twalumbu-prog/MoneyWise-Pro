@@ -13,6 +13,7 @@ import { VoiceWave } from '../components/assistant/VoiceWave';
 import { TourTarget } from '../components/walkthrough/TourTarget';
 import { AccountsCard } from '../components/home/AccountsCard';
 import { HomeInsightsCard } from '../components/home/HomeInsightsCard';
+import { PartnerApprovalsCard } from '../components/home/PartnerApprovalsCard';
 import { OtherServicesCard } from '../components/home/OtherServicesCard';
 import { ReceiveMoneySheet } from '../components/home/ReceiveMoneySheet';
 import { QuickAddMenu } from '../components/home/QuickAddSheet';
@@ -160,6 +161,8 @@ export function HomeScreen() {
                     </TourTarget>
                 </View>
 
+                <PartnerApprovalsCard />
+
                 <HomeInsightsCard />
                 <OtherServicesCard />
             </ScrollView>
@@ -227,7 +230,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.canvas,
     },
     badgeText: { fontFamily: fonts.bodyBold, fontSize: 10, color: '#FFFFFF' },
-    scroll: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 16 },
+    scroll: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 96, gap: 16 },
     quick: {
         flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E4E4E7', minHeight: 64,
         ...cardShadow,
@@ -242,7 +245,7 @@ const styles = StyleSheet.create({
         shadowColor: colors.blue, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
         elevation: 6,
     },
-    assistantWrap: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+    assistantWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
     assistant: {
         flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 32, minHeight: 56, paddingLeft: 24, paddingRight: 11,
         borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)', ...cardShadow,

@@ -70,6 +70,8 @@ const RunPayrollPage = React.lazy(() => import('./pages/RunPayrollPage').then(m 
 const PublicStore = React.lazy(() => import('./pages/PublicPay').then(m => ({ default: m.PublicPay })));
 const PayEntry = React.lazy(() => import('./pages/PayEntry').then(m => ({ default: m.PayEntry })));
 const SavingsJoin = React.lazy(() => import('./pages/SavingsJoin').then(m => ({ default: m.SavingsJoin })));
+const CoupleJoin = React.lazy(() => import('./pages/CoupleJoin').then(m => ({ default: m.CoupleJoin })));
+const CoupleApprove = React.lazy(() => import('./pages/CoupleApprove').then(m => ({ default: m.CoupleApprove })));
 const PublicInvoiceLink = React.lazy(() => import('./pages/PublicInvoiceLink').then(m => ({ default: m.PublicInvoiceLink })));
 const PublicPaymentLink = React.lazy(() => import('./pages/PublicPaymentLink').then(m => ({ default: m.PublicPaymentLink })));
 const Schedules = React.lazy(() => import('./pages/Schedules').then(m => ({ default: m.Schedules })));
@@ -281,6 +283,8 @@ function App() {
                         {/* Short invoice link: /<business-code>/invoice/<n> */}
                         <Route path="/:code/invoice/:no" element={<PublicInvoiceLink />} />
                         <Route path="/savings/join/:code" element={<SavingsJoin />} />
+                        <Route path="/couple/join/:code" element={<CoupleJoin />} />
+                        <Route path="/couple/approve/:id" element={<CoupleApprove />} />
                         <Route path="/docs/api" element={<ApiDocs />} />
                         <Route path="/oauth/authorize" element={<ProtectedRoute><OAuthAuthorize /></ProtectedRoute>} />
                         <Route path="/api-docs" element={<Navigate to="/docs/api" replace />} />

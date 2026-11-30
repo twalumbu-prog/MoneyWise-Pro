@@ -17,6 +17,7 @@ import {
     progressDaily,
     nudgeEmails,
     inflowDigest,
+    partnerNudges,
 } from '../controllers/cron.controller';
 
 const router = Router();
@@ -39,5 +40,6 @@ router.post('/progress-weekly', progressWeekly);
 router.post('/progress-daily', progressDaily);
 router.post('/nudge-emails', nudgeEmails);
 router.post('/inflow-digest', inflowDigest);
+router.post('/partner-nudges', partnerNudges);
 
 export default router;

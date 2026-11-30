@@ -1,68 +1,71 @@
 import { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Building2, HandCoins } from 'lucide-react-native';
+import { HandCoins } from 'lucide-react-native';
 import { apiJson, formatKwacha } from 'core';
-import { colors, fonts, radius } from '../../theme/tokens';
+import { colors, fonts } from '../../theme/tokens';
 
 interface Debt { id: string; side: 'OWE' | 'OWED'; type: 'PERSON' | 'COMPANY'; name: string; dueDate: string | null; balance: number; entries: number; overdue: boolean }
 interface Overview { owe: Debt[]; owed: Debt[]; settled: Debt[]; totals: { owe: number; owed: number; net: number }; mirror: Debt[] }
 type Filter = 'ALL' | 'OWE' | 'OWED' | 'SETTLED';
 
+const RED = '#BE123C';
+const GREEN = '#047857';
 const when = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
 
-const Row: React.FC<{ d: Debt; label?: string }> = ({ d, label }) => {
+/** One quiet line per debt: who, how many transactions (and when it's due), and the amount with which way it runs. */
+const Row: React.FC<{ d: Debt; label?: string; first: boolean }> = ({ d, label, first }) => {
     const settled = d.balance <= 0.004;
-    const tint = d.type === 'COMPANY' ? { bg: '#DBEAFE', fg: '#1D4ED8' } : d.side === 'OWE' ? { bg: '#FFE4E6', fg: '#BE123C' } : { bg: '#D1FAE5', fg: '#047857' };
+    const tone = settled ? '#9CA3AF' : d.side === 'OWE' ? RED : GREEN;
     return (
-        <View style={styles.row}>
-            <View style={[styles.avatar, { backgroundColor: tint.bg }]}>{d.type === 'COMPANY' ? <Building2 size={15} color={tint.fg} /> : <Text style={[styles.avatarText, { color: tint.fg }]}>{initials(d.name)}</Text>}</View>
+        <View style={[styles.row, !first && styles.rowBorder]}>
             <View style={{ flex: 1 }}>
                 <Text style={styles.rowName} numberOfLines={1}>{label ?? d.name}</Text>
-                <View style={styles.chips}>
-                    <Text style={styles.rowSub}>{d.entries} transaction{d.entries === 1 ? '' : 's'}</Text>
-                    {d.dueDate ? <Text style={[styles.chip, d.overdue ? styles.chipRed : styles.chipOrange]}>{d.overdue ? 'Overdue · ' : 'Due '}{when(d.dueDate)}</Text> : null}
-                    <Text style={[styles.chip, settled ? styles.chipGrey : d.side === 'OWE' ? styles.chipRed : styles.chipGreen]}>{settled ? 'Settled' : d.side === 'OWE' ? 'You owe' : 'Owed to you'}</Text>
-                </View>
+                <Text style={styles.rowSub} numberOfLines={1}>
+                    {d.entries} transaction{d.entries === 1 ? '' : 's'}
+                    {d.dueDate ? <Text style={d.overdue ? { color: RED } : undefined}>{`  ·  ${d.overdue ? 'Overdue' : 'Due'} ${when(d.dueDate)}`}</Text> : null}
+                </Text>
             </View>
-            <Text style={[styles.rowAmount, settled && { color: '#9CA3AF' }]}>{formatKwacha(d.balance)}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.rowAmount, { color: settled ? '#9CA3AF' : colors.text }]}>{formatKwacha(d.balance)}</Text>
+                <Text style={[styles.rowSide, { color: tone }]}>{settled ? 'Settled' : d.side === 'OWE' ? 'You owe' : 'Owed to you'}</Text>
+            </View>
         </View>
     );
 };
 
-/** The headline net position on a blue card, with a bar comparing what you owe with what you're owed. */
-const NetCard: React.FC<{ owe: number; owed: number; net: number }> = ({ owe, owed, net }) => {
+/** Net position, a thin bar comparing the two sides, and the two totals: one white card, no colour blocks. */
+const Summary: React.FC<{ owe: number; owed: number; net: number; oweCount: number; owedCount: number }> = ({ owe, owed, net, oweCount, owedCount }) => {
     const total = owe + owed;
-    const owePct = total > 0 ? Math.round((owe / total) * 100) : 0;
+    const owePct = total > 0 ? (owe / total) * 100 : 0;
     const line = total === 0 ? 'No debts open' : net === 0 ? 'What you owe and are owed cancel out' : net > 0 ? 'You’re owed more than you owe' : 'You owe more than you’re owed';
     return (
-        <View style={styles.net}>
-            <Text style={styles.netLabel}>NET POSITION</Text>
-            <Text style={styles.netValue}>{net < 0 ? '−' : ''}{formatKwacha(Math.abs(net))}</Text>
+        <View style={styles.card}>
+            <Text style={styles.cardLabel}>Net position</Text>
+            <Text style={[styles.net, net > 0 && { color: GREEN }, net < 0 && { color: RED }]}>{net < 0 ? '−' : ''}{formatKwacha(Math.abs(net))}</Text>
             <Text style={styles.netLine}>{line}</Text>
-            <View style={styles.bar}>{total > 0 ? <><View style={{ width: `${owePct}%`, backgroundColor: '#FDA4AF' }} /><View style={{ width: `${100 - owePct}%`, backgroundColor: '#6EE7B7' }} /></> : null}</View>
-            <View style={styles.barLabels}><Text style={styles.barLabel}>You owe</Text><Text style={styles.barLabel}>Owed to you</Text></View>
-        </View>
-    );
-};
-
-const Side: React.FC<{ tone: 'owe' | 'owed'; label: string; value: number; count: number }> = ({ tone, label, value, count }) => {
-    const owe = tone === 'owe';
-    return (
-        <View style={styles.side}>
-            <View style={styles.sideTop}>
-                <Text style={styles.statLabel}>{label}</Text>
-                <View style={[styles.statIcon, { backgroundColor: owe ? '#FFE4E6' : '#D1FAE5' }]}>{owe ? <ArrowUpRight size={14} color="#E11D48" /> : <ArrowDownLeft size={14} color="#059669" />}</View>
+            <View style={styles.bar}>
+                {total > 0 ? <><View style={{ width: `${owePct}%`, backgroundColor: '#FDA4AF' }} /><View style={{ flex: 1, backgroundColor: '#6EE7B7' }} /></> : null}
             </View>
-            <Text style={[styles.statValue, value > 0 && { color: owe ? '#BE123C' : '#047857' }]}>{formatKwacha(value)}</Text>
-            <Text style={styles.sideSub} numberOfLines={1}>{count === 0 ? (owe ? 'Nothing to pay back' : 'Nobody owes you') : `${owe ? 'to' : 'from'} ${count}`}</Text>
+            <View style={styles.sides}>
+                <View style={styles.side}>
+                    <Text style={styles.sideLabel}>You owe</Text>
+                    <Text style={[styles.sideValue, owe > 0 && { color: RED }]}>{formatKwacha(owe)}</Text>
+                    <Text style={styles.sideSub}>{oweCount === 0 ? 'Nothing to pay back' : `to ${oweCount}`}</Text>
+                </View>
+                <View style={styles.sideDivider} />
+                <View style={[styles.side, { paddingLeft: 16 }]}>
+                    <Text style={styles.sideLabel}>Owed to you</Text>
+                    <Text style={[styles.sideValue, owed > 0 && { color: GREEN }]}>{formatKwacha(owed)}</Text>
+                    <Text style={styles.sideSub}>{owedCount === 0 ? 'Nobody owes you' : `from ${owedCount}`}</Text>
+                </View>
+            </View>
         </View>
     );
 };
 
 /**
- * Who you owe and who owes you, as a tab of Schedules on the phone: totals, filter pills and a row per person or company. Debts are made by tagging a
+ * Who you owe and who owes you, as a tab of Schedules on the phone: a summary, plain text filters and a row per person or company. Debts are made by tagging a
  * transaction (Loan received, Repayment made, Advance given, ...) from its detail screen. The web also lets you set due dates and untag.
  */
 export const DebtsList: React.FC = () => {
@@ -77,12 +80,8 @@ export const DebtsList: React.FC = () => {
     const tabs: { key: Filter; label: string; n: number }[] = [{ key: 'ALL', label: 'All', n: d.owe.length + d.owed.length }, { key: 'OWE', label: 'You owe', n: d.owe.length }, { key: 'OWED', label: 'Owed to you', n: d.owed.length }, { key: 'SETTLED', label: 'Settled', n: d.settled.length }];
 
     return (
-        <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => q.refetch()} />}>
-            <NetCard owe={d.totals.owe} owed={d.totals.owed} net={d.totals.net} />
-            <View style={styles.stats}>
-                <Side tone="owe" label="You owe" value={d.totals.owe} count={d.owe.length} />
-                <Side tone="owed" label="Owed to you" value={d.totals.owed} count={d.owed.length} />
-            </View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => q.refetch()} />}>
+            <Summary owe={d.totals.owe} owed={d.totals.owed} net={d.totals.net} oweCount={d.owe.length} owedCount={d.owed.length} />
             {nothing ? (
                 <View style={styles.empty}>
                     <View style={styles.emptyIcon}><HandCoins size={22} color={colors.blue} /></View>
@@ -91,18 +90,20 @@ export const DebtsList: React.FC = () => {
                 </View>
             ) : (
                 <>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+                    <View style={styles.tabs}>
                         {tabs.map((t) => (
-                            <Pressable key={t.key} onPress={() => setFilter(t.key)} style={[styles.pill, filter === t.key && styles.pillOn]}>
-                                <Text style={[styles.pillText, filter === t.key && styles.pillTextOn]}>{t.label}{t.n > 0 ? `  ${t.n}` : ''}</Text>
+                            <Pressable key={t.key} onPress={() => setFilter(t.key)} hitSlop={6}>
+                                <Text style={[styles.tab, filter === t.key && styles.tabOn]}>{t.label}{t.n > 0 ? `  ${t.n}` : ''}</Text>
                             </Pressable>
                         ))}
-                    </ScrollView>
-                    {rows.length === 0 ? <Text style={styles.muted}>Nothing here.</Text> : <View style={styles.list}>{rows.map((x) => <Row key={x.id} d={x} />)}</View>}
+                    </View>
+                    {rows.length === 0 ? <Text style={styles.muted}>Nothing here.</Text> : (
+                        <View style={styles.card}>{rows.map((x, i) => <Row key={x.id} d={x} first={i === 0} />)}</View>
+                    )}
                     {d.mirror.length > 0 && (
                         <>
                             <Text style={styles.heading}>With the people in this workspace</Text>
-                            <View style={styles.list}>{d.mirror.map((x) => <Row key={x.id} d={x} label={`${x.side === 'OWE' ? 'We owe' : 'Owed to us by'} ${x.name}`} />)}</View>
+                            <View style={styles.card}>{d.mirror.map((x, i) => <Row key={x.id} d={x} first={i === 0} label={`${x.side === 'OWE' ? 'We owe' : 'Owed to us by'} ${x.name}`} />)}</View>
                         </>
                     )}
                 </>
@@ -112,41 +113,30 @@ export const DebtsList: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    content: { padding: 16, paddingBottom: 80 },
+    content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 96, gap: 16 },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 12, paddingHorizontal: 12 },
-    net: { backgroundColor: '#0B57D0', borderRadius: radius.lg, padding: 18, marginBottom: 10 },
-    netLabel: { fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 1.2, color: 'rgba(255,255,255,0.7)' },
-    netValue: { fontFamily: fonts.bodyBold, fontSize: 30, color: '#fff', marginTop: 4 },
-    netLine: { fontFamily: fonts.body, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
-    bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)', marginTop: 14 },
-    barLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
-    barLabel: { fontFamily: fonts.bodyMedium, fontSize: 10, color: 'rgba(255,255,255,0.7)' },
-    stats: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-    side: { flex: 1, backgroundColor: '#F8FAFD', borderRadius: radius.md, padding: 14 },
-    sideTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-    sideSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted, marginTop: 2 },
-    statIcon: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-    statLabel: { fontFamily: fonts.bodyBold, fontSize: 9, letterSpacing: 0.8, textTransform: 'uppercase', color: '#9CA3AF' },
-    statValue: { fontFamily: fonts.bodyBold, fontSize: 19, color: colors.text },
-    pills: { gap: 6, paddingBottom: 10 },
-    pill: { backgroundColor: '#F3F4F6', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-    pillOn: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.borderStrong },
-    pillText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted },
-    pillTextOn: { fontFamily: fonts.bodyBold, color: colors.text },
-    list: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, overflow: 'hidden' },
-    heading: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text, marginTop: 18, marginBottom: 8 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
-    avatar: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-    avatarText: { fontFamily: fonts.bodyBold, fontSize: 12 },
-    rowName: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 3 },
-    rowSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted },
-    chip: { fontFamily: fonts.bodyBold, fontSize: 10, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
-    chipRed: { backgroundColor: '#FFE4E6', color: '#BE123C' },
-    chipGreen: { backgroundColor: '#D1FAE5', color: '#047857' },
-    chipOrange: { backgroundColor: '#FFEDD5', color: '#C2410C' },
-    chipGrey: { backgroundColor: '#F3F4F6', color: '#6B7280' },
-    rowAmount: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
+    // The same white card as Home.
+    card: { backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 20, paddingVertical: 16, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+    cardLabel: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    net: { fontFamily: fonts.bodyBold, fontSize: 28, color: colors.text, marginTop: 8 },
+    netLine: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 2 },
+    bar: { flexDirection: 'row', height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: '#E5E5E5', marginTop: 14 },
+    sides: { flexDirection: 'row', marginTop: 16 },
+    side: { flex: 1 },
+    sideDivider: { width: StyleSheet.hairlineWidth * 2, backgroundColor: '#E5E7EB' },
+    sideLabel: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+    sideValue: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text, marginTop: 2 },
+    sideSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginTop: 1 },
+    tabs: { flexDirection: 'row', gap: 18, paddingHorizontal: 4 },
+    tab: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.textFaint },
+    tabOn: { fontFamily: fonts.bodyBold, color: '#000000' },
+    heading: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text, paddingHorizontal: 4 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+    rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' },
+    rowName: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
+    rowSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginTop: 2 },
+    rowAmount: { fontFamily: fonts.bodyBold, fontSize: 13 },
+    rowSide: { fontFamily: fonts.body, fontSize: 10, marginTop: 2 },
     empty: { alignItems: 'center', paddingVertical: 28 },
     emptyIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
     emptyTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },

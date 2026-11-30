@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import {
     ShieldCheck, ShoppingBag, LayoutGrid, TrendingUp, Landmark, Store,
     User, Settings as SettingsIcon, Users, LogOut, Plug, FolderTree, FileText, Lock, UserX, SlidersHorizontal, Nfc,
-    MessageSquareText, Trophy, Gift,
+    MessageSquareText, Trophy, Gift, Heart,
 } from 'lucide-react-native';
 import { userService, investmentService, rewardsService } from 'core';
 import { useQuery } from '@tanstack/react-query';
@@ -167,6 +167,18 @@ export default function MenuScreen() {
                         <Text style={styles.rowSub}>Pay or get paid by other MoneyWise users</Text>
                     </View>
                 </Pressable>
+                {isPersonal && (
+                    <Pressable
+                        onPress={() => router.push('/couple' as any)}
+                        style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
+                    >
+                        <Heart size={18} color={colors.blue} />
+                        <View style={styles.rowMain}>
+                            <Text style={styles.rowLabel}>Partners</Text>
+                            <Text style={styles.rowSub}>Couple and friends: share only what you choose</Text>
+                        </View>
+                    </Pressable>
+                )}
                 {isPersonal && (
                     <Pressable
                         onPress={() => router.push('/settings/preferences')}

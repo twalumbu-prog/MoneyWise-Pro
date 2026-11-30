@@ -11,6 +11,7 @@
  * an invite code and contribute by mobile money, collected straight into that wallet (the same
  * public collection endpoints the Invest feature uses), so a member's money really lands there.
  */
+import { protectionFor, consumeApproval, refundApproval } from './coupleGuard.service';
 import { supabase } from '../lib/supabase';
 import { cashbookService } from './cashbook.service';
 import { pushService } from './push.service';
@@ -569,14 +570,25 @@ export const savingsService = {
     },
 
     /** "Transfer": move money back out of the savings wallet. Owner organization only. */
-    async withdraw(params: { goalId: string; orgId: string; userId: string; amount: unknown; destinationWalletId: string }) {
+    async withdraw(params: { goalId: string; orgId: string; userId: string; amount: unknown; destinationWalletId: string; approvalId?: unknown }) {
         const goal = await loadGoal(params.goalId);
         if (!goal || goal.organization_id !== params.orgId) throw new SavingsError('NOT_FOUND', 'Savings not found', 404);
         const amount = round2(Number(params.amount));
         if (!Number.isFinite(amount) || amount <= 0) throw new SavingsError('VALIDATION', 'Enter an amount');
         if (params.destinationWalletId === goal.wallet_id) throw new SavingsError('VALIDATION', 'Choose a different wallet');
 
-        await moveBetweenWallets(params.orgId, params.userId, goal.wallet_id, params.destinationWalletId, amount, 'Savings transfer');
+        // A goal protected with a partner: the partner has to have approved exactly this transfer.
+        const guard = await protectionFor(goal.id);
+        if (guard) {
+            const ok = await consumeApproval(params.approvalId, { userId: params.userId, kind: 'WITHDRAW', goalId: goal.id, amount, destinationWalletId: params.destinationWalletId });
+            if (!ok) throw new SavingsError('APPROVAL_REQUIRED', 'This goal is protected. Your partner needs to approve this transfer.', 403);
+        }
+        try {
+            await moveBetweenWallets(params.orgId, params.userId, goal.wallet_id, params.destinationWalletId, amount, 'Savings transfer');
+        } catch (e) {
+            if (guard) await refundApproval(params.approvalId);
+            throw e;
+        }
         return { balance: await walletBalance(goal.organization_id, goal.wallet_id) };
     },
 

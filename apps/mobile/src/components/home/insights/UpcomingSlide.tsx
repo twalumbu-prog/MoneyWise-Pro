@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { CalendarClock } from 'lucide-react-native';
 import { scheduleService, formatKwacha, type ScheduledItem } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles } from './shared';
+import { slideStyles, LEAD, TEXT } from './shared';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -44,7 +45,7 @@ export const UpcomingSlide: React.FC = () => {
     }
 
     return (
-        <View style={{ gap: 12 }}>
+        <View style={slideStyles.body}>
             <View style={styles.week}>
                 {week.map((d) => (
                     <View key={d.key} style={[styles.day, d.isToday && styles.dayToday]}>
@@ -56,6 +57,7 @@ export const UpcomingSlide: React.FC = () => {
             </View>
             {upcoming.map((i) => (
                 <View key={i.id} style={styles.row}>
+                    <View style={styles.lead}><CalendarClock size={14} color={colors.textMuted} /></View>
                     <Text style={styles.title} numberOfLines={1}>{i.title}</Text>
                     <Text style={[styles.when, i.next_due_date < today && { color: colors.danger }]}>{when(i.next_due_date, today)}</Text>
                     <Text style={styles.amount} numberOfLines={1}>{formatKwacha(Number(i.amount))}</Text>
@@ -72,8 +74,9 @@ const styles = StyleSheet.create({
     dayLetter: { fontFamily: fonts.body, fontSize: 10, color: colors.textFaint },
     dayNum: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
     dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'transparent' },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    title: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    when: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
-    amount: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000', minWidth: 70, textAlign: 'right' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: LEAD },
+    lead: { width: LEAD, alignItems: 'center', justifyContent: 'center' },
+    title: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    when: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted },
+    amount: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000', minWidth: 64, textAlign: 'right' },
 });
