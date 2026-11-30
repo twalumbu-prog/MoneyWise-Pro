@@ -6,7 +6,7 @@ import { requisitionService, cashbookService, formatKwacha } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { inflowTitle, type InflowRow } from '../../inflows/inflowUtils';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles } from './shared';
+import { slideStyles, LEAD, TEXT } from './shared';
 
 interface Item { id: string; kind: 'in' | 'out'; title: string; amount: number; at: string }
 
@@ -50,15 +50,15 @@ export const UpdatesSlide: React.FC = () => {
 
     const summary = [ins > 0 ? `${ins} new inflow${ins === 1 ? '' : 's'}` : null, outs > 0 ? `${outs} new outflow${outs === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
     return (
-        <View style={{ gap: 10 }}>
+        <View style={slideStyles.body}>
             <Text style={styles.summary}>{summary}</Text>
             {items.slice(0, 3).map((i) => (
                 <View key={i.id} style={styles.row}>
                     <View style={[styles.icon, i.kind === 'in' ? styles.iconIn : styles.iconOut]}>
-                        {i.kind === 'in' ? <ArrowDownLeft size={14} color={colors.positiveInk} /> : <ArrowUpRight size={14} color={colors.blue} />}
+                        {i.kind === 'in' ? <ArrowDownLeft size={14} color={colors.positiveInk} /> : <ArrowUpRight size={14} color="#E11D48" />}
                     </View>
                     <Text style={styles.title} numberOfLines={1}>{i.title}</Text>
-                    <Text style={[styles.amount, i.kind === 'in' && { color: colors.positiveInk }]} numberOfLines={1}>{i.kind === 'in' ? '+' : ''}{formatKwacha(i.amount)}</Text>
+                    <Text style={[styles.amount, i.kind === 'in' && { color: colors.positiveInk }]} numberOfLines={1}>{i.kind === 'in' ? '+' : '−'}{formatKwacha(i.amount)}</Text>
                 </View>
             ))}
             {items.length > 3 && <Text style={styles.more}>+{items.length - 3} more</Text>}
@@ -67,12 +67,12 @@ export const UpdatesSlide: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    summary: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    icon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    summary: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.blue, marginLeft: LEAD + 10 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: LEAD },
+    icon: { width: LEAD, height: LEAD, borderRadius: LEAD / 2, alignItems: 'center', justifyContent: 'center' },
     iconIn: { backgroundColor: '#E6F8F0' },
-    iconOut: { backgroundColor: colors.tabActiveBg },
-    title: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    amount: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    more: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint },
+    iconOut: { backgroundColor: '#FFF1F2' },
+    title: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    amount: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    more: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginLeft: LEAD + 10 },
 });

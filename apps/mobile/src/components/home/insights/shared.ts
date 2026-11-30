@@ -3,8 +3,15 @@ import { colors, fonts } from '../../../theme/tokens';
 
 /** Every slide sits in the same minimum height so the card doesn't jump as it moves between them. */
 export const SLIDE_MIN_HEIGHT = 96;
+/** One type scale, row gap and leading-icon column for every slide, so the rows line up from slide to slide. */
+export const ROW_GAP = 10;
+export const LEAD = 24;
+export const TEXT = 12;
+export const SUB = 10;
 
 export const slideStyles = StyleSheet.create({
+    /** Fills the card whatever the slide height, spreading the rows evenly so every slide fills the box the same way. */
+    body: { flex: 1, justifyContent: 'space-between', gap: ROW_GAP },
     centre: { minHeight: SLIDE_MIN_HEIGHT - 8, alignItems: 'center', justifyContent: 'center', gap: 6 },
     empty: { fontFamily: fonts.body, fontSize: 13, color: colors.textFaint, textAlign: 'center', lineHeight: 18 },
     emptyTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000', textAlign: 'center' },

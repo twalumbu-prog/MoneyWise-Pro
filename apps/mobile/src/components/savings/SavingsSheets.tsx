@@ -18,6 +18,7 @@ import { PaymentWaitingScreen } from '../payments/PaymentWaitingScreen';
 import { useMobileMoneyCollection } from '../../hooks/useMobileMoneyCollection';
 import { MobileMoneyNumberField, useMomoHolder } from '../payments/MobileMoneyNumberField';
 import { SheetModal } from '../SheetModal';
+import { usePartnerApproval, ApprovalWaiting, needsApproval } from '../../hooks/usePartnerApproval';
 
 /* ── Shared bottom sheet ─────────────────────────────────────────────────── */
 
@@ -399,6 +400,7 @@ export const TransferOutSheet: React.FC<{ visible: boolean; item: SavingsItem | 
     const [walletId, setWalletId] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const approval = usePartnerApproval();
 
     useEffect(() => { if (visible) { setAmount(''); setError(null); } }, [visible]);
     useEffect(() => { if (!walletId && wallets.length) setWalletId(wallets[0].id); }, [wallets, walletId]);
@@ -411,7 +413,14 @@ export const TransferOutSheet: React.FC<{ visible: boolean; item: SavingsItem | 
         if (!walletId) { setError('Choose where to send it.'); return; }
         setBusy(true); setError(null);
         try {
-            await savingsService.withdraw(item.id, v, walletId);
+            try {
+                await savingsService.withdraw(item.id, v, walletId);
+            } catch (e: any) {
+                // A goal protected with a partner: ask them, wait for their OK, then go through once.
+                if (!needsApproval(e)) throw e;
+                const approvalId = await approval.ask({ kind: 'WITHDRAW', goalId: item.id, amount: v, destinationWalletId: walletId });
+                await savingsService.withdraw(item.id, v, walletId, approvalId);
+            }
             qc.invalidateQueries({ queryKey: ['savings'] });
             qc.invalidateQueries({ queryKey: ['wallets-payment-flow'] });
             onDone();
@@ -422,6 +431,7 @@ export const TransferOutSheet: React.FC<{ visible: boolean; item: SavingsItem | 
     return (
         <Sheet visible={visible} onClose={onClose} title={item ? `Transfer from ${item.name}` : 'Transfer'}>
             <Banner text={error} />
+            <ApprovalWaiting waiting={approval.waiting} onCancel={approval.cancel} />
             <Text style={[styles.hint, { marginBottom: 14 }]}>Available: {formatKwacha(item?.balance ?? 0)}</Text>
             <AmountInput value={amount} onChange={(v) => { setAmount(v); setError(null); }} />
             <SelectField label="Send to" value={walletId} options={wallets.map((w) => ({ value: w.id, label: w.name }))} onChange={setWalletId} placeholder="Choose wallet" />

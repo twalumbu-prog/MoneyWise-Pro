@@ -15,14 +15,16 @@ import {
     scheduleCategoryLabel, scheduleCadenceLabel, formatKwacha, formatShortDate,
 } from 'core';
 import type { ScheduledItem, ScheduleCategory, ScheduleCadence, ScheduledItemRun } from 'core';
-import { ScreenHeader } from '../src/components/ScreenHeader';
 import { ScheduleSuggestionsCard } from '../src/components/schedules/ScheduleSuggestionsCard';
 import { DebtsList } from '../src/components/debts/DebtsList';
 import { useAuth } from '../src/context/AuthContext';
 import { isNetworkError, isOnline, markOffline } from '../src/lib/offline/connectivity';
 import { enqueueBill, newUuid } from '../src/lib/offline/outbox';
+import { useGoBack } from '../src/hooks/useGoBack';
 import { AnimatedSegmented, AnimatedTabContent } from '../src/components/AnimatedTabs';
 import { colors, fonts, radius } from '../src/theme/tokens';
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
     BILLS:            { bg: '#FFEDD5', text: '#C2410C' },
@@ -217,208 +219,159 @@ export default function SchedulesScreen() {
         ...SCHEDULE_CATEGORIES,
     ], []);
 
+    const goBack = useGoBack();
+    const todayStr = ymd(new Date());
+    const week = useMemo(() => {
+        const now = new Date();
+        const dueOn = new Set(items.map((i) => i.next_due_date));
+        return Array.from({ length: 7 }, (_, n) => {
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+            return { key: ymd(d), letter: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][d.getDay()], num: d.getDate(), has: dueOn.has(ymd(d)), isToday: n === 0 };
+        });
+    }, [items]);
+    const monthTotal = useMemo(() => items.filter((i) => i.next_due_date.slice(0, 7) === todayStr.slice(0, 7)).reduce((t, i) => t + Number(i.amount || 0), 0), [items, todayStr]);
+
     return (
         <View style={styles.root}>
             <Stack.Screen options={{ headerShown: false }} />
-            <ScreenHeader title="Schedules" />
 
-            {/* List View / Calendar View tab toggle */}
-            <AnimatedSegmented
-                value={viewMode}
-                onChange={(v) => setViewMode(v as 'list' | 'calendar' | 'debts')}
-                trackStyle={styles.viewModeRow}
-                indicatorStyle={styles.viewModeIndicator}
-                itemStyle={styles.viewModeBtn}
-                items={[
-                    {
-                        value: 'list',
-                        content: (
-                            <View style={styles.viewModeBtnContent}>
-                                <List size={14} color={viewMode === 'list' ? colors.blue : colors.textFaint} />
-                                <Text style={[styles.viewModeText, viewMode === 'list' && styles.viewModeTextActive]}>
-                                    List View
-                                </Text>
-                            </View>
-                        ),
-                    },
-                    {
-                        value: 'calendar',
-                        content: (
-                            <View style={styles.viewModeBtnContent}>
-                                <Calendar size={14} color={viewMode === 'calendar' ? colors.blue : colors.textFaint} />
-                                <Text style={[styles.viewModeText, viewMode === 'calendar' && styles.viewModeTextActive]}>
-                                    Calendar View
-                                </Text>
-                            </View>
-                        ),
-                    },
-                    {
-                        value: 'debts',
-                        content: (
-                            <View style={styles.viewModeBtnContent}>
-                                <Text style={[styles.viewModeText, viewMode === 'debts' && styles.viewModeTextActive]}>
-                                    Debts
-                                </Text>
-                            </View>
-                        ),
-                    },
-                ]}
-            />
-
-            {/* Category horizontal filter pills (outside of main card) */}
-            {viewMode === 'list' && (
-                <View style={styles.catScrollWrap}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
-                        {categoriesWithAll.map((c) => {
-                            const isActive = category === c.value;
-                            const count = c.value === 'ALL'
-                                ? (counts as any)?.ALL ?? allItems.length
-                                : (counts as any)?.[c.value] ?? 0;
-                            return (
-                                <Pressable
-                                    key={c.value}
-                                    onPress={() => setCategory(c.value)}
-                                    style={[styles.catChip, isActive && styles.catChipActive]}
-                                >
-                                    <Text style={[styles.catChipText, isActive && styles.catChipTextActive]}>
-                                        {c.label}
-                                    </Text>
-                                    {count > 0 && (
-                                        <View style={[styles.countBadge, isActive && styles.countBadgeActive]}>
-                                            <Text style={[styles.countText, isActive && styles.countTextActive]}>
-                                                {count}
-                                            </Text>
-                                        </View>
-                                    )}
-                                </Pressable>
-                            );
-                        })}
-                    </ScrollView>
+            {/* Header: the same shape as Home (big title, round buttons) */}
+            <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+                <View style={styles.headerLeft}>
+                    <Pressable style={styles.iconBtn} onPress={() => goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+                        <ChevronLeft size={20} color={colors.textMuted} />
+                    </Pressable>
+                    <Text style={styles.pageTitle}>Schedules</Text>
                 </View>
-            )}
+                <Pressable style={[styles.iconBtn, styles.iconBtnPrimary]} onPress={() => { setEditItem(null); setAddOpen(true); }} accessibilityRole="button" accessibilityLabel="Add to Schedule">
+                    <Plus size={20} color="#FFFFFF" />
+                </Pressable>
+            </View>
 
-            {viewMode === 'list' && <ScheduleSuggestionsCard />}
+            {/* Bills | Calendar | Debts: the same toggle as Home and Grow */}
+            <View style={styles.toggleWrap}>
+                <AnimatedSegmented
+                    value={viewMode}
+                    onChange={(v) => setViewMode(v as 'list' | 'calendar' | 'debts')}
+                    trackStyle={styles.viewModeRow}
+                    indicatorStyle={styles.viewModeIndicator}
+                    itemStyle={styles.viewModeBtn}
+                    items={[
+                        { value: 'list', content: <View style={styles.viewModeBtnContent}><List size={14} color={viewMode === 'list' ? colors.text : colors.textMuted} /><Text style={[styles.viewModeText, viewMode === 'list' && styles.viewModeTextActive]}>Bills</Text></View> },
+                        { value: 'calendar', content: <View style={styles.viewModeBtnContent}><Calendar size={14} color={viewMode === 'calendar' ? colors.text : colors.textMuted} /><Text style={[styles.viewModeText, viewMode === 'calendar' && styles.viewModeTextActive]}>Calendar</Text></View> },
+                        { value: 'debts', content: <View style={styles.viewModeBtnContent}><Text style={[styles.viewModeText, viewMode === 'debts' && styles.viewModeTextActive]}>Debts</Text></View> },
+                    ]}
+                />
+            </View>
 
             <AnimatedTabContent tabKey={viewMode} index={viewMode === 'calendar' ? 1 : viewMode === 'debts' ? 2 : 0} style={{ flex: 1 }}>
                 {viewMode === 'debts' ? (
                     <DebtsList />
                 ) : viewMode === 'calendar' ? (
-                    <View style={[styles.mainCardContainer, { marginBottom: insets.bottom + 16 }]}>
-                        <ScrollView contentContainerStyle={styles.calScroll}>
+                    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
+                        <View style={styles.card}>
                             <CalendarView items={allItems} onSelectItem={(item) => setDetailItem(item)} />
-                        </ScrollView>
-                    </View>
+                        </View>
+                    </ScrollView>
                 ) : (
-                    <View style={[styles.mainCardContainer, { marginBottom: insets.bottom + 16 }]}>
-                        {isLoading ? (
-                            <View style={styles.centre}><ActivityIndicator color={colors.blue} size="large" /></View>
-                        ) : items.length === 0 ? (
-                            <View style={styles.empty}>
-                                <View style={styles.emptyIconWrap}>
-                                    <Calendar size={28} color={colors.blue} />
-                                </View>
-                                <Text style={styles.emptyTitle}>No scheduled items</Text>
-                                <Text style={styles.emptyText}>Tap + to add a recurring bill or subscription.</Text>
+                    <ScrollView
+                        contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}
+                        showsVerticalScrollIndicator={false}
+                        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.blue} />}
+                    >
+                        {/* This week */}
+                        <View style={styles.card}>
+                            <View style={styles.cardHead}>
+                                <Text style={styles.cardTitle}>Coming up</Text>
+                                <Text style={styles.cardAside}>{formatKwacha(monthTotal)} due this month</Text>
                             </View>
-                        ) : (
-                            <ScrollView
-                                style={{ flex: 1 }}
-                                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 80 }}
-                                refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.blue} />}
-                            >
-                                {items.map((item, idx) => {
+                            <View style={styles.weekRow}>
+                                {week.map((d) => (
+                                    <View key={d.key} style={[styles.weekDay, d.isToday && styles.weekDayToday]}>
+                                        <Text style={[styles.weekLetter, d.isToday && { color: '#FFFFFF' }]}>{d.letter}</Text>
+                                        <Text style={[styles.weekNum, d.isToday && { color: '#FFFFFF' }]}>{d.num}</Text>
+                                        <View style={[styles.weekDot, d.has && { backgroundColor: d.isToday ? '#FFFFFF' : colors.blue }]} />
+                                    </View>
+                                ))}
+                            </View>
+                        </View>
+
+                        {/* Category filter */}
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsBleed} contentContainerStyle={styles.catRow}>
+                            {categoriesWithAll.map((c) => {
+                                const isActive = category === c.value;
+                                const count = c.value === 'ALL' ? (counts as any)?.ALL ?? allItems.length : (counts as any)?.[c.value] ?? 0;
+                                return (
+                                    <Pressable key={c.value} onPress={() => setCategory(c.value)} style={[styles.catChip, isActive && styles.catChipActive]}>
+                                        <Text style={[styles.catChipText, isActive && styles.catChipTextActive]}>{c.label}</Text>
+                                        {count > 0 && (
+                                            <View style={[styles.countBadge, isActive && styles.countBadgeActive]}>
+                                                <Text style={[styles.countText, isActive && styles.countTextActive]}>{count}</Text>
+                                            </View>
+                                        )}
+                                    </Pressable>
+                                );
+                            })}
+                        </ScrollView>
+
+                        <ScheduleSuggestionsCard />
+
+                        {/* The bills */}
+                        <View style={styles.card}>
+                            <View style={styles.cardHead}>
+                                <Text style={styles.cardTitle}>{category === 'ALL' ? 'All schedules' : scheduleCategoryLabel(category)}</Text>
+                                <Text style={styles.cardAside}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
+                            </View>
+                            {isLoading ? (
+                                <View style={styles.centre}><ActivityIndicator color={colors.blue} /></View>
+                            ) : items.length === 0 ? (
+                                <View style={styles.empty}>
+                                    <View style={styles.emptyIconWrap}><Calendar size={24} color={colors.blue} /></View>
+                                    <Text style={styles.emptyTitle}>No scheduled items</Text>
+                                    <Text style={styles.emptyText}>Tap + to add a recurring bill or subscription.</Text>
+                                </View>
+                            ) : (
+                                items.map((item, idx) => {
                                     const catTheme = CATEGORY_COLORS[item.category] || { bg: '#E2E8F0', text: '#334155' };
-                                    const op = (item as any).payment_method === 'MOBILE_MONEY' && (item as any).recipient_account
-                                        ? detectOperator((item as any).recipient_account)
-                                        : '';
-                                    const isLast = idx === items.length - 1;
-
+                                    const overdue = item.next_due_date < todayStr;
+                                    const recipient = (item as any).recipient_name as string | undefined;
                                     return (
-                                        <Pressable
-                                            key={item.id}
-                                            style={[styles.rowItem, !isLast && styles.rowItemBorder]}
-                                            onPress={() => setDetailItem(item)}
-                                        >
-                                            <View style={styles.cardHeader}>
-                                                <View style={[styles.categoryBadge, { backgroundColor: catTheme.bg }]}>
-                                                    <Text style={[styles.categoryBadgeText, { color: catTheme.text }]}>
-                                                        {scheduleCategoryLabel(item.category)}
-                                                    </Text>
-                                                </View>
-
-                                                <View style={styles.cardHeaderRight}>
-                                                    <Text style={styles.amount}>{formatKwacha(item.amount)}</Text>
-                                                    <Pressable
-                                                        onPress={() => setActionMenuItem(item)}
-                                                        hitSlop={8}
-                                                        style={styles.moreBtn}
-                                                    >
-                                                        <MoreVertical size={16} color={colors.textFaint} />
-                                                    </Pressable>
-                                                </View>
+                                        <Pressable key={item.id} style={[styles.row, idx > 0 && styles.rowBorder]} onPress={() => setDetailItem(item)}>
+                                            <View style={[styles.lead, { backgroundColor: catTheme.bg }]}>
+                                                <Text style={[styles.leadText, { color: catTheme.text }]}>{(item.title || '?').charAt(0).toUpperCase()}</Text>
                                             </View>
-
-                                            <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-
-                                            <View style={styles.metaRow}>
-                                                <View style={styles.metaItem}>
-                                                    <RotateCcw size={11} color={colors.textFaint} />
-                                                    <Text style={styles.metaText}>{scheduleCadenceLabel(item.cadence)}</Text>
-                                                </View>
-                                                <Text style={styles.metaDot}>•</Text>
-                                                <View style={styles.metaItem}>
-                                                    <Calendar size={11} color={colors.textFaint} />
-                                                    <Text style={styles.metaText}>Due {formatShortDate(item.next_due_date)}</Text>
-                                                </View>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+                                                <Text style={styles.rowSub} numberOfLines={1}>
+                                                    {scheduleCategoryLabel(item.category)} · {scheduleCadenceLabel(item.cadence)} · <Text style={overdue ? { color: colors.danger } : undefined}>Due {formatShortDate(item.next_due_date)}</Text>
+                                                </Text>
+                                                {!!recipient && <Text style={styles.rowSub} numberOfLines={1}>To {recipient}{(item as any).pop_enabled && (item as any).pop_email ? ' · receipt emailed' : ''}</Text>}
                                             </View>
-
-                                            {(item as any).recipient_name ? (
-                                                <View style={styles.recipientRow}>
-                                                    {op !== '' && <OperatorBadge op={op} />}
-                                                    <Text style={styles.recipientText} numberOfLines={1}>
-                                                        {(item as any).recipient_name}
-                                                        {(item as any).recipient_account ? ` • ${(item as any).recipient_account}` : ''}
-                                                    </Text>
-                                                </View>
-                                            ) : null}
-
-                                            {/* Footer: Run Now button on LEFT side */}
-                                            <View style={styles.cardFooter}>
+                                            <View style={styles.rowRight}>
+                                                <Text style={styles.rowAmount} numberOfLines={1}>{formatKwacha(item.amount)}</Text>
                                                 <Pressable
-                                                    style={styles.runBtn}
+                                                    style={styles.runChip}
+                                                    hitSlop={6}
                                                     onPress={() => Alert.alert('Run payment now?', `Raise a payment request for "${item.title}" now.`, [
                                                         { text: 'Cancel', style: 'cancel' },
                                                         { text: 'Run now', onPress: () => runNow.mutate(item.id) },
                                                     ])}
                                                 >
-                                                    <Play size={12} color="#FFFFFF" fill="#FFFFFF" />
-                                                    <Text style={styles.runBtnText}>Run Now</Text>
+                                                    <Play size={9} color={colors.blue} fill={colors.blue} />
+                                                    <Text style={styles.runChipText}>Run now</Text>
                                                 </Pressable>
-
-                                                {(item as any).pop_enabled && (item as any).pop_email ? (
-                                                    <View style={styles.popIndicator}>
-                                                        <Mail size={11} color={colors.blue} />
-                                                        <Text style={styles.popText} numberOfLines={1}>Proof of Payment active</Text>
-                                                    </View>
-                                                ) : null}
                                             </View>
+                                            <Pressable onPress={() => setActionMenuItem(item)} hitSlop={8} style={styles.moreBtn}>
+                                                <MoreVertical size={16} color={colors.textFaint} />
+                                            </Pressable>
                                         </Pressable>
                                     );
-                                })}
-                            </ScrollView>
-                        )}
-                    </View>
+                                })
+                            )}
+                        </View>
+                    </ScrollView>
                 )}
             </AnimatedTabContent>
-
-            {/* Floating Action Button */}
-            <Pressable
-                style={[styles.fab, { bottom: insets.bottom + 20 }]}
-                onPress={() => { setEditItem(null); setAddOpen(true); }}
-                accessibilityLabel="Add to Schedule"
-            >
-                <Plus size={26} color="#FFFFFF" />
-            </Pressable>
 
             {/* Modal Form: Create / Edit Schedule */}
             <Modal visible={addOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setAddOpen(false)} statusBarTranslucent>
@@ -886,13 +839,36 @@ const ScheduleDetailModal: React.FC<{
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvas },
-    viewModeRow: {
-        flexDirection: 'row', marginHorizontal: 16, marginBottom: 10,
-        padding: 3, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill,
-    },
-    viewModeBtn: {
-        flex: 1, paddingVertical: 8, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
-    },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12, marginBottom: 4 },
+    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    pageTitle: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000' },
+    iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+    iconBtnPrimary: { backgroundColor: colors.blue, borderColor: colors.blue },
+    toggleWrap: { paddingHorizontal: 20, paddingBottom: 12 },
+    page: { paddingHorizontal: 20, paddingTop: 4, gap: 16 },
+    card: { backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 18, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+    cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20, marginBottom: 14 },
+    cardTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    cardAside: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+    weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    weekDay: { width: 36, alignItems: 'center', paddingVertical: 6, borderRadius: 14, gap: 2 },
+    weekDayToday: { backgroundColor: colors.blue },
+    weekLetter: { fontFamily: fonts.body, fontSize: 10, color: colors.textFaint },
+    weekNum: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    weekDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'transparent' },
+    chipsBleed: { marginHorizontal: -20, flexGrow: 0 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+    rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' },
+    lead: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    leadText: { fontFamily: fonts.bodyBold, fontSize: 13 },
+    rowTitle: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
+    rowSub: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginTop: 1 },
+    rowRight: { alignItems: 'flex-end', gap: 4 },
+    rowAmount: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
+    runChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.tabActiveBg },
+    runChipText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.blue },
+    viewModeRow: { flexDirection: 'row', padding: 4, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill },
+    viewModeBtn: { flex: 1, paddingVertical: 9, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
     viewModeBtnContent: {
         flexDirection: 'row', alignItems: 'center', gap: 6,
     },
@@ -911,7 +887,7 @@ const styles = StyleSheet.create({
     catScrollWrap: {
         height: 48, backgroundColor: colors.canvas, marginBottom: 8,
     },
-    catRow: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+    catRow: { paddingHorizontal: 20, gap: 8, alignItems: 'center' },
     catChip: {
         flexDirection: 'row', alignItems: 'center', gap: 6,
         paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill,
@@ -1089,10 +1065,7 @@ const styles = StyleSheet.create({
 
     // Calendar view styles
     calScroll: { padding: 16 },
-    calContainer: {
-        backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14,
-        borderWidth: 1, borderColor: colors.border, gap: 12,
-    },
+    calContainer: { gap: 12 },
     calHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
     calNavBtn: { padding: 6, borderRadius: radius.md },
     calMonthTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },

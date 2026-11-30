@@ -155,6 +155,8 @@ export { lencoService } from './services/lenco.service';
 export { investmentService } from './services/investment.service';
 export type { Portfolio, PortfolioHolding } from './services/investment.service';
 export { savingsService } from './services/savings.service';
+export { coupleService } from './services/couple.service';
+export type { PartnerKind, PartnerSummary, PartnerDetail, CoupleShareLevel, CoupleAccountLevel, CoupleMyItem, CouplePartnerAccount, CouplePartnerSavings, CheckinAnswer, PartnerApproval, ApprovalKind, ApprovalStatus } from './services/couple.service';
 export { rewardsService } from './services/rewards.service';
 export { payLinkService } from './services/payLink.service';
 export type { PayTarget, PayResult } from './services/payLink.service';

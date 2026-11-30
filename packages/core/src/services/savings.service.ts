@@ -100,8 +100,8 @@ export const savingsService = {
     deposit(id: string, amount: number, sourceWalletId: string): Promise<{ balance: number }> {
         return apiJson(`/savings/${id}/deposit`, { method: 'POST', body: JSON.stringify({ amount, sourceWalletId }) });
     },
-    withdraw(id: string, amount: number, destinationWalletId: string): Promise<{ balance: number }> {
-        return apiJson(`/savings/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ amount, destinationWalletId }) });
+    withdraw(id: string, amount: number, destinationWalletId: string, approvalId?: string): Promise<{ balance: number }> {
+        return apiJson(`/savings/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ amount, destinationWalletId, approvalId }) });
     },
     join(code: string): Promise<{ id: string; name: string; alreadyMember: boolean }> {
         return apiJson('/savings/join', { method: 'POST', body: JSON.stringify({ code }) });

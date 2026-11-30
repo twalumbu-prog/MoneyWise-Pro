@@ -1,10 +1,9 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Users } from 'lucide-react-native';
 import { savingsService, formatKwacha, type SavingsItem } from 'core';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles } from './shared';
+import { slideStyles, TEXT, SUB } from './shared';
 
 /** Slide 3 — Savings: progress bars for goals, wishlist items and savings groups (the ones with a target, closest to done first). */
 export const SavingsSlide: React.FC = () => {
@@ -29,13 +28,12 @@ export const SavingsSlide: React.FC = () => {
     }
 
     return (
-        <View style={{ gap: 12 }}>
+        <View style={slideStyles.body}>
             {items.map((i) => {
                 const pct = Math.round((i.progress ?? 0) * 100);
                 return (
-                    <View key={i.id} style={{ gap: 5 }}>
+                    <View key={i.id} style={{ gap: 3 }}>
                         <View style={styles.top}>
-                            {i.kind === 'GROUP' && <Users size={13} color={colors.textMuted} />}
                             <Text style={styles.name} numberOfLines={1}>{i.name}</Text>
                             <Text style={styles.pct}>{i.targetAmount ? `${pct}%` : formatKwacha(i.balance)}</Text>
                         </View>
@@ -49,8 +47,8 @@ export const SavingsSlide: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    top: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    pct: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint },
+    top: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 },
+    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    pct: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
 });

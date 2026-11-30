@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { reportService, formatKwacha } from 'core';
+import { reportService, budgetService, budgetsForRange, formatKwacha } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { extractEmojiAndName } from '../../../utils/emoji';
 import { AccountGlyph } from '../../AccountGlyph';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles } from './shared';
+import { slideStyles, LEAD, TEXT, SUB } from './shared';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -20,44 +20,80 @@ function thisMonth() {
     };
 }
 
-/** Slide 1 — Financial Overview: the three biggest expense accounts this month, one compact line each. */
+/** Over budget? red from 100%, amber from 80%, blue otherwise (the same colours Reporting uses). */
+const barColor = (pct: number) => (pct >= 100 ? '#F87171' : pct >= 80 ? colors.warn : colors.blue);
+
+/**
+ * Slide 1 — Financial Overview: this month's biggest spending accounts as budget bars, like the Savings slide, so it is clear
+ * at a glance who is over budget. Accounts with a budget come first (closest to or past the limit first); the rest follow
+ * with no bar target, so the slide still works for someone who has not set budgets.
+ */
 export const OverviewSlide: React.FC = () => {
     const { organizationId } = useAuth();
     const period = useMemo(thisMonth, []);
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['home-overview', organizationId, period.start],
-        queryFn: () => reportService.getExpenditures(period.start, period.end, 'EXPENSE'),
+        queryFn: async () => {
+            const [spent, budgetRows] = await Promise.all([
+                reportService.getExpenditures(period.start, period.end, 'EXPENSE'),
+                budgetService.getBudgets().catch(() => []),
+            ]);
+            return { spent, budgets: budgetsForRange(budgetRows, period.start, period.end) };
+        },
         enabled: !!organizationId,
     });
 
-    const { top, total } = useMemo(() => {
-        const expenses = (data ?? []).filter((r) => r.type === 'EXPENSE' && Number(r.total_amount) > 0)
-            .sort((a, b) => Number(b.total_amount) - Number(a.total_amount));
-        return { top: expenses.slice(0, 3), total: expenses.reduce((s, r) => s + Number(r.total_amount), 0) };
+    const rows = useMemo(() => {
+        const budgetOf = new Map((data?.budgets ?? []).map((b) => [b.qb_account_id, Number(b.amount) || 0]));
+        const all = (data?.spent ?? [])
+            .filter((r) => r.type === 'EXPENSE' && Number(r.total_amount) > 0 && !/transaction\s*charges?|bank\s*charges?/i.test(r.account_name))
+            .map((r) => {
+                const spent = Number(r.total_amount);
+                const budget = budgetOf.get(r.account_id) ?? 0;
+                return { id: r.account_id, raw: r.account_name, logo: r.logo_url, name: extractEmojiAndName(r.account_name).cleanName, spent, budget, pct: budget > 0 ? (spent / budget) * 100 : 0 };
+            });
+        const budgeted = all.filter((r) => r.budget > 0).sort((a, b) => b.pct - a.pct);
+        const rest = all.filter((r) => r.budget <= 0).sort((a, b) => b.spent - a.spent);
+        return [...budgeted, ...rest].slice(0, 3);
     }, [data]);
 
     if (isLoading) return <View style={slideStyles.centre}><ActivityIndicator color={colors.blue} /></View>;
     if (isError) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>Couldn’t load your spending. Pull to refresh on Reporting.</Text></View>;
-    if (total <= 0) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>No spending recorded in {period.label} yet.</Text></View>;
+    if (rows.length === 0) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>No spending recorded in {period.label} yet.</Text></View>;
 
     return (
-        <View style={styles.list}>
-            {top.map((row) => (
-                <View key={row.account_id} style={styles.row}>
-                    <View style={styles.glyph}><AccountGlyph name={row.account_name} type="EXPENSE" logoUrl={row.logo_url} size={15} /></View>
-                    <Text style={styles.name} numberOfLines={1}>{extractEmojiAndName(row.account_name).cleanName}</Text>
-                    <Text style={styles.amount} numberOfLines={1}>{formatKwacha(Number(row.total_amount))}</Text>
-                </View>
-            ))}
+        <View style={slideStyles.body}>
+            {rows.map((r) => {
+                const over = r.budget > 0 && r.spent > r.budget;
+                const pct = Math.round(r.pct);
+                const tone = barColor(r.pct);
+                return (
+                    <View key={r.id} style={{ gap: 3 }}>
+                        <View style={styles.top}>
+                            <View style={styles.lead}><AccountGlyph name={r.raw} type="EXPENSE" logoUrl={r.logo} size={15} /></View>
+                            <Text style={styles.name} numberOfLines={1}>{r.name}</Text>
+                            <Text style={styles.pct}>{r.budget > 0 ? `${pct}%` : formatKwacha(r.spent)}</Text>
+                        </View>
+                        <View style={[slideStyles.track, { marginLeft: LEAD + 10 }]}>
+                            <View style={[slideStyles.fill, { width: `${r.budget > 0 ? Math.min(100, pct) : 0}%`, backgroundColor: tone }]} />
+                        </View>
+                        <Text style={[styles.sub, { marginLeft: LEAD + 10 }]}>
+                            {r.budget > 0
+                                ? (over ? `${formatKwacha(r.spent)} of ${formatKwacha(r.budget)} · ${formatKwacha(r.spent - r.budget)} over` : `${formatKwacha(r.spent)} of ${formatKwacha(r.budget)} · ${formatKwacha(r.budget - r.spent)} left`)
+                                : 'No budget set'}
+                        </Text>
+                    </View>
+                );
+            })}
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    list: { gap: 10 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    glyph: { width: 24, alignItems: 'center', justifyContent: 'center' },
-    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    amount: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
+    top: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 },
+    lead: { width: LEAD, alignItems: 'center', justifyContent: 'center' },
+    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    pct: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
 });

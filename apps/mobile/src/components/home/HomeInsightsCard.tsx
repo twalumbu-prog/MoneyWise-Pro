@@ -139,8 +139,8 @@ export const HomeInsightsCard: React.FC = () => {
                         bounces={false}
                     >
                         {/* Every slide stretches to the tallest one, so the card keeps one height whichever slide is showing. */}
-                        {slides.map((s) => <View key={s.key} style={{ width }}>{s.node}</View>)}
-                        {looping && <View key="loop" style={{ width }} pointerEvents="none">{slides[0].node}</View>}
+                        {slides.map((s) => <View key={s.key} style={{ width, paddingHorizontal: 2 }}>{s.node}</View>)}
+                        {looping && <View key="loop" style={{ width, paddingHorizontal: 2 }} pointerEvents="none">{slides[0].node}</View>}
                     </Animated.ScrollView>
                 )}
             </View>
@@ -157,7 +157,7 @@ export const HomeInsightsCard: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 16 },
+    dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
     dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
     dotActive: { backgroundColor: colors.blue, width: 14 },
 });
