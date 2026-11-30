@@ -2,11 +2,10 @@ import { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, AppState } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff, ListChecks } from 'lucide-react-native';
+import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff } from 'lucide-react-native';
 import { momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
-import { usePersonalOnboarding } from '../../../hooks/usePersonalOnboarding';
 import {
     MOMO_CAPTURES_KEY, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
 } from '../../../lib/momoCapture';
@@ -37,14 +36,13 @@ function usePhoneTick() {
 
 /**
  * Everything the person should do next, most important first: fix capture if Android turned it off, book the
- * transactions waiting, check a balance that doesn't match, switch automatic capture on if it never was, then the
- * setup steps they skipped. Each one opens the page where it gets done, so the app teaches itself.
+ * transactions waiting, check a balance that doesn't match, switch automatic capture on if it isn't. Each one opens
+ * the page where it gets done, so the app teaches itself. (Skipped onboarding steps live in the Finish setting up card.)
  * The captures use the same query keys as the Captured transactions page, so booking there updates this straight away.
  */
 export function useToDo() {
     const { organizationId } = useAuth();
     const tick = usePhoneTick();
-    const { state, checklist } = usePersonalOnboarding();
     const pending = useQuery({
         queryKey: [...MOMO_CAPTURES_KEY, 'PENDING'],
         queryFn: () => momoCaptureService.list('PENDING'),
@@ -107,16 +105,6 @@ export function useToDo() {
             sub: 'MoneyWise reads your mobile money messages so you don’t type them in.', href: '/settings/momo-capture',
         });
     }
-    // The onboarding steps they skipped (capture is handled above from the phone itself).
-    if (state?.status === 'COMPLETED') {
-        for (const { def, done } of checklist) {
-            if (done || def.key === 'capture') continue;
-            tasks.push({
-                key: `setup-${def.key}`, tone: 'setup', title: def.checklistLabel, sub: 'Takes a minute.',
-                href: { pathname: '/personal-onboarding', params: { step: def.key, single: '1' } },
-            });
-        }
-    }
 
     return { tasks, captures, balanceChecks, count: tasks.length };
 }
@@ -124,7 +112,7 @@ export function useToDo() {
 const ICON: Record<ToDoTask['tone'], { bg: string; node: (k: string) => React.ReactNode }> = {
     urgent: { bg: '#FEF2F2', node: () => <BellOff size={14} color={colors.danger} /> },
     money: { bg: colors.tabActiveBg, node: (k) => (k === 'balance' ? <Scale size={14} color={colors.warn} /> : <ArrowDownLeft size={14} color={colors.blue} />) },
-    setup: { bg: '#F3F4F6', node: (k) => (k === 'capture-on' ? <Radio size={14} color="#000000" /> : <ListChecks size={14} color="#000000" />) },
+    setup: { bg: '#F3F4F6', node: () => <Radio size={14} color="#000000" /> },
 };
 
 /**
