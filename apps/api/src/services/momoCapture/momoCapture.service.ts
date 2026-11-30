@@ -18,7 +18,8 @@ import crypto from 'crypto';
 import { supabase } from '../../lib/supabase';
 import { recordManualEntry, ensureCashWallet, listExternalWallets, categoriesFor, suggestCategory, ManualEntryError } from '../manualEntry.service';
 import { cashbookService } from '../cashbook.service';
-import { looseGuess, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
+import { moveEntryToWallet } from '../ledgerCorrections/ledgerCorrections.service';
+import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 
@@ -309,6 +310,15 @@ export async function list(userId: string, orgId: string, status?: unknown) {
     const { data, error } = await q;
     if (error) throw new MomoCaptureError(error.message, 500);
     const rows = data ?? [];
+    // Waiting ones the app couldn't place when they arrived (no provider named) get another look with today's rules
+    // (Airtel's transaction ID is now recognised), so they book into the right account. Nothing is booked here.
+    for (const r of rows as any[]) {
+        if (r.status !== 'PENDING' || r.provider !== 'OTHER') continue;
+        const now = detectProvider(String(r.raw_text ?? ''), r.sender);
+        if (now === 'OTHER') continue;
+        r.provider = now;
+        await supabase.from('momo_captures').update({ provider: now, updated_at: new Date().toISOString() }).eq('id', r.id).eq('provider', 'OTHER');
+    }
     // Waiting ones get a suggested category, so confirming them can be one tap (or none) plus Next.
     if (status !== 'PENDING' || rows.length === 0) return rows;
     const s = await categorySuggestions(userId, orgId).catch((e) => {
@@ -1134,4 +1144,94 @@ export async function createAccount(_userId: string, orgId: string, nameIn: unkn
     if (error || !data) throw new MomoCaptureError(`Could not add the account: ${error?.message}`, 500);
     await ensureWalletAssetAccount(orgId, { id: data.id as string, name: data.name as string, provider_type: data.provider_type as string });
     return { id: data.id as string, name: data.name as string, providerType: data.provider_type as string, provider: providerOfWallet(data as any), existed: false };
+}
+
+
+// ── Misfiled "Mobile Money" accounts ────────────────────────────────────────────────────────────────────────────────
+// Before the app could always tell the provider, a message it couldn't place was booked into an account it made up,
+// named "Mobile Money". Zambia's mobile money is MTN, Airtel or Zamtel, so those entries belong in one of the person's
+// real accounts. Nothing moves until the person approves it; each move goes through the audited, reversible
+// moveEntryToWallet (it reposts the journal through the usual ledger path).
+
+const isMadeUpMobileMoney = (w: { name: string; provider_type?: string | null; provider_name?: string | null }) =>
+    w.name.trim().toLowerCase() === 'mobile money' && w.provider_type === 'MOBILE_MONEY' && (w.provider_name ?? '').trim().toLowerCase() === 'mobile money';
+
+export interface MisfiledAccount {
+    wallet: { id: string; name: string; balance: number };
+    entries: { id: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT'; suggestedWalletId: string | null; suggestedWhy: string | null }[];
+    /** The accounts these can move to. */
+    wallets: { id: string; name: string }[];
+}
+
+export async function misfiledAccounts(_userId: string, orgId: string): Promise<MisfiledAccount[]> {
+    const all = await listExternalWallets(orgId);
+    const bad = all.filter(isMadeUpMobileMoney);
+    if (bad.length === 0) return [];
+    const real = all.filter((w) => !isMadeUpMobileMoney(w));
+    const out: MisfiledAccount[] = [];
+    for (const w of bad) {
+        const { data: entries } = await supabase.from('cashbook_entries').select('id, date, description, debit, credit')
+            .eq('organization_id', orgId).eq('account_type', w.id).order('date', { ascending: false }).limit(200);
+        const ids = (entries ?? []).map((e: any) => e.id as string);
+        const caps = ids.length
+            ? (await supabase.from('momo_captures').select('cashbook_entry_id, raw_text, sender').eq('organization_id', orgId).in('cashbook_entry_id', ids)).data ?? []
+            : [];
+        const capFor = new Map(caps.map((c: any) => [c.cashbook_entry_id as string, c]));
+        // Only one a capture actually booked into: an account the person made and named "Mobile Money" is theirs.
+        if (capFor.size === 0) continue;
+        const balance = await cashbookService.getCurrentBalance(orgId, w.id);
+        out.push({
+            wallet: { id: w.id, name: w.name, balance: Math.round(Number(balance) * 100) / 100 },
+            wallets: real.map((x) => ({ id: x.id, name: x.name })),
+            entries: (entries ?? []).map((e: any) => {
+                const c: any = capFor.get(e.id);
+                const provider: MomoProvider = c ? detectProvider(String(c.raw_text ?? ''), c.sender) : 'OTHER';
+                const suggested = provider !== 'OTHER' ? pickProviderWallet(real, provider) : undefined;
+                return {
+                    id: e.id as string, date: String(e.date).slice(0, 10), description: String(e.description ?? ''),
+                    amount: Number(e.debit) || Number(e.credit) || 0, direction: Number(e.debit) > 0 ? 'IN' as const : 'OUT' as const,
+                    suggestedWalletId: suggested?.id ?? null,
+                    suggestedWhy: suggested ? `The message came from ${PROVIDER_WALLET[provider]}` : null,
+                };
+            }),
+        });
+    }
+    return out;
+}
+
+/**
+ * Moves the entries the person approved out of a made-up "Mobile Money" account, then removes that account once it is
+ * empty (its chart account is switched off, not deleted, so history still reads).
+ */
+export async function fixMisfiled(userId: string, orgId: string, walletId: string, moves: unknown) {
+    const all = await listExternalWallets(orgId);
+    const bad = all.find((w) => w.id === walletId);
+    if (!bad || !isMadeUpMobileMoney(bad)) throw new MomoCaptureError('That account is not one to fix', 400);
+    const list = Array.isArray(moves) ? moves : [];
+    const real = all.filter((w) => !isMadeUpMobileMoney(w));
+    const targets = new Set(real.map((w) => w.id));
+    let moved = 0;
+    for (const m of list as any[]) {
+        const entryId = typeof m?.entryId === 'string' ? m.entryId : '';
+        const to = typeof m?.toWalletId === 'string' ? m.toWalletId : '';
+        if (!entryId || !targets.has(to)) throw new MomoCaptureError('Choose one of your accounts for each transaction', 400);
+        const { data: e } = await supabase.from('cashbook_entries').select('id').eq('id', entryId).eq('organization_id', orgId).eq('account_type', walletId).maybeSingle();
+        if (!e) continue; // already moved
+        const r = await moveEntryToWallet(orgId, entryId, to, `misfiled-mobile-money:${walletId}`, 'Booked into a made-up "Mobile Money" account; moved by the person', { actor: userId, apply: true });
+        if (r.outcome !== 'APPLIED') continue;
+        moved++;
+        const target = real.find((w) => w.id === to)!;
+        await supabase.from('momo_captures').update({ external_wallet_id: to, provider: providerOfWallet(target), updated_at: new Date().toISOString() })
+            .eq('organization_id', orgId).eq('cashbook_entry_id', entryId);
+    }
+    const { count } = await supabase.from('cashbook_entries').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('account_type', walletId);
+    let removed = false;
+    if ((count ?? 0) === 0) {
+        const acct = await findWalletAssetAccountId(orgId, bad as any);
+        if (acct) await supabase.from('accounts').update({ is_active: false }).eq('id', acct).eq('organization_id', orgId);
+        await supabase.from('momo_captures').update({ external_wallet_id: null }).eq('organization_id', orgId).eq('external_wallet_id', walletId);
+        const { error } = await supabase.from('external_wallets').delete().eq('id', walletId).eq('organization_id', orgId);
+        removed = !error;
+    }
+    return { moved, removed };
 }

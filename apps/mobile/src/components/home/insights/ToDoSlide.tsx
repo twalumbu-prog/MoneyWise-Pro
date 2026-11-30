@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, AppState } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff } from 'lucide-react-native';
+import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff, Shuffle } from 'lucide-react-native';
 import { momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
@@ -53,6 +53,12 @@ export function useToDo() {
         queryFn: () => momoCaptureService.balanceChecks(),
         enabled: !!organizationId, retry: false, staleTime: 30_000,
     });
+    // A made-up "Mobile Money" account from before the provider could always be told (fixed only with the person's OK).
+    const misfiled = useQuery({
+        queryKey: ['momo-capture', 'misfiled'],
+        queryFn: () => momoCaptureService.misfiled(),
+        enabled: !!organizationId, retry: false, staleTime: 60_000,
+    });
     const iosShortcut = useQuery({
         queryKey: ['momo-capture', 'ios-shortcut', tick],
         queryFn: () => isIosShortcutSetUp(),
@@ -86,6 +92,14 @@ export function useToDo() {
             href: { pathname: '/settings/momo-capture-setup', params: { mode: 'notifications' } },
         });
     }
+    const wrong = (Array.isArray(misfiled.data) ? misfiled.data : []).reduce((n, a) => n + a.entries.length, 0);
+    if (wrong > 0) {
+        tasks.push({
+            key: 'misfiled', tone: 'urgent', title: 'Fix your “Mobile Money” account',
+            sub: `${wrong} transaction${wrong === 1 ? ' is' : 's are'} in the wrong account. Check and move ${wrong === 1 ? 'it' : 'them'}.`,
+            href: '/momo-misfiled',
+        });
+    }
     if (captures.length > 0) {
         const n = captures.length;
         tasks.push({
@@ -110,7 +124,7 @@ export function useToDo() {
 }
 
 const ICON: Record<ToDoTask['tone'], { bg: string; node: (k: string) => React.ReactNode }> = {
-    urgent: { bg: '#FEF2F2', node: () => <BellOff size={14} color={colors.danger} /> },
+    urgent: { bg: '#FEF2F2', node: (k) => (k === 'misfiled' ? <Shuffle size={14} color={colors.danger} /> : <BellOff size={14} color={colors.danger} />) },
     money: { bg: colors.tabActiveBg, node: (k) => (k === 'balance' ? <Scale size={14} color={colors.warn} /> : <ArrowDownLeft size={14} color={colors.blue} />) },
     setup: { bg: '#F3F4F6', node: () => <Radio size={14} color="#000000" /> },
 };

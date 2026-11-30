@@ -121,7 +121,20 @@ export type MomoDiagnosis =
     | { kind: 'BALANCE'; balance: { provider: string; balance: number } }
     | { kind: 'IGNORED'; reason: string; sensitive: boolean };
 
+/** A made-up "Mobile Money" account a capture once created, with where each of its entries belongs. */
+export interface MomoMisfiledAccount {
+    wallet: { id: string; name: string; balance: number };
+    entries: { id: string; date: string; description: string; amount: number; direction: 'IN' | 'OUT'; suggestedWalletId: string | null; suggestedWhy: string | null }[];
+    wallets: { id: string; name: string }[];
+}
+
 export const momoCaptureService = {
+    misfiled(): Promise<MomoMisfiledAccount[]> {
+        return apiJson('/momo-capture/misfiled');
+    },
+    fixMisfiled(walletId: string, moves: { entryId: string; toWalletId: string }[]): Promise<{ moved: number; removed: boolean }> {
+        return apiJson(`/momo-capture/misfiled/${walletId}/fix`, { method: 'POST', body: JSON.stringify({ moves }) });
+    },
     balances(): Promise<MomoBalance[]> {
         return apiJson('/momo-capture/balances');
     },

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 import * as momo from '../services/momoCapture/momoCapture.service';
 import { nudgeIfWaiting } from '../services/momoCapture/confirmDigest';
 
@@ -70,6 +70,9 @@ router.get('/everything', handle('everything', (req) => momo.listEverything(req.
 router.get('/balances', handle('balances', (req) => momo.balances(req.user.id, req.user.organization_id)));
 // Android onboarding: set each mobile money account from the newest balance its own messages state.
 router.post('/opening-balances', handle('opening-balances', (req) => momo.openingBalancesFromMessages(req.user.id, req.user.organization_id)));
+router.get('/misfiled', handle('misfiled', (req) => momo.misfiledAccounts(req.user.id, req.user.organization_id)));
+// Moving booked entries changes the workspace's books: only whoever keeps them.
+router.post('/misfiled/:walletId/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.fixMisfiled(req.user.id, req.user.organization_id, req.params.walletId, req.body?.moves)));
 router.get('/', handle('list', (req) => momo.list(req.user.id, req.user.organization_id, req.query.status)));
 router.post('/paste', handle('paste', (req) => momo.ingest({ userId: req.user.id, orgId: req.user.organization_id, source: 'PASTE', text: req.body?.text })));
 router.get('/activity', handle('activity', (req) => momo.listWithEntries(req.user.id, req.user.organization_id, req.query.status)));
