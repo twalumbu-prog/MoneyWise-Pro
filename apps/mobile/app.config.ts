@@ -83,6 +83,8 @@ const PLUGINS: ExpoConfig['plugins'] = [
     './modules/momo-capture/plugin/withMomoCaptureIntents',
     // The iPhone capture guide plays its how-to video in a floating picture-in-picture window over Shortcuts.
     ['expo-video', { supportsPictureInPicture: true, supportsBackgroundPlayback: true }],
+    // Newer Xcode refuses CocoaPods that still target iOS 9-12: raise them to 15.1 after prebuild.
+    './plugins/withPodsMinIosTarget',
     // Builds the Live Activity widget extension from targets/offline-activity (Dynamic Island / lock screen offline indicator).
     '@bacons/apple-targets',
     // App PIN with Face ID / fingerprint unlock (Settings → Security).
