@@ -12,8 +12,8 @@ import { colors, fonts } from '../../../theme/tokens';
 
 /** At most this many tasks on the slide; the rest wait until the first ones are done. */
 const MAX_TASKS = 4;
-/** More waiting than this: offer auto-categorise instead of going through them one by one. */
-export const AUTO_CATEGORIZE_FROM = 30;
+/** More waiting than this: offer auto-categorise (sure ones filed, the rest one tap per person) instead of one by one. */
+export const AUTO_CATEGORIZE_FROM = 10;
 
 type Href = string | { pathname: string; params?: Record<string, string> };
 export interface ToDoTask {

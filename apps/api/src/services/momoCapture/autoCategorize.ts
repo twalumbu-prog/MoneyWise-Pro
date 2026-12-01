@@ -1,26 +1,39 @@
 /**
  * Auto-categorise: for someone with a long list of captured messages waiting, file the ones MoneyWise is sure about in
- * one go, and leave the rest for them to confirm one by one. Nothing here books anything: it only proposes, the person
- * sees the proposal grouped by category, unticks what looks wrong, and the app then books each one through the normal
- * confirm (the same booking as tapping it in the prompt).
+ * one go, and group the rest by who they were with so each person needs one tap, not one per message. Nothing here
+ * books anything: it only proposes; the person checks the proposal and the app books each through the normal confirm.
  *
- * "Sure" means one of two things:
- *   - HISTORY: the person filed a transaction with this same contact before (same number, else same name), and that
- *     category is still in use. Their own choice is the strongest signal there is.
+ * Sure means, in this order:
+ *   - HISTORY: the person filed a transaction with this same contact before, and that category is still in use.
  *   - AI: the workspace's categoriser (memory, rules, then AI) is at least AI_MIN_CONFIDENCE sure.
- * Loans are never proposed (they need to know who it was with and that it is to be paid back), and nor is anything
- * that may already be in the books (MATCHED). Pure: no database here.
+ *   - BUSINESS: money paid to a business (a merchant payment, a bill, bundles, airtime, a company): an Expense, whatever
+ *     the exact category. It carries the categoriser's pick when that is at least BUSINESS_CATEGORY_CONFIDENCE sure;
+ *     otherwise the server files it under the person's usual category or a general one.
+ * Loans are never proposed (they need the person to say so), and nor is anything that may already be in the books
+ * (MATCHED). Pure: no database here.
  */
 import { kindForAccount, type CaptureKind } from './captureKinds';
 
 export const AI_MIN_CONFIDENCE = 0.85;
+export const BUSINESS_CATEGORY_CONFIDENCE = 0.7;
 /** At most this many different contacts are sent to the categoriser in one go, so the request finishes in time. */
 export const MAX_AI_LOOKUPS = 30;
 
-export interface AutoCapture { id: string; direction: string; counterparty: string | null; amount: number | string; status: string; contactKey: string | null }
+export interface AutoCapture { id: string; direction: string; counterparty: string | null; amount: number | string; status: string; contactKey: string | null; raw_text?: string | null }
 export interface AutoAccount { id: string; name: string; type: string; is_active?: boolean | null }
-export interface AutoProposal { captureId: string; accountId: string; accountName: string; kind: CaptureKind; source: 'HISTORY' | 'AI'; confidence: number }
+export interface AutoProposal { captureId: string; accountId: string | null; accountName: string | null; kind: CaptureKind; source: 'HISTORY' | 'AI' | 'BUSINESS'; confidence: number }
 export interface AutoPlan { total: number; proposals: AutoProposal[]; left: { captureId: string; reason: 'UNSURE' | 'NOT_CHECKED' | 'MAYBE_RECORDED' }[] }
+
+const BUSINESS_WORDS = /\b(ltd|limited|plc|zesco|bundles?|airtime|data|payment|pay|shop|store|stores|mart|supermarket|pharmacy|restaurant|lodge|hotel|school|college|university|church|enterprises?|investments?|services|solutions|company|co\b|zambia|netflix|dstv|gotv|topstar|multichoice|shoprite|pick ?n ?pay|spar|hungry lion|puma|total|engen|rubis)\b/i;
+
+/** Money paid to a business rather than sent to a person: a merchant payment ("Payment of …", "Paid to …") or a company name. */
+export function isBusinessPayment(c: Pick<AutoCapture, 'direction' | 'counterparty' | 'raw_text'>): boolean {
+    if (c.direction !== 'OUT') return false;
+    const raw = String(c.raw_text ?? '').trim();
+    if (/^(payment of|paid to|you have paid|bill payment|airtime|bundle)/i.test(raw)) return true;
+    const who = String(c.counterparty ?? '').replace(/\+?\d[\d ]{5,}/g, ' ').trim();
+    return BUSINESS_WORDS.test(who);
+}
 
 /**
  * Which waiting captures still need the categoriser after the person's own history is used: one representative per
@@ -55,19 +68,26 @@ export function planAutoCategorize(
         plan.total++;
         if (c.status === 'MATCHED') { plan.left.push({ captureId: c.id, reason: 'MAYBE_RECORDED' }); continue; }
         const dir = c.direction === 'IN' ? 'IN' : 'OUT';
-        const propose = (accountId: string | undefined, source: 'HISTORY' | 'AI', confidence: number) => {
+        const fit = (accountId: string | undefined | null) => {
             const a = accountId ? accounts.get(accountId) : undefined;
             const kind = kindForAccount(a, dir);
-            if (!a || !kind) return false;
-            plan.proposals.push({ captureId: c.id, accountId: a.id, accountName: a.name, kind, source, confidence });
-            return true;
+            return a && kind ? { a, kind } : null;
         };
-        if (c.contactKey && propose(byContact.get(c.contactKey), 'HISTORY', 1)) continue;
+        const add = (f: { a: AutoAccount; kind: CaptureKind }, source: AutoProposal['source'], confidence: number) =>
+            plan.proposals.push({ captureId: c.id, accountId: f.a.id, accountName: f.a.name, kind: f.kind, source, confidence });
+
+        const past = c.contactKey ? fit(byContact.get(c.contactKey)) : null;
+        if (past) { add(past, 'HISTORY', 1); continue; }
         const key = c.contactKey ?? `capture:${c.id}`;
-        if (!aiPicks.has(key)) { plan.left.push({ captureId: c.id, reason: 'NOT_CHECKED' }); continue; }
-        const pick = aiPicks.get(key);
-        if (pick && pick.confidence >= AI_MIN_CONFIDENCE && propose(pick.accountId, 'AI', pick.confidence)) continue;
-        plan.left.push({ captureId: c.id, reason: 'UNSURE' });
+        const pick = aiPicks.get(key) ?? null;
+        const ai = pick ? fit(pick.accountId) : null;
+        if (ai && pick!.confidence >= AI_MIN_CONFIDENCE) { add(ai, 'AI', pick!.confidence); continue; }
+        if (isBusinessPayment(c)) {
+            const cat = ai && ai.kind === 'EXPENSE' && pick!.confidence >= BUSINESS_CATEGORY_CONFIDENCE ? ai : null;
+            plan.proposals.push({ captureId: c.id, accountId: cat?.a.id ?? null, accountName: cat?.a.name ?? null, kind: 'EXPENSE', source: 'BUSINESS', confidence: cat ? pick!.confidence : 0.9 });
+            continue;
+        }
+        plan.left.push({ captureId: c.id, reason: aiPicks.has(key) ? 'UNSURE' : 'NOT_CHECKED' });
     }
     return plan;
 }

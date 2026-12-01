@@ -2,7 +2,7 @@
  * Auto-categorise proposals. Run: npx tsx src/scripts/test_auto_categorize.ts
  */
 import assert from 'assert';
-import { planAutoCategorize, needsLookup, AI_MIN_CONFIDENCE } from '../services/momoCapture/autoCategorize';
+import { planAutoCategorize, needsLookup, isBusinessPayment, AI_MIN_CONFIDENCE } from '../services/momoCapture/autoCategorize';
 
 let failed = 0;
 const check = (label: string, fn: () => void) => {
@@ -54,6 +54,25 @@ check('one AI answer covers every message with that contact', () => {
 check('no contact at all: looked up on its own', () => {
     const p = planAutoCategorize([c('z', 'OUT', null)], new Map(), new Map([['capture:z', { accountId: 'food', confidence: 0.9 }]]), chart);
     assert.strictEqual(p.proposals.length, 1);
+});
+
+const pay = (id: string, counterparty: string, raw: string, direction: 'IN' | 'OUT' = 'OUT') => ({ id, direction, counterparty, amount: 10, status: 'PENDING', contactKey: `${direction}|name:${counterparty.toLowerCase()}`, raw_text: raw });
+check('a merchant payment ("Payment of ...") is an Expense', () => assert.ok(isBusinessPayment(pay('a', 'BUYAIRTEL ZESCO ZESCO', 'Payment of ZMW 200.00 to BUYAIRTEL ZESCO ZESCO.'))));
+check('MTN bundles ("Paid to Mobile Money Data Bundle") is an Expense', () => assert.ok(isBusinessPayment(pay('a', 'Mobile Money Data Bundle', 'You have paid ZMW 10.00 to Mobile Money Data Bundle'))));
+check('a company name is a business', () => assert.ok(isBusinessPayment(pay('a', 'FINCLUDEZA FINCLUDE ZAMBIA LIMITED', 'Money sent'))));
+check('money sent to a person is not', () => assert.ok(!isBusinessPayment(pay('a', '972386641 LINDA SIMUTINTA', 'You have sent ZMW 50.00 to 972386641 LINDA SIMUTINTA'))));
+check('money received is never a business payment', () => assert.ok(!isBusinessPayment(pay('a', 'BROADPAY ZAMBIA LIMITED', 'Payment of ZMW 5', 'IN'))));
+check('a business payment with no sure category: Expense, filed by the server', () => {
+    const p = planAutoCategorize([pay('a', 'ZESCO', 'Payment of ZMW 200.00 to ZESCO')], new Map(), new Map(), chart);
+    assert.deepStrictEqual([p.proposals[0]?.kind, p.proposals[0]?.source, p.proposals[0]?.accountId], ['EXPENSE', 'BUSINESS', null]);
+});
+check('a business payment takes a 70%+ category guess', () => {
+    const p = planAutoCategorize([pay('a', 'HUNGRY LION', 'Payment of ZMW 80')], new Map(), new Map([['OUT|name:hungry lion', { accountId: 'food', confidence: 0.75 }]]), chart);
+    assert.strictEqual(p.proposals[0]?.accountId, 'food');
+});
+check('a person is still left for the person to decide', () => {
+    const p = planAutoCategorize([pay('a', '972386641 LINDA SIMUTINTA', 'You have sent ZMW 50.00')], new Map(), new Map(), chart);
+    assert.strictEqual(p.proposals.length, 0);
 });
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

@@ -26,7 +26,7 @@ import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.mo
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
 import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
-import { planAutoCategorize, needsLookup, AI_MIN_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
+import { planAutoCategorize, needsLookup, BUSINESS_CATEGORY_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
 
 export class MomoCaptureError extends Error {
     constructor(message: string, public httpStatus = 400) { super(message); }
@@ -397,7 +397,7 @@ export async function autoCategorize(userId: string, orgId: string): Promise<Aut
             const r = byId.get(c.id);
             const key = c.contactKey ?? `capture:${c.id}`;
             try {
-                const pick = await suggestCategory(orgId, r.direction === 'IN' ? 'IN' : 'OUT', describe(r as ParsedMomoMessage), Number(r.amount), AI_MIN_CONFIDENCE);
+                const pick = await suggestCategory(orgId, r.direction === 'IN' ? 'IN' : 'OUT', describe(r as ParsedMomoMessage), Number(r.amount), BUSINESS_CATEGORY_CONFIDENCE);
                 aiPicks.set(key, pick?.account?.id ? { accountId: pick.account.id, confidence: Number(pick.confidence) || 0 } : null);
             } catch { aiPicks.set(key, null); }
         }));
@@ -751,24 +751,49 @@ export function latestBalanceTarget(rows: RecordedCapture[]): { balance: number;
  */
 async function syncToLatestBalance(orgId: string, userId: string, provider: MomoProvider, destination: string) {
     if (destination === 'CASH' || provider === 'OTHER') return null;
-    const target = latestBalanceTarget(await balanceAnchors(orgId, provider));
-    if (!target) return null;
     const wallet = await walletFor(orgId, provider, 'PROVIDER');
-    const current = round2(Number(await cashbookService.getCurrentBalance(orgId, wallet.id)));
-    const diff = round2(target.balance - current);
-    if (Math.abs(diff) < EPS) return null;
-    const when = new Date(target.asOf).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
-    await cashbookService.createEntry(orgId, {
-        entry_type: 'ADJUSTMENT',
-        description: `${PROVIDER_WALLET[provider]} · Balance set to K${target.balance.toFixed(2)} from the ${when} message`,
-        debit: diff > 0 ? diff : 0,
-        credit: diff < 0 ? -diff : 0,
-        date: lusakaDate(new Date().toISOString()),
-        created_by: userId,
-        account_type: wallet.id,
-    } as any);
-    return { balance: target.balance, adjustedBy: diff };
+    // One correction row per account, found by a fixed reference: the database allows only one row per reference in a
+    // workspace, so bookings racing each other (a batch filed three at a time, a queue booking in the background) can
+    // never add the same correction twice. Each sync sets that row to whatever closes the gap, worked out from the sum
+    // of the account's other entries (not the stored running balance, which a racing booking may not have updated
+    // yet), then checks again; a booking that slipped in between is picked up on the next pass.
+    const ref = balanceSyncRef(wallet.id);
+    let result: { balance: number; adjustedBy: number } | null = null;
+    for (let pass = 0; pass < 3; pass++) {
+        const target = latestBalanceTarget(await balanceAnchors(orgId, provider));
+        if (!target) return result;
+        const { data: rows } = await supabase.from('cashbook_entries').select('id, debit, credit, reference_number, date, created_at')
+            .eq('organization_id', orgId).eq('account_type', wallet.id).neq('status', 'PENDING').range(0, 9999);
+        const own = (rows ?? []).find((r: any) => r.reference_number === ref) as any;
+        const others = round2((rows ?? []).filter((r: any) => r !== own).reduce((sum: number, r: any) => sum + Number(r.debit || 0) - Number(r.credit || 0), 0));
+        const want = round2(target.balance - others);
+        const has = own ? round2(Number(own.debit || 0) - Number(own.credit || 0)) : 0;
+        if (Math.abs(want - has) < EPS) return result;
+        const when = new Date(target.asOf).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
+        const fields = {
+            description: `${PROVIDER_WALLET[provider]} · Balance set to K${target.balance.toFixed(2)} from the ${when} message`,
+            debit: want > 0 ? want : 0,
+            credit: want < 0 ? -want : 0,
+        };
+        if (own) {
+            await supabase.from('cashbook_entries').update({ ...fields, date: lusakaDate(new Date().toISOString()) }).eq('id', own.id);
+            await cashbookService.recalculateBalancesFrom(orgId, own.date, own.created_at, wallet.id);
+            await ledgerService.repostForCashbookEntry(own.id);
+        } else {
+            try {
+                await cashbookService.createEntry(orgId, { entry_type: 'ADJUSTMENT', ...fields, reference_number: ref, date: lusakaDate(new Date().toISOString()), created_by: userId, account_type: wallet.id } as any);
+            } catch (e: any) {
+                // Another booking made the row at the same moment: go round again and update it instead.
+                if (!/duplicate|unique/i.test(String(e?.message))) throw e;
+            }
+        }
+        result = { balance: target.balance, adjustedBy: round2(want - has) };
+    }
+    return result;
 }
+
+/** The fixed reference of an account's one balance-correction row (see syncToLatestBalance). */
+export const balanceSyncRef = (walletId: string) => `BALSYNC-${walletId.replace(/-/g, '').slice(0, 16).toUpperCase()}`;
 
 /**
  * Everything that fixes or moves a provider account's balance, for latestBalanceTarget:

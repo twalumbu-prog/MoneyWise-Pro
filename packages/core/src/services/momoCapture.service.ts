@@ -82,8 +82,9 @@ export const MOMO_CAPTURE_KINDS: { key: MomoCaptureKind; label: string; directio
     { key: 'INVESTMENT', label: 'Investment', direction: 'OUT' },
 ];
 
-/** Auto-categorise proposal: HISTORY = the person's own past choice with that contact; AI = the categoriser was sure. */
-export interface MomoAutoProposal { captureId: string; accountId: string; accountName: string; kind: MomoCaptureKind; source: 'HISTORY' | 'AI'; confidence: number }
+/** Auto-categorise proposal: HISTORY = the person's own past choice with that contact; AI = the categoriser was sure;
+ * BUSINESS = a payment to a business, an Expense (accountId null: the server picks the category). */
+export interface MomoAutoProposal { captureId: string; accountId: string | null; accountName: string | null; kind: MomoCaptureKind; source: 'HISTORY' | 'AI' | 'BUSINESS'; confidence: number }
 export interface MomoAutoPlan { total: number; proposals: MomoAutoProposal[]; left: { captureId: string; reason: 'UNSURE' | 'NOT_CHECKED' | 'MAYBE_RECORDED' }[] }
 
 export interface MomoCapture {
