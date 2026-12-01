@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-    Search, ArrowUpDown, X, ArrowDownToLine, ArrowLeftRight, Link2, FileSpreadsheet, AlertCircle, Mail, CreditCard,
+    Search, ArrowUpDown, X, ArrowDownToLine, ArrowLeftRight, Link2, AlertCircle, Mail, CreditCard,
 } from 'lucide-react-native';
 import { cashbookService, lencoService, lipilaService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService, momoCaptureService } from 'core';
 import type { CashbookEntry, MomoCapture } from 'core';
@@ -22,7 +22,8 @@ import { useUnclassified, isUnclassified } from '../../src/hooks/useUnclassified
 import { MOMO_CAPTURES_KEY } from '../../src/lib/momoCapture';
 import { entryLabel } from '../../src/lib/entryLabel';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
-import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
+import { AnimatedSegmented, AnimatedTabContent, useTabShift } from '../../src/components/AnimatedTabs';
+import Animated from 'react-native-reanimated';
 import { PiggyBankIcon } from '../../src/components/icons/PiggyBankIcon';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { VirtualCardTab } from '../../src/components/wallet/VirtualCardTab';
@@ -46,6 +47,8 @@ export default function WalletScreen() {
     const cardWidth = useCardWidth();
 
     const [group, setGroup] = useState<Group>('MONEYWISE');
+    // The same slide+fade as the card panel, shared by the Categorize card, the Transactions heading and every day's rows.
+    const shift = useTabShift(group, group === 'EXTERNAL' ? 1 : group === 'VIRTUAL' ? 2 : 0);
     const [slide, setSlide] = useState(0);
     const [search, setSearch] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
@@ -311,32 +314,10 @@ export default function WalletScreen() {
                                         </View>
                                     </>
                                 )}
-
-                                {!isRequestor && group === 'EXTERNAL' && cards.length > 0 && cards[Math.min(slide, Math.max(cards.length - 1, 0))]?.id !== 'LIPILA_WALLET' && (
-                                    <View style={styles.actionBar}>
-                                        <Action
-                                            icon={ArrowLeftRight}
-                                            label="Transfer"
-                                            onPress={() => router.push('/wallet/lenco-transfer')}
-                                        />
-                                        <View style={styles.actionDivider} />
-                                        <Action
-                                            icon={FileSpreadsheet}
-                                            label="Start bank reconciliation"
-                                            onPress={() => {
-                                                const card = cards[Math.min(slide, cards.length - 1)];
-                                                router.push({
-                                                    pathname: '/wallet/import',
-                                                    params: { walletId: card.id, walletName: card.name },
-                                                });
-                                            }}
-                                        />
-                                    </View>
-                                )}
                             </AnimatedTabContent>
 
                         {toClassify > 0 && (
-                            <View style={styles.classifyCard}>
+                            <Animated.View style={[styles.classifyCard, shift]}>
                                 <View style={styles.classifyHead}>
                                     <Text style={styles.classifyTitle}>Categorize Your Transactions</Text>
                                     <View style={styles.classifyBadge}><Text style={styles.classifyBadgeText}>{toClassify > 99 ? '99+' : toClassify}</Text></View>
@@ -345,10 +326,10 @@ export default function WalletScreen() {
                                 <Pressable onPress={startClassifying} style={({ pressed }) => [styles.classifyBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
                                     <Text style={styles.classifyBtnText}>Get Started</Text>
                                 </Pressable>
-                            </View>
+                            </Animated.View>
                         )}
 
-                        <View style={styles.txHeader}>
+                        <Animated.View style={[styles.txHeader, shift]}>
                             {searchOpen ? (
                                 <View style={styles.searchRow}>
                                     <Pressable onPress={() => { setSearchOpen(false); setSearch(''); }} hitSlop={10}>
@@ -380,7 +361,7 @@ export default function WalletScreen() {
                                     </View>
                                 </>
                             )}
-                        </View>
+                        </Animated.View>
 
                         {isError && !!data && <OfflineNotice style={{ marginHorizontal: 0 }} />}
                         {isError && !data && (
@@ -393,7 +374,7 @@ export default function WalletScreen() {
                     </View>
                 }
                 renderItem={({ item }) => (
-                    <View style={styles.dayBlock}>
+                    <Animated.View style={[styles.dayBlock, shift]}>
                         <Text style={styles.dayLabel}>{item.dateLabel}</Text>
                         <View style={styles.dayCard}>
                             {item.items.map((r, i) => (
@@ -405,7 +386,7 @@ export default function WalletScreen() {
                                 </View>
                             ))}
                         </View>
-                    </View>
+                    </Animated.View>
                 )}
                 ListEmptyComponent={
                     group !== 'VIRTUAL' && !isLoading && (!isError || !!data) ? (
@@ -471,9 +452,9 @@ const Action: React.FC<{ icon: any; label: string; onPress: () => void }> = ({ i
 );
 
 const styles = StyleSheet.create({
-    // Same inset, gap and frame as the action bar and transaction cards around it.
+    // Same inset and frame as the action bar and transaction cards; sits 12 from the wallet card so the two read as one group, with a wider gap above the transactions.
     classifyCard: {
-        marginHorizontal: 20, marginTop: 18, backgroundColor: colors.surface, borderRadius: 18,
+        marginHorizontal: 20, marginTop: 12, backgroundColor: colors.surface, borderRadius: 18,
         borderWidth: 1, borderColor: colors.border, paddingHorizontal: 16, paddingVertical: 16, gap: 8,
     },
     classifyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
@@ -510,7 +491,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center',
     },
     actionBar: {
-        flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, marginTop: 18,
+        flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, marginTop: 12,
         backgroundColor: colors.surface, borderRadius: radius.md,
         borderWidth: 1, borderColor: colors.borderStrong, paddingVertical: 15, paddingHorizontal: 10,
     },
@@ -519,7 +500,7 @@ const styles = StyleSheet.create({
     actionDivider: { width: 1, height: 20, backgroundColor: colors.borderStrong },
     txHeader: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-        paddingHorizontal: 22, paddingTop: 22, paddingBottom: 8, minHeight: 62,
+        paddingHorizontal: 22, paddingTop: 34, paddingBottom: 8, minHeight: 74,
     },
     txTitle: { fontFamily: fonts.bodyBold, fontSize: 20, color: colors.text },
     txActions: { flexDirection: 'row', gap: 18 },

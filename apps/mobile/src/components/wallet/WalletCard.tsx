@@ -28,8 +28,8 @@ export interface WalletCardDots {
 }
 
 /**
- * The dark wallet card from the mobile web ledger: gradient from slate-900 to
- * blue-950, name + brand mark up top (same line), balance large, organisation
+ * The dark navy wallet card from the web ledger: a flat left-to-right gradient
+ * (#001533 into #003580), name + brand mark up top (same line), balance large, organisation
  * along the bottom, and — when there's more than one card — the carousel's
  * page-dot indicator inside the card itself, below the org/brand row (the
  * active dot is white), matching web's CashLedger mobile card exactly.
@@ -49,9 +49,11 @@ export const WalletCard: React.FC<{
     const width = useCardWidth();
     return (
         <LinearGradient
-            colors={['#0B57D0', '#0842A0']}
-            start={{ x: 1, y: 0 }}
-            end={{ x: 0, y: 1 }}
+            // The web wallet card's dark navy: `bg-gradient-to-r from-[#001533] to-[#003580]` (CashLedger.tsx
+            // DesktopWalletCard) — flat, left to right, near-black navy into deep blue.
+            colors={['#001533', '#003580']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
             style={[styles.card, { width }]}
         >
             <View style={styles.topGroup}>
