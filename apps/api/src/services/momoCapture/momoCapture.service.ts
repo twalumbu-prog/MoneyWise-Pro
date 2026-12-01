@@ -25,7 +25,7 @@ import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBa
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
-import { KIND, isCaptureKind, ownAccountFor, type CaptureKind } from './captureKinds';
+import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
 import { planAutoCategorize, needsLookup, AI_MIN_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
 
 export class MomoCaptureError extends Error {
@@ -571,25 +571,34 @@ async function walletFor(orgId: string, provider: MomoProvider, destination: str
 }
 
 /**
- * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
- * can't book it twice; a failed booking puts it back to PENDING.
+ * The ledger account one of the plain choices (captureKinds) books to; the choice is the whole classification.
+ * Salary / Gift / Savings / Investment: the person's own matching account, set up once if they have none.
+ * Expense / Other income: a category of that kind that is known to fit (one the app already picked for it, the one used
+ * last time with this contact, or the categoriser when it is sure), else a general one ("General Expenses",
+ * "Other Income"), so it is never left uncategorised. Loans: the debts account for that tag.
  */
-/**
- * The ledger account one of the plain choices (captureKinds) books to. Salary / Gift / Savings / Investment: the
- * person's own matching account, set up once if they have none. Expense / Other income: the category they picked (null
- * when none fits, and then the usual suggestion applies). Loans: the debts account for that tag.
- */
-async function accountForKind(orgId: string, kind: CaptureKind, chosen: string | null): Promise<string | null> {
+async function accountForKind(orgId: string, kind: CaptureKind, chosen: string | null, ctx: { userId: string; counterparty: string | null; text: string; amount: number; typedNote: boolean }): Promise<string> {
     const def = KIND[kind];
     if (def.debtTag) {
         try { return await accountForTag(orgId, def.debtTag); } catch (e: any) { throw new MomoCaptureError(e.message, e.httpStatus ?? 400); }
     }
     const { data } = await supabase.from('accounts').select('id, name, type, is_active').eq('organization_id', orgId);
     const chart = (data ?? []) as { id: string; name: string; type: string; is_active: boolean | null }[];
-    if (def.category) return chosen && chart.some((a) => a.id === chosen && a.type === def.category && a.is_active !== false) ? chosen : null;
+    if (def.category) {
+        const dir = def.direction;
+        const fits = (id: string | null | undefined) => !!id && chart.some((a) => a.id === id && a.is_active !== false && kindForAccount(a, dir) === kind);
+        if (fits(chosen)) return chosen!;
+        const key = ctx.typedNote ? null : contactKey(dir, ctx.counterparty);
+        if (key) {
+            const last = (await categorySuggestions(ctx.userId, orgId).catch(() => null))?.byContact.get(key);
+            if (fits(last)) return last!;
+        }
+        const pick = await suggestCategory(orgId, dir, ctx.text, ctx.amount, 0.7).catch(() => null);
+        if (fits(pick?.account?.id)) return pick!.account.id;
+    }
     const found = ownAccountFor(kind, chart);
     if (found) return found.id;
-    const own = def.own!;
+    const own = (def.own ?? def.general)!;
     const { data: byCode } = await supabase.from('accounts').select('id').eq('organization_id', orgId).eq('code', own.code).maybeSingle();
     if (byCode) return byCode.id;
     const { data: made, error } = await supabase.from('accounts')
@@ -601,14 +610,21 @@ async function accountForKind(orgId: string, kind: CaptureKind, chosen: string |
     throw new MomoCaptureError(`Could not set up the ${own.name} account: ${error?.message}`, 500);
 }
 
-/** Who a loan was with: what the person typed, else the name in the message (without the phone number). */
-function loanCounterparty(typed: unknown, counterparty: string | null | undefined): string | null {
+/** Who a loan was with: a name given, else the name in the message, else its number, else "Unnamed contact". */
+function loanCounterparty(typed: unknown, counterparty: string | null | undefined): string {
     const t = typeof typed === 'string' ? typed.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     if (t.length >= 2) return t;
-    const fromMessage = String(counterparty ?? '').replace(/\+?\d[\d ]{6,}/g, '').replace(/\s+/g, ' ').trim();
-    return fromMessage.length >= 2 ? fromMessage.slice(0, 80) : null;
+    const raw = String(counterparty ?? '');
+    const name = raw.replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim();
+    if (name.length >= 2) return name.slice(0, 80);
+    const number = raw.match(/\+?\d{5,13}/)?.[0];
+    return number ?? 'Unnamed contact';
 }
 
+/**
+ * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
+ * can't book it twice; a failed booking puts it back to PENDING.
+ */
 export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
     const { data: claimed } = await supabase.from('momo_captures').update({ status: 'POSTED', updated_at: new Date().toISOString() })
         .eq('id', id).eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED']).select('*').maybeSingle();
@@ -646,8 +662,7 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         const loanWith = debtTag ? loanCounterparty(overrides.counterpartyName, claimed.counterparty) : null;
         if (kind) {
             if (KIND[kind].direction !== direction) throw new MomoCaptureError(direction === 'IN' ? 'That choice is for money that went out; this came in.' : 'That choice is for money that came in; this went out.', 400);
-            if (debtTag && !loanWith) throw new MomoCaptureError('Say who the loan was with.', 400);
-            accountId = await accountForKind(orgId, kind, accountId);
+            accountId = await accountForKind(orgId, kind, accountId, { userId, counterparty: claimed.counterparty, text: description, amount, typedNote });
         }
         if (!accountId && !typedNote) {
             const key = contactKey(direction, claimed.counterparty);

@@ -30,6 +30,21 @@ const dateTime = (iso: string) => {
     return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
+/**
+ * The other party's number: at the start of the contact for Airtel ("770676303 CLIVE NGANDU"; a till or agent code is
+ * shorter), else the phone number in the message itself (MTN puts it in brackets: "(260971234567)"). Shown as 0971234567.
+ * Never the SMS sender ("AirtelMoney", "MoMo"): that is the operator.
+ */
+export function numberFromMessage(counterparty: string | null | undefined, raw: string | null | undefined): string | null {
+    const lead = (counterparty || '').match(/^\s*(\+?\d{5,13})\b/)?.[1];
+    const phone = lead ?? (raw || '').match(/(?:^|[^\d.])(\+?260\d{9}|0[79]\d{8}|[79]\d{8})(?!\d|\.\d)/)?.[1];
+    if (!phone) return null;
+    const d = phone.replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('260')) return `0${d.slice(3)}`;
+    if (d.length === 9 && /^[79]/.test(d)) return `0${d}`;
+    return d;
+}
+
 /** Which plain choice an account belongs to (same rule as the server's captureKinds.kindForAccount). */
 function kindForAccount(a: { name: string; type: string } | undefined, isIn: boolean): MomoCaptureKind | null {
     if (!a) return null;
@@ -40,9 +55,10 @@ function kindForAccount(a: { name: string; type: string } | undefined, isIn: boo
 
 /**
  * Confirm a captured transaction: when it happened, whether money came in or went out and through which account, the
- * details from the message, and a few plain choices for what it was (Salary, Gift, Loan received, ... for money in;
- * Expense, Loan repaid, Savings, ... for money out) instead of the whole list of categories. Expense and Other income
- * also ask which category, so budgets stay right; a loan asks who it was with. Typing or saying what it was for picks
+ * details from the message, and a few plain choices for how to treat it (Salary, Gift, Loan received, ... for money in;
+ * Expense, Loan repaid, Savings, ... for money out). The choice is the whole classification: nothing else is asked.
+ * (For Expense and Other income the server files it under the person's usual category for that contact or what they
+ * typed, else under a general one; a loan is with whoever the message names.) Typing or saying what it was for picks
  * the choice by itself. Whatever is chosen goes into the same booking capture always made (the server's captureKinds).
  *
  * With `queue`, it is the quick-confirm mode for working through several waiting captures in a row: arrows move back
@@ -72,8 +88,6 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
         if (capture?.suggested_account_id) rank.set(capture.suggested_account_id, 0);
         return list.map((a, i) => ({ a, i })).sort((x, y) => (rank.get(x.a.id) ?? 1000 + x.i) - (rank.get(y.a.id) ?? 1000 + y.i)).map(({ a }) => a);
     }, [accounts.data, isIn, capture?.ranked_account_ids, capture?.suggested_account_id]);
-    // Expense excludes Savings / Investment categories (they have their own choice); Other income excludes Salary / Gift.
-    const kindCategories = kindDef?.category ? categories.filter((a) => kindForAccount(a, isIn) === kind) : [];
     const [accountId, setAccountId] = useState<string | null>(null);
 
     // A message the app couldn't place asks which of the person's accounts it went through.
@@ -85,7 +99,6 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
     const walletName = bookedWallet?.name ?? (capture ? PROVIDER_LABEL[capture.provider] : '');
 
     const [note, setNote] = useState('');
-    const [loanWith, setLoanWith] = useState('');
     const dictation = useDictation(note, setNote);
     // A choice tapped by hand is never replaced by one guessed from the note.
     const [tapped, setTapped] = useState(false);
@@ -93,14 +106,13 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
     const [guessing, setGuessing] = useState(false);
     const [guessNow, setGuessNow] = useState(0);
 
-    const accountNumber = capture ? (capture.sender || (capture.counterparty || '').match(/\b(\+?\d[\d ]{6,})\b/)?.[1] || null) : null;
-    const accountName = capture ? ((capture.counterparty || '').replace(/\b\+?\d[\d ]{6,}\b/g, '').trim() || capture.counterparty) : null;
+    const accountNumber = capture ? numberFromMessage(capture.counterparty, capture.raw_text) : null;
+    const accountName = capture ? ((capture.counterparty || '').replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim() || null) : null;
 
     // A fresh capture each time; nothing carries over from the last one.
     useEffect(() => {
         setKind(null); setAccountId(null); setWalletId(null); setNote(''); setTapped(false); setFromNote(null); setGuessing(false);
-        setLoanWith(accountName ?? '');
-    }, [capture?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [capture?.id]);
 
     // What was typed picks the choice: the app's own categoriser reads the note, and its match is selected.
     useEffect(() => {
@@ -141,16 +153,13 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
         // Keep a category only if it still belongs with the new choice.
         setAccountId((id) => (kindForAccount(categories.find((a) => a.id === id), isIn) === k ? id : null));
     };
-    const missing = !kind ? 'Choose what it was'
-        : kindDef?.category && kindCategories.length > 0 && !accountId ? 'Choose a category'
-            : kindDef?.loan && loanWith.trim().length < 2 ? 'Say who it was with'
-                : needsWallet && !walletId ? 'Choose the account' : null;
+    const missing = !kind ? 'Choose how to treat it' : needsWallet && !walletId ? 'Choose the account' : null;
     const confirm = () => {
         if (missing) return;
         dictation.stop();
         onConfirm({
             kind, accountId: kindDef?.category ? accountId : null, description: note.trim() || null,
-            walletId: needsWallet ? walletId : undefined, counterpartyName: kindDef?.loan ? loanWith.trim() : undefined,
+            walletId: needsWallet ? walletId : undefined,
         });
     };
     const last = !queue || queue.position >= queue.total;
@@ -238,28 +247,6 @@ export function MomoReviewModal({ capture, busy, onClose, onConfirm, queue, onSk
                                     </Pressable>
                                 ))}
                             </View>
-
-                            {!!kindDef?.category && (
-                                <>
-                                    <Text style={styles.sectionLabel}>{isIn ? 'What kind of income?' : 'What kind of expense?'}</Text>
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row2} keyboardShouldPersistTaps="handled">
-                                        {accounts.isLoading && <ActivityIndicator color={colors.blue} />}
-                                        {kindCategories.map((a) => (
-                                            <Pressable key={a.id} onPress={() => { setTapped(true); setAccountId((v) => (v === a.id ? null : a.id)); }} style={[styles.chipSmall, accountId === a.id && styles.chipOn]}>
-                                                <Text style={[styles.chipText, accountId === a.id && styles.chipTextOn]} numberOfLines={1}>{a.name}</Text>
-                                            </Pressable>
-                                        ))}
-                                        {!accounts.isLoading && kindCategories.length === 0 && <Text style={styles.hint}>No categories yet. It will be filed from your note.</Text>}
-                                    </ScrollView>
-                                </>
-                            )}
-
-                            {!!kindDef?.loan && (
-                                <>
-                                    <Text style={styles.sectionLabel}>Who was it with?</Text>
-                                    <TextInput style={styles.whoInput} value={loanWith} onChangeText={setLoanWith} placeholder="Their name" placeholderTextColor={colors.textFaint} />
-                                </>
-                            )}
 
                             <View style={styles.inputRow}>
                                 <TextInput

@@ -35,6 +35,11 @@ check('a suggested "Dining" shows as Expense', () => assert.strictEqual(kindForA
 check('a suggested "Salary & Wages" shows as Salary', () => assert.strictEqual(kindForAccount(chart[1], 'IN'), 'SALARY'));
 check('a suggested "Savings & Investments" shows as Savings', () => assert.strictEqual(kindForAccount(chart[3], 'OUT'), 'SAVINGS'));
 check('an income account for money out is no suggestion', () => assert.strictEqual(kindForAccount(chart[0], 'OUT'), null));
+check('Expense with nothing more specific known: an existing "General Expenses"', () =>
+    assert.strictEqual(ownAccountFor('EXPENSE', [...chart, a('gen', 'General Expenses', 'EXPENSE')])?.id, 'gen'));
+check('Other income: an existing "Other Income"', () => assert.strictEqual(ownAccountFor('OTHER_INCOME', [...chart, a('oth', 'Other Income', 'INCOME')])?.id, 'oth'));
+check('no general account yet: none (one is set up)', () => assert.strictEqual(ownAccountFor('EXPENSE', chart), undefined));
+check('Expense and Other income always end up somewhere', () => { assert.ok(KIND.EXPENSE.general); assert.ok(KIND.OTHER_INCOME.general); });
 check('only known choices are accepted', () => { assert.ok(isCaptureKind('GIFT')); assert.ok(!isCaptureKind('gift')); assert.ok(!isCaptureKind(null)); });
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

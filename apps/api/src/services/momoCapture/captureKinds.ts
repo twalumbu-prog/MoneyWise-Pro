@@ -20,8 +20,10 @@ interface KindDef {
     debtTag?: 'LOAN_RECEIVED' | 'REPAYMENT_RECEIVED' | 'REPAID' | 'LOAN_GIVEN';
     /** The person's own account of this kind: its type and a name that fits; set up with this code and name when there is none. */
     own?: { type: 'INCOME' | 'EXPENSE'; nameLike: RegExp; code: string; name: string };
-    /** The person picks the category (an account of this type). */
+    /** Filed under one of the person's categories of this type (their usual one for the contact, what they typed, or a
+     * sure guess); when none is known, under `general`. */
     category?: 'INCOME' | 'EXPENSE';
+    general?: { type: 'INCOME' | 'EXPENSE'; nameLike: RegExp; code: string; name: string };
 }
 
 export const KIND: Record<CaptureKind, KindDef> = {
@@ -29,8 +31,8 @@ export const KIND: Record<CaptureKind, KindDef> = {
     GIFT: { direction: 'IN', own: { type: 'INCOME', nameLike: /gift|allowance/i, code: 'INC-GIFTS', name: 'Gifts & Allowances' } },
     LOAN_RECEIVED: { direction: 'IN', debtTag: 'LOAN_RECEIVED' },
     REPAYMENT_RECEIVED: { direction: 'IN', debtTag: 'REPAYMENT_RECEIVED' },
-    OTHER_INCOME: { direction: 'IN', category: 'INCOME' },
-    EXPENSE: { direction: 'OUT', category: 'EXPENSE' },
+    OTHER_INCOME: { direction: 'IN', category: 'INCOME', general: { type: 'INCOME', nameLike: /^(other|misc)/i, code: 'INC-OTHER', name: 'Other Income' } },
+    EXPENSE: { direction: 'OUT', category: 'EXPENSE', general: { type: 'EXPENSE', nameLike: /^(general|other|misc)/i, code: 'EXP-GENERAL', name: 'General Expenses' } },
     LOAN_REPAID: { direction: 'OUT', debtTag: 'REPAID' },
     LOAN_GIVEN: { direction: 'OUT', debtTag: 'LOAN_GIVEN' },
     SAVINGS: { direction: 'OUT', own: { type: 'EXPENSE', nameLike: /saving/i, code: 'EXP-SAVINGS', name: 'Savings & Investments' } },
@@ -41,9 +43,9 @@ export const isCaptureKind = (v: unknown): v is CaptureKind => typeof v === 'str
 
 interface AccountLike { id: string; name: string; type: string; is_active?: boolean | null }
 
-/** The person's own account for a Salary / Gift / Savings / Investment choice, if they already have one. */
+/** The person's own account for a Salary / Gift / Savings / Investment choice (or the general one for Expense / Other income), if they already have one. */
 export function ownAccountFor(kind: CaptureKind, chart: AccountLike[]): AccountLike | undefined {
-    const own = KIND[kind].own;
+    const own = KIND[kind].own ?? KIND[kind].general;
     if (!own) return undefined;
     return chart.find((a) => a.is_active !== false && a.type === own.type && own.nameLike.test(a.name));
 }
