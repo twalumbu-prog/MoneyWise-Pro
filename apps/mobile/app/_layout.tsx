@@ -3,7 +3,8 @@ import { WalkthroughRoot } from '../src/components/walkthrough/WalkthroughRoot';
 import { BrandSplash } from '../src/components/BrandSplash';
 import { KeyboardDoneBar } from '../src/components/KeyboardDoneBar';
 import { Animated, Easing, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
+import { trackScreen } from '../src/lib/analytics';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -85,6 +86,13 @@ const SessionGate: React.FC = () => {
 /** Tapping a push notification navigates to the screen it's about. No UI of its own. */
 const PushNotificationTapHandler: React.FC = () => {
     useNotificationNavigation();
+    return null;
+};
+
+/** Records each screen the person visits (screen_viewed). No UI of its own. */
+const ScreenTracker: React.FC = () => {
+    const pathname = usePathname();
+    useEffect(() => { trackScreen(pathname); }, [pathname]);
     return null;
 };
 
@@ -196,6 +204,7 @@ export default function RootLayout() {
                     <WalkthroughRoot />
                     <SessionGate />
                     <PushNotificationTapHandler />
+                    <ScreenTracker />
                     <BadgeSync />
                     <MomoCaptureFlush />
                     <OfflineSync />

@@ -17,7 +17,10 @@ export type AccountType = 'business' | 'personal';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string>;
 const KEY = extra.posthogKey || '';
-const HOST = extra.posthogHost || 'https://us.i.posthog.com';
+const CONFIGURED_HOST = extra.posthogHost || 'https://us.i.posthog.com';
+// Send through our own domain (rewritten to PostHog by the web app's vercel.json). Direct calls to a third-party analytics host are
+// blocked by some carriers and networks, which silently drops every event; no mobile event has ever reached PostHog directly.
+const HOST = /posthog\.com/.test(CONFIGURED_HOST) ? 'https://moneywise.blueopus.cloud/ingest' : CONFIGURED_HOST;
 
 /** A return to the foreground after this long counts as a fresh session/open. */
 const NEW_SESSION_AFTER_MS = 30 * 60 * 1000;
@@ -153,4 +156,14 @@ export function trackSignedOut() {
 export function track(event: string, props: Record<string, unknown> = {}) {
     if (!client) return;
     safe(() => client!.capture(event, { ...baseProps(), ...props } as any));
+}
+
+let lastScreen: string | null = null;
+/** A screen was shown (expo-router path). Powers page-visit counts for Budgets, Savings, Invest, Grow and every other screen. */
+export function trackScreen(path: string) {
+    if (!client || !identity || !path || path === lastScreen) return;
+    lastScreen = path;
+    // Strip ids so /requisition/1234 and /requisition/9999 count as the same screen.
+    const screen = path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id').replace(/\/\d+(?=\/|$)/g, '/:id');
+    safe(() => client!.capture('screen_viewed', { ...baseProps(), screen }));
 }

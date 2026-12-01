@@ -24,6 +24,24 @@
         "buildType": "app-bundle"
       },
       "channel": "production"
+    },
+    "android-play": {
+      "extends": "production",
+      "environment": "production",
+      "channel": "production",
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "android-apk": {
+      "extends": "production",
+      "environment": "production",
+      "channel": "production",
+      "distribution": "internal",
+      "autoIncrement": false,
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
@@ -34,6 +52,18 @@
       },
       "android": {
         "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
+    "play-closed": {
+      "android": {
+        "track": "alpha",
+        "releaseStatus": "completed"
+      }
+    },
+    "play-production": {
+      "android": {
+        "track": "production",
         "releaseStatus": "completed"
       }
     }
