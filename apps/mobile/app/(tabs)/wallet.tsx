@@ -388,7 +388,7 @@ export default function WalletScreen() {
                             {item.items.map((r, i) => (
                                 <View key={`${r.kind}-${r.id}`}>
                                     {r.kind === 'entry'
-                                        ? <TransactionRow entry={r.e} onPress={() => router.push(`/wallet/entry/${r.id}`)} />
+                                        ? <TransactionRow entry={r.e} markUnclassified={unclassified.personal} onPress={() => router.push(`/wallet/entry/${r.id}`)} />
                                         : <CaptureRow capture={r.c} onPress={() => setReviewing(r.c)} />}
                                     {i < item.items.length - 1 && <View style={styles.divider} />}
                                 </View>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet, Alert, TextInput, ActivityIndicator, KeyboardAvoidingView, RefreshControl } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { AUTO_CATEGORIZE_FROM } from '../src/components/home/insights/ToDoSlide';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowUpRight, ClipboardPaste, Scale, X } from 'lucide-react-native';
 import { momoCaptureService, formatKwacha } from 'core';
@@ -24,6 +25,7 @@ const PROVIDER: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIR
  */
 export default function MomoCapturesScreen() {
     const qc = useQueryClient();
+    const router = useRouter();
     const { paste: pasteParam, reviewId, queue: queueParam, wallet: walletParam } = useLocalSearchParams<{ paste?: string; reviewId?: string; queue?: string; wallet?: string }>();
     const [tab, setTab] = useState<MomoCaptureStatus>('PENDING');
     const [pasteOpen, setPasteOpen] = useState(pasteParam === '1');
@@ -134,6 +136,12 @@ export default function MomoCapturesScreen() {
                 ))}
             </View>
 
+            {tab === 'PENDING' && (list.data?.length ?? 0) > AUTO_CATEGORIZE_FROM && (
+                <Pressable onPress={() => router.push('/momo-auto-categorize')} style={({ pressed }) => [styles.confirmAll, styles.autoAll, pressed && { opacity: 0.85 }]}>
+                    <Text style={styles.confirmAllText}>Auto-categorize {list.data!.length}</Text>
+                    <Text style={styles.confirmAllSub}>MoneyWise files the ones it’s sure about. You check them first.</Text>
+                </Pressable>
+            )}
             {tab === 'PENDING' && (list.data?.length ?? 0) >= 2 && (
                 <Pressable onPress={() => startQueue(list.data ?? [])} style={({ pressed }) => [styles.confirmAll, pressed && { opacity: 0.85 }]}>
                     <Text style={styles.confirmAllText}>Confirm all {list.data!.length}</Text>
@@ -276,6 +284,7 @@ const styles = StyleSheet.create({
     tabText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.textMuted },
     tabTextOn: { color: '#FFFFFF' },
     list: { padding: 20, paddingTop: 8, gap: 10, paddingBottom: 48 },
+    autoAll: { backgroundColor: '#141A2E' },
     confirmAll: { marginHorizontal: 20, marginTop: 4, marginBottom: 4, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.blue, gap: 2 },
     confirmAllText: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#FFFFFF' },
     confirmAllSub: { fontFamily: fonts.body, fontSize: 12, color: 'rgba(255,255,255,0.85)' },

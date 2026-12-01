@@ -70,6 +70,8 @@ router.get('/everything', handle('everything', (req) => momo.listEverything(req.
 router.get('/balances', handle('balances', (req) => momo.balances(req.user.id, req.user.organization_id)));
 // Android onboarding: set each mobile money account from the newest balance its own messages state.
 router.post('/opening-balances', handle('opening-balances', (req) => momo.openingBalancesFromMessages(req.user.id, req.user.organization_id)));
+// A long list waiting: what MoneyWise is sure about, grouped for the person to approve. Proposes only; booking is the normal confirm.
+router.post('/auto-categorize', handle('auto-categorize', (req) => momo.autoCategorize(req.user.id, req.user.organization_id)));
 router.get('/misfiled', handle('misfiled', (req) => momo.misfiledAccounts(req.user.id, req.user.organization_id)));
 // What a fix would do (balances it leaves), before the person approves it.
 router.post('/misfiled/preview', handle('misfiled-preview', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, req.body ?? {}, false)));

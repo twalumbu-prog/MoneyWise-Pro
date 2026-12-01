@@ -82,6 +82,10 @@ export const MOMO_CAPTURE_KINDS: { key: MomoCaptureKind; label: string; directio
     { key: 'INVESTMENT', label: 'Investment', direction: 'OUT' },
 ];
 
+/** Auto-categorise proposal: HISTORY = the person's own past choice with that contact; AI = the categoriser was sure. */
+export interface MomoAutoProposal { captureId: string; accountId: string; accountName: string; kind: MomoCaptureKind; source: 'HISTORY' | 'AI'; confidence: number }
+export interface MomoAutoPlan { total: number; proposals: MomoAutoProposal[]; left: { captureId: string; reason: 'UNSURE' | 'NOT_CHECKED' | 'MAYBE_RECORDED' }[] }
+
 export interface MomoCapture {
     id: string;
     source: MomoCaptureSource;
@@ -234,6 +238,10 @@ export const momoCaptureService = {
     },
     post(id: string, overrides: { direction?: 'IN' | 'OUT'; amount?: number | string; accountId?: string; description?: string; walletId?: string; date?: string; fee?: number | string | null; feeAccountId?: string; feeWalletId?: string; kind?: MomoCaptureKind; counterpartyName?: string } = {}): Promise<MomoCapture> {
         return apiJson(`/momo-capture/${id}/post`, { method: 'POST', body: JSON.stringify(overrides) });
+    },
+    /** What MoneyWise is sure about among the waiting captures, for the person to approve. Books nothing. */
+    autoCategorize(): Promise<MomoAutoPlan> {
+        return apiJson('/momo-capture/auto-categorize', { method: 'POST' });
     },
     dismiss(id: string): Promise<MomoCapture> {
         return apiJson(`/momo-capture/${id}/dismiss`, { method: 'POST' });

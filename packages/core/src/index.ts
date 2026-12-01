@@ -164,7 +164,7 @@ export type { RewardCard, RewardsOverview, RewardDetail, RewardPointEntry, Rewar
 export { captureService } from './services/capture.service';
 export type { CaptureRow, CaptureDetail, CaptureConversation, CaptureSettings, CaptureStatus, CustomerCapture } from './services/capture.service';
 export { momoCaptureService, MOMO_CAPTURE_KINDS } from './services/momoCapture.service';
-export type { MomoMisfiledAccount, MomoMisfiledEntry, MomoMisfiledFix, MomoMisfiledPreview, MomoBalance, MomoBalanceCheck, MomoCaptureActivity, MomoDiagnosis, MomoIgnoredMessage, MomoCapture, MomoAccountingOptions, MomoCaptureDevice, MomoCaptureFields, MomoPostingInput, MomoPostingLine, MomoPostingPreview, MomoEverythingItem, MomoCaptureSettings, MomoCaptureSource, MomoCaptureKind, MomoCaptureStatus } from './services/momoCapture.service';
+export type { MomoMisfiledAccount, MomoMisfiledEntry, MomoMisfiledFix, MomoMisfiledPreview, MomoBalance, MomoBalanceCheck, MomoCaptureActivity, MomoDiagnosis, MomoIgnoredMessage, MomoCapture, MomoAccountingOptions, MomoCaptureDevice, MomoCaptureFields, MomoPostingInput, MomoPostingLine, MomoPostingPreview, MomoEverythingItem, MomoCaptureSettings, MomoCaptureSource, MomoCaptureKind, MomoCaptureStatus, MomoAutoPlan, MomoAutoProposal } from './services/momoCapture.service';
 export type {
     SavingsKind, SavingsFrequency, SavingsItem, SavingsOverview, SavingsDetail, SavingsMember, SavingsContribution, SavingsMemberSummary,
     SavingsInvitePreview, SavingsPerson,

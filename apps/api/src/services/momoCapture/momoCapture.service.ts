@@ -26,6 +26,7 @@ import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.mo
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
 import { KIND, isCaptureKind, ownAccountFor, type CaptureKind } from './captureKinds';
+import { planAutoCategorize, needsLookup, AI_MIN_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
 
 export class MomoCaptureError extends Error {
     constructor(message: string, public httpStatus = 400) { super(message); }
@@ -367,6 +368,41 @@ export function contactKey(direction: string, counterparty: string | null | unde
     const name = text.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
     if (name.length >= 3) return `${direction}|name:${name}`;
     return null;
+}
+
+/**
+ * Auto-categorise the waiting captures (see autoCategorize.ts): a proposal only, nothing is booked. The person's own
+ * past choice with each contact first; the rest go to the categoriser once per contact, most frequent contacts first,
+ * within a time budget so the request always finishes.
+ */
+export async function autoCategorize(userId: string, orgId: string): Promise<AutoPlan> {
+    const started = Date.now();
+    const { data, error } = await supabase.from('momo_captures').select('id, direction, counterparty, amount, status, provider, fee, balance_after, occurred_at, raw_text')
+        .eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED'])
+        .order('occurred_at', { ascending: false }).limit(1000);
+    if (error) throw new MomoCaptureError(error.message, 500);
+    const rows = (data ?? []) as any[];
+    const captures: AutoCapture[] = rows.map((r) => ({ ...r, contactKey: contactKey(r.direction, r.counterparty) }));
+    const [suggestions, chartRes] = await Promise.all([
+        categorySuggestions(userId, orgId).catch(() => ({ byContact: new Map<string, string>(), ranked: { IN: [], OUT: [] } })),
+        supabase.from('accounts').select('id, name, type, is_active').eq('organization_id', orgId).in('type', ['INCOME', 'EXPENSE']),
+    ]);
+    const chart = (chartRes.data ?? []) as AutoAccount[];
+    const aiPicks = new Map<string, { accountId: string; confidence: number } | null>();
+    const lookups = needsLookup(captures, suggestions.byContact, chart).slice(0, MAX_AI_LOOKUPS);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    // A few at a time; stop starting new ones after 25 seconds (the request may run for 45).
+    for (let i = 0; i < lookups.length && Date.now() - started < 25_000; i += 6) {
+        await Promise.all(lookups.slice(i, i + 6).map(async (c) => {
+            const r = byId.get(c.id);
+            const key = c.contactKey ?? `capture:${c.id}`;
+            try {
+                const pick = await suggestCategory(orgId, r.direction === 'IN' ? 'IN' : 'OUT', describe(r as ParsedMomoMessage), Number(r.amount), AI_MIN_CONFIDENCE);
+                aiPicks.set(key, pick?.account?.id ? { accountId: pick.account.id, confidence: Number(pick.confidence) || 0 } : null);
+            } catch { aiPicks.set(key, null); }
+        }));
+    }
+    return planAutoCategorize(captures, suggestions.byContact, aiPicks, chart);
 }
 
 /**

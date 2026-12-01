@@ -12,6 +12,8 @@ import { colors, fonts } from '../../../theme/tokens';
 
 /** At most this many tasks on the slide; the rest wait until the first ones are done. */
 const MAX_TASKS = 3;
+/** More waiting than this: offer auto-categorise instead of going through them one by one. */
+export const AUTO_CATEGORIZE_FROM = 30;
 
 type Href = string | { pathname: string; params?: Record<string, string> };
 export interface ToDoTask {
@@ -108,8 +110,11 @@ export function useToDo() {
     if (captures.length > 0) {
         const n = captures.length;
         tasks.push({
-            key: 'book', tone: 'money', title: 'Classify Pending Transactions', action: 'Get Started',
-            sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-captures?queue=1',
+            key: 'book', tone: 'money', title: 'Classify Pending Transactions',
+            // A long list: offer to file the ones MoneyWise is sure about in one go, instead of one SMS at a time.
+            ...(n > AUTO_CATEGORIZE_FROM
+                ? { action: 'Auto-file', sub: `You have ${n} pending. MoneyWise can file most of them for you.`, href: '/momo-auto-categorize' }
+                : { action: 'Get Started', sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-captures?queue=1' }),
         });
     }
     if (balanceChecks > 0) {

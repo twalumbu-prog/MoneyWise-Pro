@@ -27,11 +27,13 @@ const Pill: React.FC<{ pending?: boolean; label?: string }> = ({ pending, label 
 export const TransactionRow: React.FC<{
     entry: CashbookEntry;
     onPress: () => void;
-}> = ({ entry, onPress }) => {
+    /** Mark one with no category (flag + PENDING pill): personal accounts only. */
+    markUnclassified?: boolean;
+}> = ({ entry, onPress, markUnclassified = false }) => {
     const isInflow = (entry.debit ?? 0) > 0;
     const label = entryLabel(entry);
     const amount = isInflow ? entry.debit : entry.credit;
-    const unclassified = isUnclassified(entry);
+    const unclassified = markUnclassified && isUnclassified(entry);
     const category = entry.accounts?.name ?? null;
 
     return (
