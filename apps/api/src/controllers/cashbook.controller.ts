@@ -1124,6 +1124,12 @@ export const transferCashToWallet = async (req: any, res: any): Promise<any> => 
             status: 'COMPLETED'
         } as any);
 
+        // If the wallet deposit already landed it was posted unclassified (Suspense); re-post it now that its partner
+        // exists so it takes the transfers account. A deposit that lands later picks it up when it is first posted.
+        const { data: landed } = await supabase.from('cashbook_entries').select('id').eq('organization_id', organizationId)
+            .eq('account_type', 'MONEYWISE_WALLET').eq('entry_type', 'INFLOW').is('account_id', null).eq('external_reference', reference);
+        for (const d of landed || []) await ledgerService.repostForCashbookEntry(d.id).catch((e: any) => console.error('[TransferToWallet] deposit re-post failed', d.id, e?.message));
+
         // 2. Deposit charge — the platform + Lenco fees, booked as an expense so the
         //    total leaving the account equals the amount the user entered.
         let chargeEntry: any = null;

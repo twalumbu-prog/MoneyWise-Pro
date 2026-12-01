@@ -525,10 +525,10 @@ export const getInflowDetail = async (req: any, res: Response): Promise<any> => 
         }
 
         // A wallet deposit that is a transfer in from an external account (linked via depositTransfer or the app's own
-        // transfer-to-wallet) is credited to Suspense on its own journal, and the "<ref>-CASHOUT" leg clears that Suspense
-        // against the external account. Show the two together so the treatment reads Dr wallet / Cr the source account.
+        // transfer-to-wallet) posts against the transfers account (older ones: Suspense), and the "<ref>-CASHOUT" leg clears
+        // it against the external account. Show the two netted so the treatment reads Dr wallet / Cr the source account.
         let transfer: { source_account_type: string; source_label: string; net_amount: number; fee_amount: number | null } | null = null;
-        const dep = entries.find(e => e.account_type === 'MONEYWISE_WALLET' && !e.account_id);
+        const dep = entries.find(e => e.account_type === 'MONEYWISE_WALLET');
         if (dep) {
             const depRef = dep.external_reference || dep.reference_number || dep.id;
             const { data: legs } = await supabase.from('cashbook_entries').select('id, account_type, credit, external_reference')
