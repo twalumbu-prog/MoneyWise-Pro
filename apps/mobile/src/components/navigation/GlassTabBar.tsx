@@ -6,10 +6,13 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors } from '../../theme/tokens';
 import { hasLiquidGlass } from '../../theme/platform';
+import { hapticTick } from '../../lib/haptics';
 
 export const PILL_HEIGHT = 62;
 const SIDE = 14;
 const PAD = 4;
+/** The selected tab's icon and label (the unselected ones stay the faint grey). */
+export const ACTIVE_TAB_COLOR = '#303030';
 const LENS_INSET = 5; // the active bubble sits inside the pill
 const LENS_RADIUS = 24;
 const GAP = 14;
@@ -114,7 +117,7 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
                     {visible.map(({ route, index }) => {
                         const { options } = descriptors[route.key];
                         const focused = state.index === index;
-                        const color = focused ? colors.blue : colors.textFaint;
+                        const color = focused ? ACTIVE_TAB_COLOR : colors.textFaint;
                         const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : options.title ?? route.name;
                         return (
                             <Pressable
@@ -125,7 +128,10 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
                                 style={[styles.item, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
                                 onPress={() => {
                                     const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-                                    if (!focused && !e.defaultPrevented) navigation.navigate(route.name, route.params);
+                                    if (!focused && !e.defaultPrevented) {
+                                        hapticTick(); // a light tick when the tab actually changes, not when tapping the one you are on
+                                        navigation.navigate(route.name, route.params);
+                                    }
                                 }}
                                 onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
                             >

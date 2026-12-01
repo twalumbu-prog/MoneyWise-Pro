@@ -25,7 +25,7 @@ import { FinancialHighlights } from '../../src/components/reporting/FinancialHig
 import { BucketProgressBar } from '../../src/components/reporting/BucketProgressBar';
 import { ReportChartView, type ChartTimeframe, type TrendPoint } from '../../src/components/reporting/ReportChartView';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
-import { colors, fonts, radius } from '../../src/theme/tokens';
+import { colors, fonts, radius, navyGradient } from '../../src/theme/tokens';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
 import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
@@ -418,9 +418,7 @@ export default function ReportingScreen() {
                     <>
                         {/* Dark Gradient Hero Card (NO percentage change on this card) */}
                         <LinearGradient
-                            colors={['#0B57D0', '#0842A0']}
-                            start={{ x: 1, y: 0 }}
-                            end={{ x: 0, y: 1 }}
+                            {...navyGradient}
                             style={styles.hero}
                         >
                             <Pressable onPress={() => setChartOpen(true)}>
@@ -790,7 +788,7 @@ const styles = StyleSheet.create({
     segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     segmentTextActive: { color: colors.text },
     hero: { borderRadius: 24, paddingHorizontal: 22, paddingVertical: 20, minHeight: 100, overflow: 'hidden' },
-    heroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     heroLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.6 },
     heroValue: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', marginTop: 8, letterSpacing: -0.5 },
     heroChevronWrap: {

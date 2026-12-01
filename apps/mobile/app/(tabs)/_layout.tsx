@@ -10,7 +10,7 @@ import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { AstroidIcon } from '../../src/components/icons/AstroidIcon';
 import { WalletCardsIcon } from '../../src/components/icons/WalletCardsIcon';
 import { colors } from '../../src/theme/tokens';
-import { GlassTabBar } from '../../src/components/navigation/GlassTabBar';
+import { GlassTabBar, ACTIVE_TAB_COLOR } from '../../src/components/navigation/GlassTabBar';
 import { useSystemTabBar } from '../../src/theme/platform';
 
 /**
@@ -64,7 +64,7 @@ export default function TabsLayout() {
     if (systemBar) {
         const home = isPersonal ? 'Home' : 'Inbox';
         return (
-            <NativeTabs tintColor={colors.blue} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
+            <NativeTabs tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
                     <Label>{home}</Label>
                     <Icon sf={isPersonal ? { default: 'house', selected: 'house.fill' } : { default: 'paperplane', selected: 'paperplane.fill' }}
@@ -101,7 +101,7 @@ export default function TabsLayout() {
                 // the flat instant swap — react-navigation v7's built-in tab
                 // transition (bottom-tabs only offers 'none' | 'fade' | 'shift').
                 animation: 'shift',
-                tabBarActiveTintColor: colors.blue,
+                tabBarActiveTintColor: ACTIVE_TAB_COLOR,
                 tabBarInactiveTintColor: colors.textFaint,
                 tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
             }}

@@ -53,3 +53,13 @@ export const fonts = {
 
 /** Bottom tab bar height, matching the web mobile nav (88px). */
 export const TAB_BAR_HEIGHT = 88;
+
+/**
+ * The dark navy card gradient — the web desktop wallet card's `from-[#001533] to-[#003580]`, flat and left to right.
+ * Spread it onto a LinearGradient: used by the wallet card, the Reporting cards and the Savings balance card.
+ */
+export const navyGradient = {
+    colors: ['#001533', '#003580'] as const,
+    start: { x: 0, y: 0.5 },
+    end: { x: 1, y: 0.5 },
+};

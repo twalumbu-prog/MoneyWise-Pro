@@ -6,7 +6,7 @@ import { ChevronUp, ArrowUpRight, ArrowDownRight, CalendarDays } from 'lucide-re
 import { formatKwacha } from 'core';
 import { ReportTrendChart, type ChartTimeframe, type TrendPoint } from './ReportTrendChart';
 import { AnimatedSegmented } from '../AnimatedTabs';
-import { colors, fonts, radius } from '../../theme/tokens';
+import { colors, fonts, radius, navyGradient } from '../../theme/tokens';
 
 const CHART_WIDTH = Dimensions.get('window').width - 40;
 
@@ -90,9 +90,7 @@ export const ReportChartViewModal: React.FC<ReportChartViewModalProps> = ({
 
                 {/* Bottom Delta Card */}
                 <LinearGradient
-                    colors={['#0B57D0', '#0842A0']}
-                    start={{ x: 1, y: 0 }}
-                    end={{ x: 0, y: 1 }}
+                    {...navyGradient}
                     style={[styles.deltaCard, { marginBottom: insets.bottom + 20 }]}
                 >
                     <View style={styles.deltaCardTop}>

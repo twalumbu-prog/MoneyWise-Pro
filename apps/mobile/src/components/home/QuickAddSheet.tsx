@@ -149,7 +149,6 @@ const styles = StyleSheet.create({
     hint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, marginTop: 2 },
     fab: {
         position: 'absolute', width: FAB, height: FAB, borderRadius: FAB / 2, alignItems: 'center', justifyContent: 'center',
-        shadowColor: colors.blue, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 12,
     },
     fabHit: { width: FAB, height: FAB, borderRadius: FAB / 2, alignItems: 'center', justifyContent: 'center' },
 });

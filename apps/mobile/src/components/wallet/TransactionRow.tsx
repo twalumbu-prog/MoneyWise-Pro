@@ -12,11 +12,15 @@ const shortDate = (d: string) => {
 };
 const amountText = (inflow: boolean, amount: number) => `${inflow ? '+' : '−'}${formatKwacha(amount)}`;
 
+// Money-in green, a little softer than the brand green (#03D47C / #E4FAF1), which read too saturated on a small icon.
+const IN_ARROW = '#22B573';
+const IN_FILL = '#E5F5EE';
+
 /** The round arrow at the left of a line: green and pointing in for money received, grey and pointing out for money paid. */
 const DirectionIcon: React.FC<{ inflow: boolean }> = ({ inflow }) => (
     <View style={[styles.icon, inflow ? styles.iconIn : styles.iconOut]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {inflow
-            ? <ArrowDownLeft size={16} color={colors.positive} strokeWidth={2} />
+            ? <ArrowDownLeft size={16} color={IN_ARROW} strokeWidth={2} />
             : <ArrowUpRight size={16} color={colors.textMuted} strokeWidth={2} />}
     </View>
 );
@@ -98,7 +102,7 @@ const styles = StyleSheet.create({
     root: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
     body: { flex: 1, gap: 2 },
     icon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-    iconIn: { backgroundColor: '#E4FAF1' },
+    iconIn: { backgroundColor: IN_FILL },
     iconOut: { backgroundColor: colors.canvasAlt },
     pressed: { opacity: 0.6 },
     line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

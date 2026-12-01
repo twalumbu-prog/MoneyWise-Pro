@@ -7,7 +7,7 @@ import Svg, { Path, Defs, LinearGradient, Stop, Line, Circle, Text as SvgText, G
 import { ChevronUp, ArrowUpRight, ArrowDownRight, CalendarDays } from 'lucide-react-native';
 import { formatKwacha } from 'core';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
-import { colors, fonts, radius } from '../../theme/tokens';
+import { colors, fonts, radius, navyGradient } from '../../theme/tokens';
 
 export type ChartTimeframe = '1D' | '1W' | '1M' | '3M' | 'YTD';
 export interface TrendPoint {
@@ -446,9 +446,7 @@ export const ReportChartView: React.FC<ReportChartViewProps> = ({
 
             {/* Bottom Delta Card — Anchored at bottom with matching dark blue gradient */}
             <ExpoLinearGradient
-                colors={['#0B57D0', '#0842A0']}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0, y: 1 }}
+                {...navyGradient}
                 style={styles.deltaCard}
             >
                 <View style={styles.deltaCardTop}>

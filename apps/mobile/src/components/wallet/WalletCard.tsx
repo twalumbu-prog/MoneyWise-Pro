@@ -5,7 +5,7 @@ import { formatKwacha } from 'core';
 import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { OutlineWalletLogo } from '../home/OutlineWalletLogo';
 import { VisaLogo } from './PayLogos';
-import { colors, fonts } from '../../theme/tokens';
+import { colors, fonts, navyGradient } from '../../theme/tokens';
 
 // Hugs its content exactly: paddingVertical(18)*2 + nameRow(20) + gap(12) +
 // balance(38) + gap(12) + footer(16) + gap(8) + dots(6) = 148. Every summand
@@ -49,11 +49,7 @@ export const WalletCard: React.FC<{
     const width = useCardWidth();
     return (
         <LinearGradient
-            // The web wallet card's dark navy: `bg-gradient-to-r from-[#001533] to-[#003580]` (CashLedger.tsx
-            // DesktopWalletCard) — flat, left to right, near-black navy into deep blue.
-            colors={['#001533', '#003580']}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
+            {...navyGradient}
             style={[styles.card, { width }]}
         >
             <View style={styles.topGroup}>

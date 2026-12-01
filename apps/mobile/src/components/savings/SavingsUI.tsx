@@ -5,11 +5,11 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { formatKwacha } from 'core';
 import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { SpringProgress } from '../invest/application/SpringProgress';
-import { colors, fonts, radius } from '../../theme/tokens';
+import { colors, fonts, radius, navyGradient } from '../../theme/tokens';
 
-/** The navy balance card at the top of each Savings tab (same treatment as the Wallet card). */
+/** The navy balance card at the top of each Savings tab (the Wallet card's gradient). */
 export const SavingsBalanceCard: React.FC<{ label: string; amount: number }> = ({ label, amount }) => (
-    <LinearGradient colors={['#0B57D0', '#0842A0']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={styles.card}>
+    <LinearGradient {...navyGradient} style={styles.card}>
         <View style={styles.cardTop}>
             <Text style={styles.cardLabel} numberOfLines={1}>{label.toUpperCase()}</Text>
             <MoneywiseMark color="#FFFFFF" height={20} />
