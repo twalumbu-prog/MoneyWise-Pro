@@ -96,6 +96,8 @@ export interface InflowDetail {
     entries: InflowDetailEntry[];
     sales: ProductSale[];
     journals: InflowJournal[];
+    /** Set when this deposit is money moved in from an external account (cash / mobile money / bank) rather than income. */
+    transfer?: { source_account_type: string; source_label: string; net_amount: number; fee_amount: number | null } | null;
 }
 
 /** Per-product rules for SERVICE_APPOINTMENT (stored on products.appointment_config). */

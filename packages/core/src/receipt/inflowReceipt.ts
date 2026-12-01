@@ -94,7 +94,12 @@ export function buildInflowReceipt(detail: InflowDetail, fallback: { id: string;
     const walletName = entry?.organization_wallets?.name || null;
 
     let summary: string;
-    if (lines.length) {
+    if (detail.transfer) {
+        const t = detail.transfer;
+        const into = walletName || 'the MoneyWise wallet';
+        summary = `Transfer from ${t.source_label} into ${into}: not income — the sale was recorded when it was paid to ${t.source_label}.`
+            + (t.fee_amount ? ` The K${t.fee_amount.toFixed(2)} collection fee is booked as a transaction charge.` : '');
+    } else if (lines.length) {
         const dr = lines.filter((l) => l.debit > 0).map((l) => l.account).join(', ');
         const cr = lines.filter((l) => l.credit > 0).map((l) => l.account).join(', ');
         summary = `Recorded as income: money received into ${dr}, credited to ${cr}.`;

@@ -5,6 +5,7 @@ import { Response } from 'express';
 import { supabase } from '../lib/supabase';
 import { sanitizeAppointmentConfig } from '../services/appointment.service';
 import { sanitizeDepositOptions } from '../services/salon.service';
+import { cashOutReference, feeReference, TRANSFER_SOURCE_LABELS } from '../services/depositTransferRules';
 
 const PARCEL_SIZES = ['SMALL', 'MEDIUM', 'LARGE', 'BULKY'];
 
@@ -523,9 +524,38 @@ export const getInflowDetail = async (req: any, res: Response): Promise<any> => 
             addJ(data);
         }
 
+        // A wallet deposit that is a transfer in from an external account (linked via depositTransfer or the app's own
+        // transfer-to-wallet) is credited to Suspense on its own journal, and the "<ref>-CASHOUT" leg clears that Suspense
+        // against the external account. Show the two together so the treatment reads Dr wallet / Cr the source account.
+        let transfer: { source_account_type: string; source_label: string; net_amount: number; fee_amount: number | null } | null = null;
+        const dep = entries.find(e => e.account_type === 'MONEYWISE_WALLET' && !e.account_id);
+        if (dep) {
+            const depRef = dep.external_reference || dep.reference_number || dep.id;
+            const { data: legs } = await supabase.from('cashbook_entries').select('id, account_type, credit, external_reference')
+                .eq('organization_id', organization_id).in('external_reference', [cashOutReference(depRef), feeReference(depRef)]);
+            const out = (legs || []).find(l => l.external_reference === cashOutReference(depRef));
+            if (out) {
+                const fee = (legs || []).find(l => l.external_reference === feeReference(depRef));
+                const { data: outJ } = await supabase.from('journal_entries').select(journalSelect).eq('organization_id', organization_id).eq('source_id', out.id);
+                const net = new Map<string, { account: any; amount: number }>();
+                for (const j of [...journals, ...(outJ || [])]) for (const l of j.journal_lines || []) {
+                    const key = l.accounts?.id ?? 'unknown';
+                    const cur = net.get(key) ?? { account: l.accounts, amount: 0 };
+                    cur.amount += Number(l.debit || 0) - Number(l.credit || 0);
+                    net.set(key, cur);
+                }
+                const lines = [...net.values()].filter(v => Math.abs(v.amount) > 0.004)
+                    .map((v, i) => ({ id: `transfer-${i}`, debit: v.amount > 0 ? Math.round(v.amount * 100) / 100 : 0, credit: v.amount < 0 ? Math.round(-v.amount * 100) / 100 : 0, description: null, accounts: v.account }))
+                    .sort((a, b) => b.debit - a.debit);
+                const label = TRANSFER_SOURCE_LABELS[out.account_type] ?? out.account_type;
+                journals.splice(0, journals.length, { id: `transfer-${dep.id}`, entry_date: dep.date, description: `Transfer from ${label} into the MoneyWise wallet`, reference_number: dep.reference_number, source_type: 'TRANSFER', journal_lines: lines });
+                transfer = { source_account_type: out.account_type, source_label: label, net_amount: Number(out.credit || 0), fee_amount: fee ? Number(fee.credit || 0) : null };
+            }
+        }
+
         const { data: org } = await supabase.from('organizations').select('name, logo_url').eq('id', organization_id).single();
 
-        res.json({ organization: org || null, entries, sales: sales || [], journals });
+        res.json({ organization: org || null, entries, sales: sales || [], journals, transfer });
     } catch (error: any) {
         console.error('[Products] Get inflow detail error:', error);
         res.status(500).json({ error: 'Failed to fetch inflow detail', details: error.message });
