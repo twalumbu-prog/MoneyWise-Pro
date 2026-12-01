@@ -17,6 +17,7 @@ import { SegmentedToggle } from '../../src/components/rewards/RewardsUI';
 import { AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { RewardsTab, REWARDS_OVERVIEW_KEY } from '../../src/components/rewards/RewardsTab';
 import { colors, fonts, radius } from '../../src/theme/tokens';
+import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
 /**
  * The Menu tab, mirroring apps/web/src/pages/Menu.tsx exactly: a profile
@@ -24,6 +25,7 @@ import { colors, fonts, radius } from '../../src/theme/tokens';
  * (Approvals/Disbursements/Vouchers aren't on web's Menu either).
  */
 export default function MenuScreen() {
+    const barSpace = useTabBarSpace();
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const { user, userRole, userName, organizationName, signOut } = useAuth();
@@ -85,7 +87,7 @@ export default function MenuScreen() {
     const services = isPersonal ? allServices.filter((s) => !s.proOnly) : allServices;
 
     return (
-        <ScrollView style={styles.root} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12 }]}>
+        <ScrollView style={styles.root} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}>
             <Text style={styles.title}>Menu</Text>
 
             <View style={styles.profileCard}>

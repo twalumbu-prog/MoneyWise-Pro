@@ -3,7 +3,8 @@ import { WalkthroughRoot } from '../src/components/walkthrough/WalkthroughRoot';
 import { BrandSplash } from '../src/components/BrandSplash';
 import { KeyboardDoneBar } from '../src/components/KeyboardDoneBar';
 import { Animated, Easing, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
+import { trackScreen } from '../src/lib/analytics';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -23,6 +24,7 @@ import { useOfflineSync } from '../src/hooks/useOfflineSync';
 import { OfflineIndicator } from '../src/components/OfflineIndicator';
 import { useNotificationNavigation } from '../src/hooks/useNotificationNavigation';
 import { useBadgeSync } from '../src/hooks/useBadgeSync';
+import { CelebrationHost } from '../src/engagement/CelebrationHost';
 import { useMomoCaptureFlush } from '../src/hooks/useMomoCaptureFlush';
 import { AppLockProvider } from '../src/context/AppLockContext';
 import { SendResultHost } from '../src/components/payments/SendResultHost';
@@ -87,6 +89,13 @@ const PushNotificationTapHandler: React.FC = () => {
     return null;
 };
 
+/** Records each screen the person visits (screen_viewed). No UI of its own. */
+const ScreenTracker: React.FC = () => {
+    const pathname = usePathname();
+    useEffect(() => { trackScreen(pathname); }, [pathname]);
+    return null;
+};
+
 /** Keeps the iOS app-icon badge in step with what needs the person's attention. No UI of its own. */
 const BadgeSync: React.FC = () => {
     useBadgeSync();
@@ -132,6 +141,7 @@ export default function RootLayout() {
                     <StatusBar style="dark" />
                     <KeyboardDoneBar />
                     <SendResultHost />
+                    <CelebrationHost />
                     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="(auth)" />
@@ -194,6 +204,7 @@ export default function RootLayout() {
                     <WalkthroughRoot />
                     <SessionGate />
                     <PushNotificationTapHandler />
+                    <ScreenTracker />
                     <BadgeSync />
                     <MomoCaptureFlush />
                     <OfflineSync />

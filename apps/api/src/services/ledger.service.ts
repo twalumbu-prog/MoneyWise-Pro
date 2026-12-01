@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { findWalletAssetAccountId, ensureWalletAssetAccount } from './walletAccount.service';
+import { findWalletAssetAccountId, ensureWalletAssetAccount, ensureTransferClearingAccount } from './walletAccount.service';
 
 /**
  * Double-Entry General Ledger posting engine.
@@ -381,6 +381,29 @@ async function resolveLineItemAccount(orgId: string, li: any): Promise<string | 
 const sweepAttempts = new Map<string, number>();
 const SWEEP_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
 
+/**
+ * A "Transfer to MoneyWise" is two cashbook rows: the external account's `<deposit ref>-CASHOUT` ADJUSTMENT and the
+ * wallet deposit itself (which arrives from Lenco unclassified, on whichever path completes it). When either row is
+ * posted with no account and its partner exists, return the transfers clearing account and stamp it on the row, so
+ * the deposit shows a real account instead of "Select Credit Account…" and can't be re-categorised as income.
+ */
+async function transferClearingAccountFor(ce: { id: string; organization_id: string; entry_type: string; account_type: string; account_id: string | null; requisition_id: string | null; reference_number: string | null; external_reference?: string | null }): Promise<string | null> {
+    if (ce.account_id || ce.requisition_id) return null;
+    let isTransfer = false;
+    if (ce.entry_type === 'ADJUSTMENT' && /-CASHOUT$/.test(ce.external_reference ?? '')) isTransfer = true;
+    else if (ce.entry_type === 'INFLOW' && ce.account_type === 'MONEYWISE_WALLET') {
+        const refs = [ce.external_reference, ce.reference_number].filter(Boolean).map(r => `${r}-CASHOUT`);
+        if (refs.length) {
+            const { data } = await supabase.from('cashbook_entries').select('id').eq('organization_id', ce.organization_id).in('external_reference', refs).limit(1);
+            isTransfer = !!data?.length;
+        }
+    }
+    if (!isTransfer) return null;
+    const clearing = await ensureTransferClearingAccount(ce.organization_id);
+    await supabase.from('cashbook_entries').update({ account_id: clearing }).eq('id', ce.id).is('account_id', null);
+    return clearing;
+}
+
 export const ledgerService = {
     /** Delete the journal entry (and its lines) derived from a cashbook entry. */
     async removeForCashbookEntry(entryId: string, organizationId?: string): Promise<void> {
@@ -422,7 +445,7 @@ export const ledgerService = {
     async repostForCashbookEntryUnlocked(entryId: string): Promise<void> {
         const { data: ce } = await supabase
             .from('cashbook_entries')
-            .select('id, organization_id, date, description, reference_number, debit, credit, account_type, wallet_id, account_id, requisition_id, entry_type, status, created_by, mf_payment_channel')
+            .select('id, organization_id, date, description, reference_number, debit, credit, account_type, wallet_id, account_id, requisition_id, entry_type, status, created_by, mf_payment_channel, external_reference')
             .eq('id', entryId)
             .maybeSingle();
 
@@ -550,8 +573,11 @@ export const ledgerService = {
         } else if (ce.entry_type === 'OPENING_BALANCE') {
             add(await getAccountIdByCode(orgId, CODE_OPENING_BALANCE_EQUITY), contraSign * amount);
         } else {
-            // Uncategorised inflow/outflow/return/adjustment → Suspense.
-            add('__SUSPENSE__', contraSign * amount);
+            // Money moved in from one of the org's own external accounts (cash / mobile money / bank → wallet) is a
+            // transfer, not income: both sides post against the transfers account (nets to zero) and get it as their
+            // account, so neither is left unclassified. Anything else uncategorised → Suspense.
+            const clearing = await transferClearingAccountFor(ce as any);
+            add(clearing ?? '__SUSPENSE__', contraSign * amount);
         }
 
         // Force balance: any residual (cash vs contra mismatch) lands in Suspense.

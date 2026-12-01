@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { Copy, Check, EyeOff } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { fonts } from '../../theme/tokens';
+import { VirtualCardFront } from './VirtualCardFront';
 
 const SHOW_SECONDS = 30;
 /** Sample digits for the preview. The real number, expiry and code come from the card issuer once cards open. */
@@ -15,7 +16,9 @@ const SAMPLE = { number: '0000 0000 0000 0000', expiry: '00/00', cvv: '000' };
  * Card details: the card spins, rises onto the screen and turns to show its number, expiry and security code. It turns back
  * by itself after 30 seconds. The details here are a preview with sample digits, ready to be replaced by the issuer's.
  */
-export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export interface CardOrigin { x: number; y: number; width: number; height: number }
+
+export function CardDetailsReveal({ visible, onClose, origin }: { visible: boolean; onClose: () => void; /** Where the card sits on the page: it lifts from there and settles back there. */ origin?: CardOrigin | null }) {
     const { userName } = useAuth();
     const { width } = useWindowDimensions();
     const cardW = Math.min(width - 40, 380);
@@ -26,6 +29,9 @@ export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onCl
     const [secs, setSecs] = useState(SHOW_SECONDS);
     const [copied, setCopied] = useState<string | null>(null);
     const closing = useRef(false);
+    // Where the card comes to rest on screen (measured), so it can travel from where it sat on the page.
+    const [finalY, setFinalY] = useState<number | null>(null);
+    const started = useRef(false);
 
     const hide = useCallback(() => {
         if (closing.current) return;
@@ -36,8 +42,11 @@ export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onCl
         ]).start(() => { closing.current = false; onClose(); });
     }, [onClose, rise, spin]);
 
+    useEffect(() => { if (!visible) { setFinalY(null); started.current = false; } }, [visible]);
+
     useEffect(() => {
-        if (!visible) return;
+        if (!visible || finalY === null || started.current) return;
+        started.current = true;
         closing.current = false;
         rise.setValue(0); spin.setValue(0); setSecs(SHOW_SECONDS); setCopied(null);
         Animated.parallel([
@@ -47,7 +56,7 @@ export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onCl
         if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
         const t = setInterval(() => setSecs((n) => n - 1), 1000);
         return () => clearInterval(t);
-    }, [visible, rise, spin]);
+    }, [visible, finalY, rise, spin]);
 
     useEffect(() => { if (visible && secs <= 0) hide(); }, [secs, visible, hide]);
 
@@ -61,8 +70,11 @@ export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onCl
     // One and a half turns: the front shows for the first moments, the back lands facing you.
     const frontRot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] });
     const backRot = spin.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '720deg'] });
-    const lift = rise.interpolate({ inputRange: [0, 1], outputRange: [140, 0] });
-    const grow = rise.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
+    // From the page card's own spot and size, to the middle of the screen.
+    const liftFrom = origin && finalY !== null ? origin.y + origin.height / 2 - (finalY + cardH / 2) : 140;
+    const growFrom = origin ? Math.min(1, Math.max(0.5, origin.width / cardW)) : 0.82;
+    const lift = rise.interpolate({ inputRange: [0, 1], outputRange: [liftFrom, 0] });
+    const grow = rise.interpolate({ inputRange: [0, 1], outputRange: [growFrom, 1] });
 
     const Row = ({ k, label, value }: { k: string; label: string; value: string }) => (
         <View style={s.row}>
@@ -82,15 +94,10 @@ export function CardDetailsReveal({ visible, onClose }: { visible: boolean; onCl
                 <Pressable style={StyleSheet.absoluteFill} onPress={hide} accessibilityLabel="Hide card details" />
             </Animated.View>
             <View style={s.center} pointerEvents="box-none">
-                <Animated.View style={{ width: cardW, height: cardH, opacity: rise, transform: [{ perspective: 1400 }, { translateY: lift }, { scale: grow }] }}>
+                <Animated.View onLayout={(e) => setFinalY(e.nativeEvent.layout.y)} style={{ width: cardW, height: cardH, opacity: finalY === null ? 0 : 1, transform: [{ perspective: 1400 }, { translateY: lift }, { scale: grow }] }}>
                     {/* Front */}
                     <Animated.View style={[s.face, { transform: [{ perspective: 1400 }, { rotateY: frontRot }] }]}>
-                        <LinearGradient colors={['#1A6BE0', '#0842A0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.faceInner}>
-                            <View style={s.glow} />
-                            <Text style={s.visa}>VISA</Text>
-                            <View style={s.chip} />
-                            <Text style={s.frontLabel}>Virtual card</Text>
-                        </LinearGradient>
+                        <VirtualCardFront fill />
                     </Animated.View>
                     {/* Back: the details */}
                     <Animated.View style={[s.face, { transform: [{ perspective: 1400 }, { rotateY: backRot }] }]}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import { KB_DONE_ID } from '../../src/components/KeyboardDoneBar';
 import {
@@ -17,9 +17,9 @@ import { File } from 'expo-file-system';
 import { filesAdapter, captureImage } from '../../src/platform/files';
 import {
     requisitionService, departmentService, lencoService, cashbookService, userService,
-    formatKwacha, lipilaService, matchLipilaBank,
+    formatKwacha, lipilaService, matchLipilaBank, recipientsService,
 } from 'core';
-import type { PaymentInfo, MoneyWiseRecipient } from 'core';
+import type { PaymentInfo, MoneyWiseRecipient, SavedRecipient, RecipientInput } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { BankAvatar } from '../../src/components/BankAvatar';
@@ -29,6 +29,8 @@ import { useGoBack } from '../../src/hooks/useGoBack';
 import { showSendResult } from '../../src/lib/sendResult';
 import { ContactSuggestions, ContactPickerSheet, useContactBook } from '../../src/components/payments/ContactPicker';
 import { InlineSearchSelect } from '../../src/components/InlineSearchSelect';
+import { SavedRecipientsStrip, FavoriteStar, useSavedRecipients, sameRecipient, RECIPIENTS_QUERY_KEY } from '../../src/components/payments/SavedRecipients';
+import { celebrate } from '../../src/engagement/celebrate';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import type { ContactNumber } from '../../src/lib/contacts';
 
@@ -418,6 +420,64 @@ export default function NewRequisitionScreen() {
         onPhoneChange(c.number);
     };
 
+    // Favourites and recents: tap one to fill in the method and the number, bank or MoneyWise account; the star saves who you have entered.
+    const saved = useSavedRecipients();
+    const [starBusy, setStarBusy] = useState(false);
+    const currentRecipient = useMemo((): RecipientInput | null => {
+        if (useMyAccount) return null;
+        if (paymentMethod === 'moneywise') {
+            return selectedRecipient ? {
+                method: 'MONEYWISE', account: selectedRecipient.id, name: selectedRecipient.name, username: selectedRecipient.username ?? null,
+                moneywiseId: selectedRecipient.moneywise_id ?? null, targetOrganizationId: selectedRecipient.organization_id ?? null, logoUrl: selectedRecipient.logo_url ?? null,
+            } : null;
+        }
+        if (paymentMethod === 'mobile') {
+            return phoneNumber.replace(/\D/g, '').length >= 9 ? { method: 'MOBILE', account: phoneNumber, bankCode: momoOperator, name: resolvedName || pickedContactName || null } : null;
+        }
+        return accountNumber.length >= 5 && bankId ? { method: 'BANK', account: accountNumber, bankCode: bankId, name: resolvedName || null, swiftCode: swiftCode || null, holderPhone: holderPhone || null } : null;
+    }, [useMyAccount, paymentMethod, selectedRecipient, phoneNumber, momoOperator, resolvedName, pickedContactName, accountNumber, bankId, swiftCode, holderPhone]);
+    const isFavorite = !!currentRecipient && !!saved.data?.favorites.some((f) => sameRecipient(f, currentRecipient));
+    const refreshRecipients = () => { void qc.invalidateQueries({ queryKey: RECIPIENTS_QUERY_KEY }); };
+
+    const toggleFavoriteOf = async (r: RecipientInput, now: boolean) => {
+        setStarBusy(true);
+        try {
+            await recipientsService.setFavorite(r, !now);
+            refreshRecipients();
+            celebrate({ tier: 'tick', title: now ? 'Removed from favourites' : 'Saved to favourites', detail: r.name || r.account });
+        } catch (e: any) { setError(e?.message || 'Could not update your favourites.'); }
+        finally { setStarBusy(false); }
+    };
+
+    const pickSaved = async (r: SavedRecipient) => {
+        Keyboard.dismiss();
+        setError(null);
+        if (r.method === 'MOBILE') {
+            setPaymentMethod('mobile');
+            setContactQuery('');
+            onPhoneChange(r.account);
+            setMomoText(r.account);
+            setPickedContactName(r.name ?? '');
+            if (r.name) setResolvedName(r.name);
+        } else if (r.method === 'BANK') {
+            setPaymentMethod('bank');
+            setBankId(r.bankCode);
+            setAccountNumber(r.account);
+            setSwiftCode(r.swiftCode ?? '');
+            setHolderPhone(r.holderPhone ?? '');
+            if (r.name) setResolvedName(r.name);
+        } else {
+            // A MoneyWise account is looked up again, so what you pay is verified now and not from a saved copy.
+            setPaymentMethod('moneywise');
+            try {
+                const found = await userService.searchRecipients(r.username ? `@${r.username}` : (r.moneywiseId || r.account));
+                const match = (found || []).find((x: MoneyWiseRecipient) => x.id === r.account);
+                if (match) handleSelectRecipient(match);
+                else setError('That MoneyWise account could not be found any more.');
+            } catch { setError('Could not look up that MoneyWise account. Check your connection and try again.'); }
+        }
+    };
+
     // Anything else that clears or sets the number (switching method, reset) keeps the text in step.
     useEffect(() => {
         if (!contactQuery) setMomoText(phoneNumber);
@@ -550,6 +610,8 @@ export default function NewRequisitionScreen() {
                 data.invoice_lines_keep = lineItems.filter((i) => String(i.id).startsWith('inv-')).map((i) => Number(String(i.id).slice(4)));
             }
             const created = await requisitionService.create(data);
+            // Remember who this was for, so next time it is one tap. Never blocks or fails the payment.
+            if (!useMyAccount && currentRecipient) void recipientsService.recordUse(currentRecipient).then(refreshRecipients).catch(() => undefined);
             let sentRequisitionId: string | null = null;
             const sentRecipientName = recipientNameToUse || null;
 
@@ -896,6 +958,15 @@ export default function NewRequisitionScreen() {
                             <View style={styles.stageGap}>
                                 <Text style={styles.stageTitle}>Payment Method</Text>
 
+                                {!useMyAccount && saved.data && (
+                                    <SavedRecipientsStrip
+                                        favorites={saved.data.favorites}
+                                        recents={saved.data.recents}
+                                        onPick={(r) => { void pickSaved(r); }}
+                                        onToggleFavorite={(r) => { void toggleFavoriteOf({ method: r.method, account: r.account, bankCode: r.bankCode, name: r.name }, r.favorite); }}
+                                    />
+                                )}
+
                                 <AnimatedSegmented
                                     value={paymentMethod}
                                     onChange={(v) => setPaymentMethod(v as 'moneywise' | 'mobile' | 'bank')}
@@ -933,9 +1004,12 @@ export default function NewRequisitionScreen() {
                                                         <ShieldCheck size={14} color="#059669" />
                                                         <Text style={styles.verifiedBadgeText}>Verified MoneyWise Account</Text>
                                                     </View>
-                                                    <Pressable style={styles.changeRecipientBtn} onPress={handleClearRecipient}>
-                                                        <Text style={styles.changeRecipientText}>Change</Text>
-                                                    </Pressable>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                                        {currentRecipient && <FavoriteStar on={isFavorite} busy={starBusy} onPress={() => { void toggleFavoriteOf(currentRecipient, isFavorite); }} />}
+                                                        <Pressable style={styles.changeRecipientBtn} onPress={handleClearRecipient}>
+                                                            <Text style={styles.changeRecipientText}>Change</Text>
+                                                        </Pressable>
+                                                    </View>
                                                 </View>
 
                                                 <View style={styles.recipientInfoRow}>
@@ -1111,6 +1185,7 @@ export default function NewRequisitionScreen() {
                                             <Text style={styles.holderLabel}>Account Holder</Text>
                                             <Text style={styles.holderName}>{confirmingName ? 'Verifying account...' : (resolvedName || 'Waiting for valid details...')}</Text>
                                         </View>
+                                        {currentRecipient && <FavoriteStar on={isFavorite} busy={starBusy} onPress={() => { void toggleFavoriteOf(currentRecipient, isFavorite); }} />}
                                     </View>
                                 )}
                             </View>

@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Search, ArrowUpDown, X, ArrowDownToLine, ArrowLeftRight, Link2, FileSpreadsheet, AlertCircle, Mail, CreditCard,
 } from 'lucide-react-native';
-import { cashbookService, lencoService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService, momoCaptureService } from 'core';
+import { cashbookService, lencoService, lipilaService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService, momoCaptureService } from 'core';
 import type { CashbookEntry, MomoCapture } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
 import {
@@ -25,14 +25,15 @@ import { OfflineNotice } from '../../src/components/OfflineNotice';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { PiggyBankIcon } from '../../src/components/icons/PiggyBankIcon';
 import { colors, fonts, radius } from '../../src/theme/tokens';
-import { CardWalletPanel } from '../../src/components/wallet/CardWalletPanel';
 import { VirtualCardTab } from '../../src/components/wallet/VirtualCardTab';
+import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
 type Group = 'MONEYWISE' | 'EXTERNAL' | 'VIRTUAL';
 /** A row in the list: a booked transaction, or a captured message still waiting to be confirmed. */
 type ListRow = { kind: 'entry'; id: string; date: string; e: CashbookEntry } | { kind: 'capture'; id: string; date: string; c: MomoCapture };
 
 export default function WalletScreen() {
+    const barSpace = useTabBarSpace();
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const { userRole, organizationName, organizationId, userName } = useAuth();
@@ -87,7 +88,12 @@ export default function WalletScreen() {
     const externalAccounts = data?.additionalExternalAccounts ?? [];
     const entries: CashbookEntry[] = data?.entries ?? [];
 
-    const cards = useMemo(() => {
+    // The Card Wallet card shows Lipila's live balance (not just what the books hold), refreshed every minute while it's on screen.
+    const hasCardWallet = group === 'EXTERNAL' && !isRequestor && externalAccounts.some((a) => a.id === 'LIPILA_WALLET');
+    const { data: lipilaWallet } = useQuery({ queryKey: ['lipila', 'wallet', organizationId], queryFn: () => lipilaService.wallet(), enabled: !!organizationId && hasCardWallet, staleTime: 30_000, refetchInterval: hasCardWallet ? 60_000 : false });
+    const liveCardBalance = lipilaWallet?.balance ?? null;
+
+    const cards = useMemo((): { id: string; name: string; balance: number; brand?: 'visa'; logo?: { name: string; providerType: string | null; providerName: string | null } }[] => {
         if (group === 'MONEYWISE') {
             if (wallets.length === 0) {
                 // Requestors never create wallets, so they see the org's single
@@ -103,14 +109,17 @@ export default function WalletScreen() {
                 balance: Number(w.balance ?? 0),
             }));
         }
-        return externalAccounts.map((a) => ({
-            id: a.id,
-            name: a.name,
-            balance: externalBalances[a.id] ?? 0,
-            // An outside account shows its own company's mark (Airtel, MTN, the bank) instead of MoneyWise's.
-            logo: { name: a.name, providerType: (a as any).provider_type ?? null, providerName: (a as any).provider_name ?? null },
-        }));
-    }, [group, wallets, externalAccounts, externalBalances, isRequestor, data?.balance]);
+        return externalAccounts.map((a) => (a.id === 'LIPILA_WALLET'
+            // The Card Wallet shows Lipila's live balance and a card network's mark.
+            ? { id: a.id, name: a.name, balance: liveCardBalance ?? externalBalances[a.id] ?? 0, brand: 'visa' as const }
+            : {
+                id: a.id,
+                name: a.name,
+                balance: externalBalances[a.id] ?? 0,
+                // An outside account shows its own company's mark (Airtel, MTN, the bank) instead of MoneyWise's.
+                logo: { name: a.name, providerType: (a as any).provider_type ?? null, providerName: (a as any).provider_name ?? null },
+            }));
+    }, [group, wallets, externalAccounts, externalBalances, isRequestor, data?.balance, liveCardBalance]);
 
     // The trailing add-card is a slide too, in whichever group it appears.
     const slideCount = cards.length + (isRequestor ? 0 : 1);
@@ -163,8 +172,10 @@ export default function WalletScreen() {
             }
             return !card || e.account_type === card.id;
         };
+        // A card deposit that was started but never paid is only an intent: it shows once its status switches to paid, not before.
+        const unpaidIntent = (e: CashbookEntry) => e.status === 'PENDING' && String(e.description ?? '').startsWith('PENDING_INTENT');
         const filtered: ListRow[] = entries.filter((e) =>
-            inCard(e) && (
+            !unpaidIntent(e) && inCard(e) && (
                 !q ||
                 e.description?.toLowerCase().includes(q) ||
                 entryLabel(e).toLowerCase().includes(q) ||
@@ -194,7 +205,7 @@ export default function WalletScreen() {
             <FlatList
                 data={group === 'VIRTUAL' ? [] : sections}
                 keyExtractor={(s) => s.dateKey}
-                contentContainerStyle={styles.list}
+                contentContainerStyle={[styles.list, { paddingBottom: barSpace + 40 }]}
                 refreshControl={
                     <RefreshControl
                         refreshing={syncing || isRefetching}
@@ -256,6 +267,7 @@ export default function WalletScreen() {
                                                 balance={c.balance}
                                                 logo={(c as any).logo}
                                                 alert={unclassified.count(c.id) > 0}
+                                                brand={c.brand}
                                                 organizationName={cardHolder}
                                                 dots={slideCount > 1 ? { count: slideCount, active: slide, onSelect: goToSlide } : undefined}
                                             />
@@ -297,7 +309,6 @@ export default function WalletScreen() {
                                         <View style={styles.actionBar}>
                                             <Action icon={CreditCard} label="Deposit by card" onPress={() => router.push('/wallet/deposit?method=card')} />
                                         </View>
-                                        <CardWalletPanel organizationId={organizationId} />
                                     </>
                                 )}
 
@@ -558,7 +569,7 @@ const styles = StyleSheet.create({
     inactiveTitle: {
         fontFamily: fonts.bodyBold,
         fontSize: 15,
-        color: colors.navy,
+        color: '#000000',
     },
     inactiveSub: {
         fontFamily: fonts.body,
@@ -584,7 +595,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: colors.navy,
+        backgroundColor: '#0B57D0',
         paddingVertical: 10,
         paddingHorizontal: 16,
         borderRadius: radius.pill,

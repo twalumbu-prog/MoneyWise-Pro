@@ -38,6 +38,9 @@ export function useNotificationNavigation() {
                     // Your partner needs you to approve or decline something.
                     if (data.approvalId) router.push(`/couple/approve/${data.approvalId}` as any);
                     break;
+                case 'streak':
+                    router.navigate('/(tabs)' as any);
+                    break;
                 case 'partner_answer':
                 case 'partner_goal':
                     router.push('/couple' as any);

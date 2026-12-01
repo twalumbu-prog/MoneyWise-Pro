@@ -88,7 +88,7 @@ export function CardWalletPanel({ organizationId }: { organizationId: string | n
 }
 
 const styles = StyleSheet.create({
-    root: { marginTop: 14, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, borderWidth: 1, borderColor: '#E5E7EB' },
+    root: { marginTop: 14, marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, borderWidth: 1, borderColor: '#E5E7EB' },
     head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
     balChip: { backgroundColor: '#F8FAFD', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },

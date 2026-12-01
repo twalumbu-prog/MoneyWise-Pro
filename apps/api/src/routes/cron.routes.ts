@@ -18,6 +18,8 @@ import {
     nudgeEmails,
     inflowDigest,
     partnerNudges,
+    categorizationSweep,
+    streakReminder,
 } from '../controllers/cron.controller';
 
 const router = Router();
@@ -41,5 +43,7 @@ router.post('/progress-daily', progressDaily);
 router.post('/nudge-emails', nudgeEmails);
 router.post('/inflow-digest', inflowDigest);
 router.post('/partner-nudges', partnerNudges);
+router.post('/categorization-sweep', categorizationSweep);
+router.post('/streak-reminder', streakReminder);
 
 export default router;

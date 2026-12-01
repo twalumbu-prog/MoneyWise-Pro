@@ -819,6 +819,11 @@ export const getCashbookOverview = async (req: any, res: any): Promise<any> => {
         // gets its own tile only in that mode; the manual bucket applies whenever
         // Master Fees is connected, since manual entries never touch a real wallet.
         const additionalExternalAccounts: { id: string; name: string; provider_type?: string | null; provider_name?: string | null }[] = [];
+        // The built-in Mobile Money and Bank accounts lost their fixed tiles when custom external wallets arrived,
+        // but sales (Kaizen/API, New Sale "Mobile money", manual sales) still post to them — so show each one
+        // whenever it has activity, otherwise that money is booked but invisible on the Wallets page.
+        if (recentAirtel.length > 0 || Math.abs(airtelBal) > 0.004) additionalExternalAccounts.push({ id: 'AIRTEL_MONEY', name: 'Mobile Money' });
+        if (recentBank.length > 0 || Math.abs(bankBal) > 0.004) additionalExternalAccounts.push({ id: 'BANK', name: 'Bank Account' });
         let masterFeesBal = 0, masterFeesManualBal = 0;
         let recentMasterFees: any[] = [], recentMasterFeesManual: any[] = [];
         const mfConfig = mfIntegration?.data?.config as { lencoMode?: string } | undefined;
@@ -1118,6 +1123,12 @@ export const transferCashToWallet = async (req: any, res: any): Promise<any> => 
             external_reference: cashOutRef,
             status: 'COMPLETED'
         } as any);
+
+        // If the wallet deposit already landed it was posted unclassified (Suspense); re-post it now that its partner
+        // exists so it takes the transfers account. A deposit that lands later picks it up when it is first posted.
+        const { data: landed } = await supabase.from('cashbook_entries').select('id').eq('organization_id', organizationId)
+            .eq('account_type', 'MONEYWISE_WALLET').eq('entry_type', 'INFLOW').is('account_id', null).eq('external_reference', reference);
+        for (const d of landed || []) await ledgerService.repostForCashbookEntry(d.id).catch((e: any) => console.error('[TransferToWallet] deposit re-post failed', d.id, e?.message));
 
         // 2. Deposit charge — the platform + Lenco fees, booked as an expense so the
         //    total leaving the account equals the amount the user entered.

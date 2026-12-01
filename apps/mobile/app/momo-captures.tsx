@@ -10,6 +10,7 @@ import { ScreenHeader } from '../src/components/ScreenHeader';
 import { MomoReviewModal, type MomoReviewChoice } from '../src/components/momo/MomoReviewModal';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY, MOMO_SETTINGS_KEY } from '../src/lib/momoCapture';
+import { celebrate } from '../src/engagement/celebrate';
 
 const TABS: { id: MomoCaptureStatus; label: string }[] = [
     { id: 'PENDING', label: 'To review' },
@@ -59,12 +60,13 @@ export default function MomoCapturesScreen() {
         const next = { ...queue, pos: queue.pos + 1, booked: queue.booked + (booked ? 1 : 0), skipped: queue.skipped + (booked ? 0 : 1), bookedIds: id ? [...(queue.bookedIds ?? []), id] : queue.bookedIds };
         if (next.pos < next.items.length) { setQueue(next); return; }
         setQueue(null);
-        Alert.alert(
-            next.skipped === 0 ? 'All caught up 🎉' : 'Done for now',
-            next.skipped === 0
-                ? `${next.booked} transaction${next.booked === 1 ? '' : 's'} confirmed.`
+        celebrate({
+            tier: next.skipped === 0 ? 'burst' : 'tick',
+            title: next.skipped === 0 ? 'All caught up 🎉' : 'Done for now',
+            detail: next.skipped === 0
+                ? `${next.booked} transaction${next.booked === 1 ? '' : 's'} confirmed`
                 : `${next.booked} confirmed, ${next.skipped} skipped. Skipped ones stay in "To review".`,
-        );
+        });
     };
     // Opened from the daily "N transactions to confirm" push (`?queue=1`): go straight into the queue.
     const [queueConsumed, setQueueConsumed] = useState(false);
@@ -90,7 +92,7 @@ export default function MomoCapturesScreen() {
             action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined, kind: kind ?? undefined, counterpartyName: counterpartyName ?? undefined }) : momoCaptureService.dismiss(id),
         onSuccess: (_d, v) => {
             refresh();
-            if (v.action === 'post') void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
+            if (v.action === 'post') { celebrate({ tier: 'tick', title: 'Confirmed', activity: 'CONFIRM' }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); }
         },
         onError: (e: Error) => { Alert.alert('Could not update', e.message); refresh(); },
     });

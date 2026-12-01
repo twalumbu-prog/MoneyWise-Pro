@@ -1,18 +1,31 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, ActivityIndicator, Alert, Share, RefreshControl, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, ActivityIndicator, Alert, Share, RefreshControl, Platform, Switch } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Lock } from 'lucide-react-native';
+import { ChevronLeft, Lock, Sprout } from 'lucide-react-native';
 import { coupleService, formatKwacha } from 'core';
 import type { CoupleAccountLevel, CoupleShareLevel, PartnerDetail } from 'core';
 import { useGoBack } from '../../src/hooks/useGoBack';
 import { usePartnerApproval, ApprovalWaiting, needsApproval } from '../../src/hooks/usePartnerApproval';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { cardShadow } from '../../src/components/home/HomeCard';
+import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
+import { GrowDashboard } from '../../src/components/grow/GrowPanel';
 
 const inviteLink = (code: string) => `https://moneywise.blueopus.cloud/couple/join/${code}`;
 const monthName = (key: string) => new Date(`${key}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+/** One on/off choice: the name (and what it does) on the left, a switch on the right. Long names wrap instead of pushing the switch off screen. */
+const ToggleRow: React.FC<{ label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; indent?: boolean }> = ({ label, hint, value, onChange, disabled, indent }) => (
+    <View style={[styles.toggleRow, indent && { paddingLeft: 14 }]}>
+        <View style={styles.toggleText}>
+            <Text style={indent ? styles.toggleSub : styles.rowName}>{label}</Text>
+            {!!hint && <Text style={styles.hint}>{hint}</Text>}
+        </View>
+        <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: '#E4E4E7', true: colors.blue }} ios_backgroundColor="#E4E4E7" accessibilityLabel={label} />
+    </View>
+);
 
 /** A small segmented choice, in the style of the Home and Grow toggles. */
 const Seg: React.FC<{ value: string; options: [string, string][]; onChange: (v: string) => void; disabled?: boolean }> = ({ value, options, onChange, disabled }) => (
@@ -39,9 +52,11 @@ export default function PartnerScreen() {
     const [openAccount, setOpenAccount] = useState<string | null>(null);
     const [action, setAction] = useState('');
     const [setupDone, setSetupDone] = useState(false);
+    const [mode, setMode] = useState<'home' | 'grow'>('home');
 
     const key = ['couple', id];
     const q = useQuery({ queryKey: key, queryFn: () => coupleService.get(String(id)), retry: false });
+    const growQ = useQuery({ queryKey: ['couple-grow', id], queryFn: () => coupleService.partnerGrow(String(id)), enabled: mode === 'grow', retry: false });
     const refresh = () => { void qc.invalidateQueries({ queryKey: ['couple'] }); };
     // Alert.alert does nothing on the web, so a failed change is also shown on the page.
     const [problem, setProblem] = useState<string | null>(null);
@@ -63,8 +78,8 @@ export default function PartnerScreen() {
     });
 
     const shareTotals = useMutation({
-        mutationFn: (p: { spend?: CoupleShareLevel; income?: CoupleShareLevel }) => coupleService.setShare(String(id), p),
-        ...optimistic<{ spend?: CoupleShareLevel; income?: CoupleShareLevel }>((d, p) => ({ ...d, me: { ...d.me, spendLevel: p.spend ?? d.me.spendLevel, incomeLevel: p.income ?? d.me.incomeLevel } })),
+        mutationFn: (p: { spend?: CoupleShareLevel; income?: CoupleShareLevel; grow?: boolean; streak?: boolean }) => coupleService.setShare(String(id), p),
+        ...optimistic<{ spend?: CoupleShareLevel; income?: CoupleShareLevel; grow?: boolean; streak?: boolean }>((d, p) => ({ ...d, me: { ...d.me, spendLevel: p.spend ?? d.me.spendLevel, incomeLevel: p.income ?? d.me.incomeLevel, growShared: p.grow ?? d.me.growShared, streakShared: p.streak ?? d.me.streakShared } })),
     });
     const shareItem = useMutation({
         mutationFn: (v: { key: string; level: CoupleAccountLevel }) => coupleService.setItemShare(String(id), v.key, v.level),
@@ -123,33 +138,32 @@ ${body}`)) leave.mutate(); return; }
         <View style={styles.card}>
             <Text style={styles.cardTitle}>{settingUp ? 'Choose what to share' : 'What you share'}</Text>
             {!!problem && <Text style={styles.error}>{problem}</Text>}
-            <Text style={styles.body}>{settingUp ? 'Everything is hidden until you choose. ' : ''}{first} only sees what you pick here. Change it any time.</Text>
+            <Text style={styles.body}>{settingUp ? 'Everything is hidden until you choose. ' : ''}{first} only sees what you switch on. Change it any time.</Text>
 
-            <Text style={styles.sub}>Totals this month</Text>
-            <View style={styles.line}><Text style={styles.rowName}>Spending</Text><Seg value={d?.me.spendLevel ?? 'HIDDEN'} options={[['HIDDEN', 'Hidden'], ['TOTALS', 'Shared']]} onChange={(v) => shareTotals.mutate({ spend: v as CoupleShareLevel })} /></View>
-            <View style={styles.line}><Text style={styles.rowName}>Income</Text><Seg value={d?.me.incomeLevel ?? 'HIDDEN'} options={[['HIDDEN', 'Hidden'], ['TOTALS', 'Shared']]} onChange={(v) => shareTotals.mutate({ income: v as CoupleShareLevel })} /></View>
+            <Text style={styles.sub}>Totals and plan</Text>
+            <ToggleRow label="Spending this month" value={d?.me.spendLevel === 'TOTALS'} onChange={(v) => shareTotals.mutate({ spend: v ? 'TOTALS' : 'HIDDEN' })} />
+            <ToggleRow label="Income this month" value={d?.me.incomeLevel === 'TOTALS'} onChange={(v) => shareTotals.mutate({ income: v ? 'TOTALS' : 'HIDDEN' })} />
+            <ToggleRow label="My streak" hint={`${first} can see your check-in streak and cheer you on`} value={!!d?.me.streakShared} onChange={(v) => shareTotals.mutate({ streak: v })} />
+            <ToggleRow label="My Grow plan" hint={`${first} can see your net-worth plan and how you're tracking`} value={!!d?.me.growShared} onChange={(v) => shareTotals.mutate({ grow: v })} />
 
             {wallets.length > 0 && <Text style={styles.sub}>Wallets and accounts</Text>}
             {wallets.map((a) => (
-                <View key={a.key} style={{ gap: 6 }}>
-                    <Text style={styles.rowName} numberOfLines={1}>{a.name}</Text>
-                    <Seg value={a.level} options={[['HIDDEN', 'Hidden'], ['TOTALS', 'Totals'], ['FULL', 'Full']]} onChange={(v) => shareItem.mutate({ key: a.key, level: v as CoupleAccountLevel })} />
+                <View key={a.key}>
+                    <ToggleRow label={a.name} value={a.level !== 'HIDDEN'} onChange={(v) => shareItem.mutate({ key: a.key, level: v ? 'TOTALS' : 'HIDDEN' })} />
+                    {a.level !== 'HIDDEN' && (
+                        <ToggleRow indent label="Show transactions" value={a.level === 'FULL'} onChange={(v) => shareItem.mutate({ key: a.key, level: v ? 'FULL' : 'TOTALS' })} />
+                    )}
                 </View>
             ))}
 
             {savings.length > 0 && <Text style={styles.sub}>Savings goals</Text>}
             {savings.map((a) => (
-                <View key={a.key} style={{ gap: 6 }}>
-                    <View style={styles.line}>
-                        <Text style={[styles.rowName, { flex: 1 }]} numberOfLines={1}>{a.name}</Text>
-                        <Seg value={a.level === 'HIDDEN' ? 'HIDDEN' : 'TOTALS'} options={[['HIDDEN', 'Hidden'], ['TOTALS', 'Shared']]} onChange={(v) => shareItem.mutate({ key: a.key, level: v as CoupleAccountLevel })} />
-                    </View>
+                <View key={a.key}>
+                    <ToggleRow label={a.name} value={a.level !== 'HIDDEN'} onChange={(v) => shareItem.mutate({ key: a.key, level: v ? 'TOTALS' : 'HIDDEN' })} />
                     {!d?.waitingForPartner && a.canProtect && (
-                        <View style={styles.line}>
-                            <Text style={styles.hint}>{a.protected ? `Every withdrawal needs ${first}'s OK` : 'Withdrawals need no approval'}</Text>
-                            <Seg value={a.protected ? 'ON' : 'OFF'} options={[['OFF', 'Open'], ['ON', 'Protected']]} disabled={protect.isPending || !!approval.waiting}
-                                onChange={(v) => { const goalId = a.key.slice(2); if ((v === 'ON') !== !!a.protected) protect.mutate({ goalId, on: v === 'ON' }); }} />
-                        </View>
+                        <ToggleRow indent label={`Ask ${first} before withdrawals`} hint={a.protected ? `Every withdrawal needs ${first}'s OK` : undefined} value={!!a.protected}
+                            disabled={protect.isPending || !!approval.waiting}
+                            onChange={(v) => { const goalId = a.key.slice(2); if (v !== !!a.protected) protect.mutate({ goalId, on: v }); }} />
                     )}
                 </View>
             ))}
@@ -160,14 +174,54 @@ ${body}`)) leave.mutate(); return; }
         </View>
     );
 
+    // Grow tab: your partner's net-worth plan, exactly as they see it, when they have shared it.
+    const growNote = (title: string, body: string) => (
+        <View style={styles.growNote}>
+            <View style={styles.growNoteIcon}><Sprout size={22} color={colors.positiveInk} /></View>
+            <Text style={styles.growNoteTitle}>{title}</Text>
+            <Text style={styles.growNoteBody}>{body}</Text>
+        </View>
+    );
+    // The chart is drawn with Skia, which isn't loaded for the web preview: say so instead of crashing the page.
+    const GrowTab = Platform.OS === 'web' ? growNote('Open this on your phone', 'The Grow chart is drawn by the app and doesn’t show in the web preview.')
+        : growQ.isPending ? <View style={styles.growCenter}><ActivityIndicator color={colors.blue} /></View>
+        : growQ.isError ? growNote('Couldn’t load their Grow', 'Pull down on Home and try again in a moment.')
+        : !growQ.data?.shared ? growNote(`${first} hasn’t shared their Grow`, `If they switch on “My Grow plan” in What you share, you will see their net-worth plan here. Yours stays private until you switch it on too.`)
+        : !growQ.data.plan ? growNote(`${first} hasn’t set up Grow yet`, 'Their plan will show here once they start one.')
+        : <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}><GrowDashboard plan={growQ.data.plan} bottomInset={Math.max(insets.bottom, 12)} source={{ key: `partner:${id}`, fetch: (months) => coupleService.partnerGrowActuals(String(id), months) }} /></View>;
+    const showGrow = mode === 'grow' && !!d && !d.waitingForPartner;
+
     return (
-        <View style={styles.root}>
+        <View style={[styles.root, showGrow && { backgroundColor: '#FFFFFF' }]}>
             <Stack.Screen options={{ headerShown: false }} />
             <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
                 <Pressable style={styles.iconBtn} onPress={() => goBack()} accessibilityRole="button" accessibilityLabel="Go back"><ChevronLeft size={20} color={colors.textMuted} /></Pressable>
                 <Text style={styles.pageTitle} numberOfLines={1}>{d ? (d.partnerName ? first : d.kind === 'COUPLE' ? 'Couple' : 'Friend') : ''}</Text>
             </View>
 
+            {!!d && !d.waitingForPartner && (
+                <View style={styles.toggleWrap}>
+                    <AnimatedSegmented
+                        value={mode}
+                        onChange={(v) => setMode(v as 'home' | 'grow')}
+                        trackStyle={styles.segment}
+                        indicatorStyle={styles.segmentIndicator}
+                        itemStyle={styles.segmentBtn}
+                        items={(['home', 'grow'] as const).map((v) => ({
+                            value: v,
+                            content: (
+                                <View style={styles.segmentInner}>
+                                    {v === 'grow' && <Sprout size={15} color={mode === 'grow' ? '#16A34A' : colors.textMuted} />}
+                                    <Text style={[styles.segmentText, mode === v && styles.segmentTextActive]}>{v === 'home' ? 'Home' : 'Grow'}</Text>
+                                </View>
+                            ),
+                        }))}
+                    />
+                </View>
+            )}
+
+            <AnimatedTabContent tabKey={showGrow ? 'grow' : 'home'} index={showGrow ? 1 : 0} style={{ flex: 1 }}>
+            {showGrow ? GrowTab : (
             <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={colors.blue} />}>
                 {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : q.isError || !d ? (
@@ -221,6 +275,22 @@ ${body}`)) leave.mutate(); return; }
                                     <Text style={[styles.rowName, { flex: 1 }]}>{first} · income</Text>
                                     {d.partner?.incomeShared && d.partner.income != null ? <Text style={styles.rowAmount}>{formatKwacha(d.partner.income)}</Text> : <View style={styles.private}><Lock size={12} color={colors.textFaint} /><Text style={styles.privateText}>Private</Text></View>}
                                 </View>
+                            </View>
+                        )}
+
+                        {!d.waitingForPartner && !!d.streaks && (
+                            <View style={styles.card}>
+                                <Text style={styles.cardTitle}>Streaks</Text>
+                                <View style={styles.row}>
+                                    <Text style={[styles.rowName, { flex: 1 }]}>You</Text>
+                                    <Text style={styles.rowAmount}>🔥 {d.streaks.mine?.current ?? 0}{d.streaks.mine?.doneToday ? '  ✓ today' : ''}</Text>
+                                </View>
+                                <View style={[styles.row, styles.rowBorder]}>
+                                    <Text style={[styles.rowName, { flex: 1 }]}>{first}</Text>
+                                    {d.streaks.partner ? <Text style={styles.rowAmount}>🔥 {d.streaks.partner.current}{d.streaks.partner.doneToday ? '  ✓ today' : ''}</Text>
+                                        : <View style={styles.private}><Lock size={12} color={colors.textFaint} /><Text style={styles.privateText}>Not shared</Text></View>}
+                                </View>
+                                {!!d.streaks.mine?.doneToday && !!d.streaks.partner?.doneToday && <Text style={styles.together}>You both checked in today 🎉</Text>}
                             </View>
                         )}
 
@@ -288,6 +358,8 @@ ${body}`)) leave.mutate(); return; }
                     </>
                 )}
             </ScrollView>
+            )}
+            </AnimatedTabContent>
         </View>
     );
 }
@@ -326,6 +398,22 @@ const styles = StyleSheet.create({
     txAmt: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#000000' },
     track: { height: 6, backgroundColor: '#E5E5E5', borderRadius: 12, overflow: 'hidden' },
     fill: { height: 6, backgroundColor: '#3B82F6', borderRadius: 60 },
+    toggleWrap: { paddingHorizontal: 20, paddingBottom: 12 },
+    segment: { flexDirection: 'row', padding: 4, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill },
+    segmentBtn: { flex: 1, paddingVertical: 9, borderRadius: radius.pill, alignItems: 'center' },
+    segmentIndicator: { borderRadius: radius.pill, backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+    segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
+    segmentTextActive: { color: colors.text },
+    toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+    toggleText: { flex: 1, minWidth: 0 },
+    toggleSub: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+    together: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.positiveInk, textAlign: 'center', paddingTop: 4 },
+    growCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    growNote: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 56, gap: 8 },
+    growNoteIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+    growNoteTitle: { fontFamily: fonts.bodyBold, fontSize: 17, color: '#000000', textAlign: 'center' },
+    growNoteBody: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
     seg: { flexDirection: 'row', padding: 3, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill },
     segBtn: { flex: 1, paddingVertical: 7, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center' },
     segBtnOn: { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },

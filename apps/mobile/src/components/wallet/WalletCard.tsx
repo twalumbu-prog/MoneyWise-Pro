@@ -4,6 +4,7 @@ import { PlusCircle, TriangleAlert } from 'lucide-react-native';
 import { formatKwacha } from 'core';
 import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { OutlineWalletLogo } from '../home/OutlineWalletLogo';
+import { VisaLogo } from './PayLogos';
 import { colors, fonts } from '../../theme/tokens';
 
 // Hugs its content exactly: paddingVertical(18)*2 + nameRow(20) + gap(12) +
@@ -37,16 +38,18 @@ export const WalletCard: React.FC<{
     name: string;
     balance: number;
     organizationName?: string | null;
+    /** Card Wallet shows a card network's mark in place of Moneywise's. */
+    brand?: 'visa';
     dots?: WalletCardDots;
     /** An outside account (bank, Airtel, MTN): its own company mark replaces MoneyWise's. */
     logo?: { name: string; providerType?: string | null; providerName?: string | null };
     /** Transactions on this account still need classifying: a warning sign beside the name. */
     alert?: boolean;
-}> = ({ name, balance, organizationName, dots, logo, alert }) => {
+}> = ({ name, balance, organizationName, brand, dots, logo, alert }) => {
     const width = useCardWidth();
     return (
         <LinearGradient
-            colors={['#0F172A', '#172554']}
+            colors={['#0B57D0', '#0842A0']}
             start={{ x: 1, y: 0 }}
             end={{ x: 0, y: 1 }}
             style={[styles.card, { width }]}
@@ -57,9 +60,11 @@ export const WalletCard: React.FC<{
                         <Text style={styles.nameText} numberOfLines={1}>{name.toUpperCase()}</Text>
                         {alert && <TriangleAlert size={14} color="#FFFFFF" strokeWidth={2} accessibilityLabel="Transactions to classify" />}
                     </View>
-                    {logo
-                        ? <OutlineWalletLogo name={logo.name} providerType={logo.providerType} providerName={logo.providerName} size={20} color="#FFFFFF" />
-                        : <MoneywiseMark color="#FFFFFF" height={20} />}
+                    {brand === 'visa'
+                        ? <VisaLogo width={50} />
+                        : logo
+                            ? <OutlineWalletLogo name={logo.name} providerType={logo.providerType} providerName={logo.providerName} size={20} color="#FFFFFF" />
+                            : <MoneywiseMark color="#FFFFFF" height={20} />}
                 </View>
                 <Text
                     style={styles.balance}
@@ -125,8 +130,8 @@ const styles = StyleSheet.create({
     nameText: { flexShrink: 1, fontFamily: fonts.body, fontSize: 12, color: '#FFFFFF', letterSpacing: 0.6, lineHeight: 16 },
     balance: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', letterSpacing: -0.8, lineHeight: 38 },
     footer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-    org: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 11, color: '#94A3B8', letterSpacing: 0.6, lineHeight: 14 },
-    brand: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#94A3B8', lineHeight: 16 },
+    org: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 11, color: 'rgba(255,255,255,0.8)', letterSpacing: 0.6, lineHeight: 14 },
+    brand: { fontFamily: fonts.bodyBold, fontSize: 13, color: 'rgba(255,255,255,0.8)', lineHeight: 16 },
     dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
     dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
     dotActive: { backgroundColor: '#FFFFFF', transform: [{ scale: 1.15 }] },

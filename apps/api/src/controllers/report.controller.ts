@@ -533,6 +533,30 @@ async function buildItemsFromGL(
  * self-heal run once rather than per month. Query: months=YYYY-MM,YYYY-MM,... (max 72). The current month is read
  * to today. Same rows, same numbers as GET /reports/expenditure for each month.
  */
+export async function growActualsFor(organization_id: string, months: string[]): Promise<Record<string, any[]>> {
+    await Promise.race([healIfDue(organization_id), new Promise(r => setTimeout(r, 6_000))]).catch(() => undefined);
+    const fullyPosted = await isOrgFullyPosted(organization_id);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const now = new Date();
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const ranges = months.map((key) => {
+        const [y, m] = key.split('-').map(Number);
+        const last = new Date(y, m, 0).getDate();
+        const start = `${key}-01`;
+        const end = `${key}-${pad(last)}`;
+        return { key, start, end: end < today ? end : today };
+    }).filter((r) => r.start <= today);
+    const out: Record<string, any[]> = {};
+    for (let i = 0; i < ranges.length; i += 6) {
+        const batch = ranges.slice(i, i + 6);
+        const rows = await Promise.all(batch.map((r) => computeFinancials(organization_id, r.start, r.end, fullyPosted)));
+        batch.forEach((r, k) => {
+            out[r.key] = (rows[k] || []).map((x: any) => ({ account_name: x.account_name, type: x.type, total_amount: Number(x.total_amount) || 0 }));
+        });
+    }
+    return out;
+}
+
 export const getGrowActuals = async (req: any, res: any): Promise<any> => {
     try {
         const organization_id = (req as any).user.organization_id;
@@ -541,30 +565,7 @@ export const getGrowActuals = async (req: any, res: any): Promise<any> => {
         if (months.length === 0) return res.status(400).json({ error: 'months=YYYY-MM,... is required' });
         if (months.length > 72) return res.status(400).json({ error: 'At most 72 months per request' });
 
-        await Promise.race([healIfDue(organization_id), new Promise(r => setTimeout(r, 6_000))]).catch(() => undefined);
-        const fullyPosted = await isOrgFullyPosted(organization_id);
-
-        const pad = (n: number) => String(n).padStart(2, '0');
-        const now = new Date();
-        const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-        const ranges = months.map((key) => {
-            const [y, m] = key.split('-').map(Number);
-            const last = new Date(y, m, 0).getDate();
-            const start = `${key}-01`;
-            const end = `${key}-${pad(last)}`;
-            return { key, start, end: end < today ? end : today };
-        }).filter((r) => r.start <= today);
-
-        // A few at a time: parallel enough to be quick, gentle enough on the database.
-        const out: Record<string, any[]> = {};
-        for (let i = 0; i < ranges.length; i += 6) {
-            const batch = ranges.slice(i, i + 6);
-            const rows = await Promise.all(batch.map((r) => computeFinancials(organization_id, r.start, r.end, fullyPosted)));
-            batch.forEach((r, k) => {
-                out[r.key] = (rows[k] || []).map((x: any) => ({ account_name: x.account_name, type: x.type, total_amount: Number(x.total_amount) || 0 }));
-            });
-        }
-        res.json({ months: out });
+        res.json({ months: await growActualsFor(organization_id, months) });
     } catch (error: any) {
         console.error('[GrowActuals]', error);
         res.status(500).json({ error: 'Failed to load your Grow numbers', details: error.message });

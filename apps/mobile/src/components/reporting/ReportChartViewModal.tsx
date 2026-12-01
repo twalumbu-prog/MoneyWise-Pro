@@ -90,7 +90,7 @@ export const ReportChartViewModal: React.FC<ReportChartViewModalProps> = ({
 
                 {/* Bottom Delta Card */}
                 <LinearGradient
-                    colors={['#0F172A', '#172554']}
+                    colors={['#0B57D0', '#0842A0']}
                     start={{ x: 1, y: 0 }}
                     end={{ x: 0, y: 1 }}
                     style={[styles.deltaCard, { marginBottom: insets.bottom + 20 }]}

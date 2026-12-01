@@ -1,4 +1,5 @@
 import { apiJson } from '../api/apiFetch';
+import { sanitizeGrowPlan, type GrowPlan, type GrowLedgerRow } from '../grow';
 
 /**
  * Accountability partners: connected, not merged. A Couple (one) and friends (any number), each one-to-one, each with its own
@@ -51,13 +52,15 @@ export interface PartnerDetail {
     waitingForPartner: boolean;
     partnerName: string | null;
     /** Your own totals this month, and what you show this partner. */
-    me: { spendLevel: CoupleShareLevel; incomeLevel: CoupleShareLevel; spent: number | null; income: number | null };
+    me: { streakShared: boolean; growShared: boolean; spendLevel: CoupleShareLevel; incomeLevel: CoupleShareLevel; spent: number | null; income: number | null };
     /** Your partner's totals this month, null where they have not shared them. */
-    partner: null | { spent: number | null; income: number | null; spendShared: boolean; incomeShared: boolean };
+    partner: null | { streakShared: boolean; growShared: boolean; spent: number | null; income: number | null; spendShared: boolean; incomeShared: boolean };
     myItems: CoupleMyItem[];
     partnerAccounts: CouplePartnerAccount[];
     partnerSavings: CouplePartnerSavings[];
     checkin: { mine: CheckinAnswer | null; partner: CheckinAnswer | null };
+    /** Both people's streaks. The partner's is there only if they chose to show it. */
+    streaks: null | { mine: { current: number; doneToday: boolean } | null; partner: { current: number; doneToday: boolean; longest: number } | null };
     /** Requests from your partner waiting for your answer. */
     pendingForMe: PartnerApproval[];
 }
@@ -75,8 +78,18 @@ export const coupleService = {
     join(code: string): Promise<{ id: string; kind: PartnerKind }> {
         return apiJson('/couple/join', { method: 'POST', body: JSON.stringify({ code }) });
     },
-    setShare(id: string, patch: { spend?: CoupleShareLevel; income?: CoupleShareLevel }): Promise<{ ok: true }> {
+    setShare(id: string, patch: { spend?: CoupleShareLevel; income?: CoupleShareLevel; grow?: boolean; streak?: boolean }): Promise<{ ok: true }> {
         return apiJson(`/couple/${id}/share`, { method: 'PUT', body: JSON.stringify(patch) });
+    },
+    /** The partner's Grow plan, when they have shared it (shared: false otherwise). */
+    async partnerGrow(id: string): Promise<{ shared: boolean; plan: GrowPlan | null }> {
+        const res = await apiJson<{ shared: boolean; plan: unknown }>(`/couple/${id}/grow`);
+        return { shared: !!res?.shared, plan: sanitizeGrowPlan(res?.plan) };
+    },
+    /** The partner's month-by-month report rows for their Grow ({ 'YYYY-MM': rows }). */
+    async partnerGrowActuals(id: string, months: string[]): Promise<Record<string, GrowLedgerRow[]>> {
+        const res = await apiJson<{ months: Record<string, GrowLedgerRow[]> }>(`/couple/${id}/grow/actuals?months=${encodeURIComponent(months.join(','))}`);
+        return res?.months ?? {};
     },
     setItemShare(id: string, key: string, level: CoupleAccountLevel): Promise<{ key: string; level: CoupleAccountLevel }> {
         return apiJson(`/couple/${id}/item-share`, { method: 'PUT', body: JSON.stringify({ key, level }) });

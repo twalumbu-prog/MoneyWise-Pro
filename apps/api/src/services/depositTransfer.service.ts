@@ -5,17 +5,21 @@
  *
  * Linking books the external-account side of a "Transfer to MoneyWise" — exactly the legs the app's own
  * POST /cashbook/transfer-to-wallet books, under the same idempotency keys (`<deposit reference>-CASHOUT` / `-FEE`):
- *   1. ADJUSTMENT credit of the NET on the external account (Dr Suspense / Cr the external asset). Suspense is where
- *      the wallet deposit's own journal credits (Dr wallet / Cr Suspense), so the two cancel to nil.
+ *   1. ADJUSTMENT credit of the NET on the external account (Dr Transfers between accounts / Cr the external asset),
+ *      and the wallet deposit is re-posted against the same transfers account (Dr wallet / Cr Transfers), which is
+ *      stamped on it as its account — so the two net to Dr wallet / Cr the external account, nothing touches Suspense,
+ *      and the deposit no longer shows as unclassified (see ledger.service transferClearingAccountFor).
  *   2. EXPENSE credit of the collection fee (gross − net) on the external account, posted to a charges account
  *      (Dr Transaction Charges / Cr the external asset).
  * The external account therefore drops by the full sale amount, the wallet keeps the net it received, revenue stays
- * at the sale amount, and the fee shows as an expense. The deposit row itself is left exactly as it is.
+ * at the sale amount, and the fee shows as an expense.
  *
  * Race-safe: an api_transfers row is claimed (unique per deposit and per sale) before anything is booked.
  */
 import { supabase } from '../lib/supabase';
 import { cashbookService } from './cashbook.service';
+import { ledgerService } from './ledger.service';
+import { ensureTransferClearingAccount } from './walletAccount.service';
 import { planDepositTransfer, receiptNumberOf, cashOutReference, feeReference, resolveFeeAccount, TRANSFER_SOURCE_LABELS, ExpenseAccount } from './depositTransferRules';
 
 export class DepositTransferError extends Error {
@@ -88,7 +92,7 @@ async function findDeposit(input: LinkDepositInput): Promise<any> {
     const dep = rows.find(r => r.account_type === 'MONEYWISE_WALLET' && r.entry_type === 'INFLOW');
     if (!dep) throw new DepositTransferError('Wallet deposit not found', 404);
     if (dep.status === 'PENDING') throw new DepositTransferError('That deposit has not completed yet', 409);
-    if (dep.account_id) throw new DepositTransferError('That deposit is already classified to an account, so it cannot also be a transfer', 409);
+    if (dep.account_id && dep.account_id !== await ensureTransferClearingAccount(orgId)) throw new DepositTransferError('That deposit is already classified to an account, so it cannot also be a transfer', 409);
     return dep;
 }
 
@@ -231,6 +235,10 @@ export async function linkDepositTransfer(input: LinkDepositInput): Promise<Link
         else await supabase.from('api_transfers').update({ status: 'FAILED', error: String(err?.message ?? err).slice(0, 500), entry_ids: entryIds }).eq('id', claimId);
         throw err;
     }
+
+    // The deposit was posted against Suspense when it arrived; now that its -CASHOUT partner exists it re-posts against
+    // the transfers account and takes that as its account.
+    try { await ledgerService.repostForCashbookEntry(deposit.id); } catch (e: any) { console.error('[DepositTransfer] Deposit re-post failed', deposit.id, e?.message); }
 
     const row = { id: claimId, ...baseRow, entry_ids: entryIds };
     const { error: doneErr } = await supabase.from('api_transfers').update({ status: 'COMPLETED', gross_amount: gross, net_amount: net, fee_amount: fee, transfer_date: deposit.date, entry_ids: entryIds, completed_at: new Date().toISOString() }).eq('id', claimId);

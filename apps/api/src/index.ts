@@ -64,6 +64,9 @@ import investRoutes from './routes/invest.routes';
 import progressRoutes from './routes/progress.routes';
 import savingsRoutes from './routes/savings.routes';
 import coupleRoutes from './routes/couple.routes';
+import categorizationRoutes from './routes/categorization.routes';
+import engagementRoutes from './routes/engagement.routes';
+import recipientsRoutes from './routes/recipients.routes';
 import developerRoutes from './routes/developer.routes';
 import publicApiRoutes from './routes/publicApi.routes';
 import oauthRoutes from './routes/oauth.routes';
@@ -1739,6 +1742,19 @@ CREATE TABLE IF NOT EXISTS public.user_progress (
     last_active  DATE,                                -- a Lusaka calendar day
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Streak freezes and action counts (20261212100000_engagement_merge.sql), and what the mobile check-ins keep.
+ALTER TABLE public.user_progress ADD COLUMN IF NOT EXISTS freezes INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.user_progress ADD COLUMN IF NOT EXISTS counts JSONB NOT NULL DEFAULT '{}'::jsonb;
+CREATE TABLE IF NOT EXISTS public.engagement_days (user_id UUID NOT NULL, day DATE NOT NULL, kinds TEXT[] NOT NULL DEFAULT '{}', actions INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, day));
+CREATE TABLE IF NOT EXISTS public.user_challenges (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE', goal_days INTEGER NOT NULL, days_done INTEGER NOT NULL DEFAULT 0, last_day DATE, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ);
+CREATE UNIQUE INDEX IF NOT EXISTS user_challenges_active_uq ON public.user_challenges (user_id, kind) WHERE status = 'ACTIVE';
+ALTER TABLE public.engagement_days ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_challenges ENABLE ROW LEVEL SECURITY;
+
+-- Favourite and recent recipients for Send money (20261213100000_saved_recipients.sql)
+CREATE TABLE IF NOT EXISTS public.saved_recipients (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL, organization_id UUID NOT NULL, method TEXT NOT NULL CHECK (method IN ('MOBILE', 'BANK', 'MONEYWISE')), name TEXT, account TEXT NOT NULL, bank_code TEXT NOT NULL DEFAULT '', swift_code TEXT, holder_phone TEXT, username TEXT, moneywise_id TEXT, target_organization_id UUID, logo_url TEXT, favorite BOOLEAN NOT NULL DEFAULT FALSE, use_count INTEGER NOT NULL DEFAULT 0, last_used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE UNIQUE INDEX IF NOT EXISTS saved_recipients_uq ON public.saved_recipients (user_id, organization_id, method, account, bank_code);
+ALTER TABLE public.saved_recipients ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.user_badges (
     user_id    UUID NOT NULL,
@@ -2099,6 +2115,9 @@ app.use('/investments', investRoutes);
 app.use('/progress', progressRoutes);
 app.use('/savings', savingsRoutes);
 app.use('/couple', coupleRoutes);
+app.use('/categorization', categorizationRoutes);
+app.use('/engagement', engagementRoutes);
+app.use('/recipients', recipientsRoutes);
 app.use('/developer', developerRoutes);
 app.use('/v1', publicApiRoutes);
 app.use('/oauth', oauthRoutes);
