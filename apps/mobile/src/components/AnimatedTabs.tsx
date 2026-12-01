@@ -125,7 +125,12 @@ interface AnimatedTabContentProps {
  * remounting, this keeps one persistent Animated.View and re-triggers the
  * spring imperatively whenever `tabKey` changes.
  */
-export function AnimatedTabContent({ tabKey, index, children, style }: AnimatedTabContentProps) {
+/**
+ * The slide+fade itself, as a style: whenever `tabKey` changes the style springs in from the side the new tab is on.
+ * Use it to move several separate views together (a page's header, its cards and every list row), so the whole page
+ * shifts like AnimatedTabContent does for one panel.
+ */
+export function useTabShift(tabKey: string, index: number) {
     const prevIndexRef = useRef(index);
     const isFirstRef = useRef(true);
     const translateX = useSharedValue(0);
@@ -148,10 +153,13 @@ export function AnimatedTabContent({ tabKey, index, children, style }: AnimatedT
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tabKey]);
 
-    const animStyle = useAnimatedStyle(() => ({
+    return useAnimatedStyle(() => ({
         transform: [{ translateX: translateX.value }],
         opacity: opacity.value,
     }));
+}
 
+export function AnimatedTabContent({ tabKey, index, children, style }: AnimatedTabContentProps) {
+    const animStyle = useTabShift(tabKey, index);
     return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
 }
