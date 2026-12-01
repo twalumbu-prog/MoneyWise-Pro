@@ -460,9 +460,10 @@ const Action: React.FC<{ icon: any; label: string; onPress: () => void }> = ({ i
 );
 
 const styles = StyleSheet.create({
+    // Same inset, gap and frame as the action bar and transaction cards around it.
     classifyCard: {
-        marginTop: 14, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#ECEEF1', padding: 16, gap: 8,
-        shadowColor: '#000000', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
+        marginHorizontal: 20, marginTop: 18, backgroundColor: colors.surface, borderRadius: 18,
+        borderWidth: 1, borderColor: colors.border, paddingHorizontal: 16, paddingVertical: 16, gap: 8,
     },
     classifyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
     classifyTitle: { flex: 1, fontFamily: fonts.advercaseRegular, fontSize: 18, color: '#141A2E' },

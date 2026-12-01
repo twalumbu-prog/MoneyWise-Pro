@@ -11,7 +11,7 @@ import {
 import { colors, fonts } from '../../../theme/tokens';
 
 /** At most this many tasks on the slide; the rest wait until the first ones are done. */
-const MAX_TASKS = 3;
+const MAX_TASKS = 4;
 /** More waiting than this: offer auto-categorise instead of going through them one by one. */
 export const AUTO_CATEGORIZE_FROM = 30;
 
@@ -145,7 +145,7 @@ export const ToDoSlide: React.FC = () => {
     const go = (t: ToDoTask) => router.push(t.href as any);
 
     return (
-        <View style={{ gap: 16 }}>
+        <View style={{ gap: 12 }}>
             {shown.map((t) => (
                 <Pressable key={t.key} onPress={() => go(t)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${t.title}. ${t.sub}. ${t.action}`}>
                     <View style={[styles.bar, t.tone === 'urgent' && { backgroundColor: colors.danger }]} />
@@ -164,11 +164,11 @@ export const ToDoSlide: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    bar: { width: 3, alignSelf: 'stretch', minHeight: 34, borderRadius: 2, backgroundColor: '#1F2433' },
-    title: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted, marginTop: 2 },
-    more: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint },
-    button: { paddingHorizontal: 14, height: 32, borderRadius: 10, borderWidth: 1, borderColor: '#1F2433', alignItems: 'center', justifyContent: 'center' },
-    buttonText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#1F2433' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    bar: { width: 3, alignSelf: 'stretch', minHeight: 28, borderRadius: 2, backgroundColor: '#1F2433' },
+    title: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: 10, color: colors.textMuted, marginTop: 1 },
+    more: { fontFamily: fonts.body, fontSize: 10.5, color: colors.textFaint },
+    button: { paddingHorizontal: 11, height: 27, borderRadius: 8, borderWidth: 1, borderColor: '#1F2433', alignItems: 'center', justifyContent: 'center' },
+    buttonText: { fontFamily: fonts.bodyBold, fontSize: 10.5, color: '#1F2433' },
 });
