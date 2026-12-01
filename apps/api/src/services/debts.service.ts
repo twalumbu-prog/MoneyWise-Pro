@@ -39,6 +39,14 @@ const accountFor = (orgId: string, side: Side) => side === 'OWE'
     ? ensureAccount(orgId, 'DEBTS-OWED', 'Debts I owe', 'LIABILITY', 'Other Current Liabilities')
     : ensureAccount(orgId, 'DEBTS-OWED-TO-ME', 'Money owed to me', 'ASSET', 'Other Current Assets');
 
+/** The ledger account a debt tag books to (personal workspaces only): how a confirmed capture lands on a debt from the start. */
+export async function accountForTag(orgId: string, tagKey: string): Promise<string> {
+    const tag = TAG.get(tagKey);
+    if (!tag) throw new DebtError('Choose a tag.');
+    if (!(await isPersonal(orgId))) throw new DebtError('Loans can be tracked in personal accounts only. Choose another option.', 403);
+    return accountFor(orgId, tag.side);
+}
+
 /** Personal by the stored flag, or by name: the same test the apps use (a workspace named "...Workspace" is personal even when the flag was never set). */
 async function isPersonal(orgId: string): Promise<boolean> {
     const { data } = await supabase.from('organizations').select('is_personal, name').eq('id', orgId).maybeSingle();

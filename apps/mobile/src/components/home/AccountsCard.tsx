@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Check, ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight, TriangleAlert } from 'lucide-react-native';
 import { SheetModal } from '../SheetModal';
 import { cacheStoreSync } from '../../platform/storage';
 import { hapticImpact, hapticTick } from '../../lib/haptics';
@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext';
 import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { HomeCard } from './HomeCard';
 import { OutlineWalletLogo } from './OutlineWalletLogo';
+import { useUnclassified } from '../../hooks/useUnclassified';
 import { colors, fonts } from '../../theme/tokens';
 
 const MAX_ROWS = 8;
@@ -63,6 +64,9 @@ export const AccountsCard: React.FC = () => {
         saveHidden(isHidden ? hidden.filter((h) => h !== id) : [...hidden, id]);
     };
     const goWallets = () => router.navigate('/wallet');
+    // A warning sign beside an account with transactions still to classify (captured or booked without a category); tapping it opens that account.
+    const unclassified = useUnclassified();
+    const openAccount = (w: { id: string; external: boolean }) => router.navigate({ pathname: '/wallet', params: { group: w.external ? 'EXTERNAL' : 'MONEYWISE', account: w.id } });
 
     return (
         <>
@@ -74,9 +78,13 @@ export const AccountsCard: React.FC = () => {
             ) : (
                 <View style={{ gap: 14 }}>
                     {rows.map((w) => (
-                        <Pressable key={w.id} onPress={goWallets} onLongPress={openPicker} delayLongPress={350} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${w.name}, ${formatKwacha(w.balance)}`}>
+                        <Pressable key={w.id} onPress={() => openAccount(w)} onLongPress={openPicker} delayLongPress={350} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button"
+                            accessibilityLabel={`${w.name}, ${formatKwacha(w.balance)}${unclassified.count(w.id) > 0 ? `, ${unclassified.count(w.id)} to classify` : ''}`}>
                             {w.external ? <ExternalLogo name={w.name} providerType={(w as any).providerType} providerName={(w as any).providerName} /> : <WalletLogo />}
-                            <Text style={styles.name} numberOfLines={1}>{w.name}</Text>
+                            <View style={styles.nameRow}>
+                                <Text style={styles.nameText} numberOfLines={1}>{w.name}</Text>
+                                {unclassified.count(w.id) > 0 && <TriangleAlert size={15} color={colors.danger} strokeWidth={2} />}
+                            </View>
                             <Text style={styles.amount}>{formatKwacha(w.balance)}</Text>
                             <ChevronRight size={14} color="#000000" />
                         </Pressable>
@@ -116,6 +124,8 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     logo: { width: LOGO, height: LOGO, borderRadius: 9, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
     name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
+    nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+    nameText: { flexShrink: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
     amount: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
     visaTile: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4E4E7' },
     visa: { fontSize: 9.5, fontStyle: 'italic', fontWeight: '900', color: '#1A1F71', letterSpacing: -0.4 },

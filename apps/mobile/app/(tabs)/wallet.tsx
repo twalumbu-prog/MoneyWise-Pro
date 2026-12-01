@@ -1,22 +1,25 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import {
     View, Text, StyleSheet, ScrollView, FlatList, Pressable, TextInput,
-    ActivityIndicator, RefreshControl, NativeSyntheticEvent, NativeScrollEvent, Linking,
+    ActivityIndicator, RefreshControl, NativeSyntheticEvent, NativeScrollEvent, Linking, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Search, ArrowUpDown, X, ArrowDownToLine, ArrowLeftRight, Link2, FileSpreadsheet, AlertCircle, Mail, CreditCard,
 } from 'lucide-react-native';
-import { cashbookService, lencoService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService } from 'core';
-import type { CashbookEntry } from 'core';
+import { cashbookService, lencoService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService, momoCaptureService } from 'core';
+import type { CashbookEntry, MomoCapture } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
 import {
     WalletCard, AddWalletCard, useCardWidth, CARD_GAP, CARD_HEIGHT,
 } from '../../src/components/wallet/WalletCard';
-import { TransactionRow } from '../../src/components/wallet/TransactionRow';
+import { TransactionRow, CaptureRow } from '../../src/components/wallet/TransactionRow';
+import { MomoReviewModal, type MomoReviewChoice } from '../../src/components/momo/MomoReviewModal';
+import { useUnclassified, isUnclassified } from '../../src/hooks/useUnclassified';
+import { MOMO_CAPTURES_KEY } from '../../src/lib/momoCapture';
 import { entryLabel } from '../../src/lib/entryLabel';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
@@ -26,6 +29,8 @@ import { CardWalletPanel } from '../../src/components/wallet/CardWalletPanel';
 import { VirtualCardTab } from '../../src/components/wallet/VirtualCardTab';
 
 type Group = 'MONEYWISE' | 'EXTERNAL' | 'VIRTUAL';
+/** A row in the list: a booked transaction, or a captured message still waiting to be confirmed. */
+type ListRow = { kind: 'entry'; id: string; date: string; e: CashbookEntry } | { kind: 'capture'; id: string; date: string; c: MomoCapture };
 
 export default function WalletScreen() {
     const insets = useSafeAreaInsets();
@@ -102,11 +107,48 @@ export default function WalletScreen() {
             id: a.id,
             name: a.name,
             balance: externalBalances[a.id] ?? 0,
+            // An outside account shows its own company's mark (Airtel, MTN, the bank) instead of MoneyWise's.
+            logo: { name: a.name, providerType: (a as any).provider_type ?? null, providerName: (a as any).provider_name ?? null },
         }));
     }, [group, wallets, externalAccounts, externalBalances, isRequestor, data?.balance]);
 
     // The trailing add-card is a slide too, in whichever group it appears.
     const slideCount = cards.length + (isRequestor ? 0 : 1);
+
+    // Transactions still to classify, per account: the warning on the card, the "Categorize" prompt and the PENDING rows.
+    const unclassified = useUnclassified();
+    const currentCard = cards[Math.min(slide, Math.max(cards.length - 1, 0))];
+    const toClassify = group !== 'VIRTUAL' && currentCard ? unclassified.count(currentCard.id) : 0;
+    const startClassifying = () => {
+        if (!currentCard) return;
+        if ((unclassified.capturesByWallet[currentCard.id]?.length ?? 0) > 0) { router.push(`/momo-captures?queue=1&wallet=${currentCard.id}`); return; }
+        const first = entries.find((e) => (group === 'MONEYWISE' ? String((e as any).wallet_id ?? '') : String(e.account_type)) === currentCard.id && isUnclassified(e));
+        if (first) router.push(`/wallet/entry/${first.id}`);
+    };
+
+    // Confirming a captured message from this page: the same prompt and booking as the Captured transactions page.
+    const [reviewing, setReviewing] = useState<MomoCapture | null>(null);
+    const book = useMutation({
+        mutationFn: ({ id, ...c }: { id: string } & MomoReviewChoice) => momoCaptureService.post(id, {
+            accountId: c.accountId ?? undefined, description: c.description ?? undefined, walletId: c.walletId ?? undefined, kind: c.kind ?? undefined, counterpartyName: c.counterpartyName ?? undefined,
+        }),
+        onSuccess: () => { void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); },
+        onError: (e: Error) => { Alert.alert('Could not record it', e.message); void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); },
+    });
+
+    // Opened from Home's Accounts card: show that account.
+    const params = useLocalSearchParams<{ group?: string; account?: string }>();
+    const openedFor = useRef<string | null>(null);
+    useEffect(() => {
+        if ((params.group === 'EXTERNAL' || params.group === 'MONEYWISE') && params.account !== openedFor.current) setGroup(params.group);
+    }, [params.group, params.account]);
+    useEffect(() => {
+        if (!params.account || openedFor.current === params.account) return;
+        const i = cards.findIndex((c) => c.id === params.account);
+        if (i < 0) return;
+        openedFor.current = params.account;
+        setTimeout(() => goToSlide(i), 50);
+    }, [params.account, cards]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const sections = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -121,15 +163,19 @@ export default function WalletScreen() {
             }
             return !card || e.account_type === card.id;
         };
-        const filtered = entries.filter((e) =>
+        const filtered: ListRow[] = entries.filter((e) =>
             inCard(e) && (
                 !q ||
                 e.description?.toLowerCase().includes(q) ||
                 entryLabel(e).toLowerCase().includes(q) ||
                 e.reference_number?.toLowerCase().includes(q)),
-        );
-        return groupByDate(filtered, (e) => e.date, sortOrder);
-    }, [entries, cards, slide, group, search, sortOrder]);
+        ).map((e) => ({ kind: 'entry' as const, id: e.id, date: e.date, e }));
+        // Captured messages for this account that aren't confirmed yet sit in the list with the rest, marked PENDING.
+        const waiting: ListRow[] = (card ? unclassified.capturesByWallet[card.id] ?? [] : [])
+            .filter((c) => !q || (c.counterparty ?? '').toLowerCase().includes(q))
+            .map((c) => ({ kind: 'capture' as const, id: c.id, date: c.occurred_at, c }));
+        return groupByDate([...waiting, ...filtered], (r) => r.date, sortOrder);
+    }, [entries, cards, slide, group, search, sortOrder, unclassified.capturesByWallet]);
 
     const onCarouselScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
         const i = Math.round(e.nativeEvent.contentOffset.x / (cardWidth + CARD_GAP));
@@ -208,6 +254,8 @@ export default function WalletScreen() {
                                                 key={c.id}
                                                 name={c.name}
                                                 balance={c.balance}
+                                                logo={(c as any).logo}
+                                                alert={unclassified.count(c.id) > 0}
                                                 organizationName={cardHolder}
                                                 dots={slideCount > 1 ? { count: slideCount, active: slide, onSelect: goToSlide } : undefined}
                                             />
@@ -276,6 +324,19 @@ export default function WalletScreen() {
                                 )}
                             </AnimatedTabContent>
 
+                        {toClassify > 0 && (
+                            <View style={styles.classifyCard}>
+                                <View style={styles.classifyHead}>
+                                    <Text style={styles.classifyTitle}>Categorize Your Transactions</Text>
+                                    <View style={styles.classifyBadge}><Text style={styles.classifyBadgeText}>{toClassify > 99 ? '99+' : toClassify}</Text></View>
+                                </View>
+                                <Text style={styles.classifySub}>Categorize your transactions to keep your Budget information accurate.</Text>
+                                <Pressable onPress={startClassifying} style={({ pressed }) => [styles.classifyBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+                                    <Text style={styles.classifyBtnText}>Get Started</Text>
+                                </Pressable>
+                            </View>
+                        )}
+
                         <View style={styles.txHeader}>
                             {searchOpen ? (
                                 <View style={styles.searchRow}>
@@ -324,9 +385,11 @@ export default function WalletScreen() {
                     <View style={styles.dayBlock}>
                         <Text style={styles.dayLabel}>{item.dateLabel}</Text>
                         <View style={styles.dayCard}>
-                            {item.items.map((e, i) => (
-                                <View key={e.id}>
-                                    <TransactionRow entry={e} onPress={() => router.push(`/wallet/entry/${e.id}`)} />
+                            {item.items.map((r, i) => (
+                                <View key={`${r.kind}-${r.id}`}>
+                                    {r.kind === 'entry'
+                                        ? <TransactionRow entry={r.e} onPress={() => router.push(`/wallet/entry/${r.id}`)} />
+                                        : <CaptureRow capture={r.c} onPress={() => setReviewing(r.c)} />}
                                     {i < item.items.length - 1 && <View style={styles.divider} />}
                                 </View>
                             ))}
@@ -375,6 +438,12 @@ export default function WalletScreen() {
                     ) : undefined
                 }
             />
+            <MomoReviewModal
+                capture={reviewing}
+                busy={book.isPending}
+                onClose={() => setReviewing(null)}
+                onConfirm={(choice) => { if (reviewing) book.mutate({ id: reviewing.id, ...choice }); setReviewing(null); }}
+            />
         </View>
     );
 }
@@ -391,6 +460,17 @@ const Action: React.FC<{ icon: any; label: string; onPress: () => void }> = ({ i
 );
 
 const styles = StyleSheet.create({
+    classifyCard: {
+        marginTop: 14, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#ECEEF1', padding: 16, gap: 8,
+        shadowColor: '#000000', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
+    },
+    classifyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    classifyTitle: { flex: 1, fontFamily: fonts.advercaseRegular, fontSize: 18, color: '#141A2E' },
+    classifyBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: '#E11D1D', alignItems: 'center', justifyContent: 'center' },
+    classifyBadgeText: { fontFamily: fonts.bodyBold, fontSize: 11, color: '#FFFFFF' },
+    classifySub: { fontFamily: fonts.body, fontSize: 12, color: '#3A3A3A', lineHeight: 17 },
+    classifyBtn: { marginTop: 4, height: 40, borderRadius: 8, backgroundColor: '#141A2E', alignItems: 'center', justifyContent: 'center' },
+    classifyBtnText: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#FFFFFF' },
     root: { flex: 1, backgroundColor: colors.canvasAlt },
     list: { paddingBottom: 120 },
     title: { fontFamily: fonts.display, fontSize: 30, color: '#000000', paddingHorizontal: 20, marginBottom: 14 },

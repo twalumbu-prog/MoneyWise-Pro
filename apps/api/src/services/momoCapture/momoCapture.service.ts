@@ -24,6 +24,8 @@ import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isM
 import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
+import { accountForTag, tagEntry } from '../debts.service';
+import { KIND, isCaptureKind, ownAccountFor, type CaptureKind } from './captureKinds';
 
 export class MomoCaptureError extends Error {
     constructor(message: string, public httpStatus = 400) { super(message); }
@@ -320,6 +322,15 @@ export async function list(userId: string, orgId: string, status?: unknown) {
         r.provider = now;
         await supabase.from('momo_captures').update({ provider: now, updated_at: new Date().toISOString() }).eq('id', r.id).eq('provider', 'OTHER');
     }
+    // Which of the person's accounts each waiting one will book into (the one chosen for it, else its provider's), so the
+    // app can show it under that account and mark the account as having transactions to classify. Nothing is created.
+    if ((rows as any[]).some((r) => r.status === 'PENDING')) {
+        const wallets = await listExternalWallets(orgId).catch(() => []);
+        for (const r of rows as any[]) {
+            if (r.status !== 'PENDING') continue;
+            r.wallet_id = r.external_wallet_id ?? (r.provider !== 'OTHER' ? (pickProviderWallet(wallets, r.provider)?.id ?? null) : null);
+        }
+    }
     // Waiting ones get a suggested category, so confirming them can be one tap (or none) plus Next.
     if (status !== 'PENDING' || rows.length === 0) return rows;
     const s = await categorySuggestions(userId, orgId).catch((e) => {
@@ -527,7 +538,42 @@ async function walletFor(orgId: string, provider: MomoProvider, destination: str
  * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
  * can't book it twice; a failed booking puts it back to PENDING.
  */
-export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
+/**
+ * The ledger account one of the plain choices (captureKinds) books to. Salary / Gift / Savings / Investment: the
+ * person's own matching account, set up once if they have none. Expense / Other income: the category they picked (null
+ * when none fits, and then the usual suggestion applies). Loans: the debts account for that tag.
+ */
+async function accountForKind(orgId: string, kind: CaptureKind, chosen: string | null): Promise<string | null> {
+    const def = KIND[kind];
+    if (def.debtTag) {
+        try { return await accountForTag(orgId, def.debtTag); } catch (e: any) { throw new MomoCaptureError(e.message, e.httpStatus ?? 400); }
+    }
+    const { data } = await supabase.from('accounts').select('id, name, type, is_active').eq('organization_id', orgId);
+    const chart = (data ?? []) as { id: string; name: string; type: string; is_active: boolean | null }[];
+    if (def.category) return chosen && chart.some((a) => a.id === chosen && a.type === def.category && a.is_active !== false) ? chosen : null;
+    const found = ownAccountFor(kind, chart);
+    if (found) return found.id;
+    const own = def.own!;
+    const { data: byCode } = await supabase.from('accounts').select('id').eq('organization_id', orgId).eq('code', own.code).maybeSingle();
+    if (byCode) return byCode.id;
+    const { data: made, error } = await supabase.from('accounts')
+        .insert({ organization_id: orgId, code: own.code, name: own.name, type: own.type, subtype: own.type === 'INCOME' ? 'Revenue' : 'Expense', is_active: true, description: 'Set up when a transaction was confirmed' })
+        .select('id').single();
+    if (made) return made.id;
+    const { data: again } = await supabase.from('accounts').select('id').eq('organization_id', orgId).eq('code', own.code).maybeSingle();
+    if (again) return again.id;
+    throw new MomoCaptureError(`Could not set up the ${own.name} account: ${error?.message}`, 500);
+}
+
+/** Who a loan was with: what the person typed, else the name in the message (without the phone number). */
+function loanCounterparty(typed: unknown, counterparty: string | null | undefined): string | null {
+    const t = typeof typed === 'string' ? typed.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    if (t.length >= 2) return t;
+    const fromMessage = String(counterparty ?? '').replace(/\+?\d[\d ]{6,}/g, '').replace(/\s+/g, ' ').trim();
+    return fromMessage.length >= 2 ? fromMessage.slice(0, 80) : null;
+}
+
+export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
     const { data: claimed } = await supabase.from('momo_captures').update({ status: 'POSTED', updated_at: new Date().toISOString() })
         .eq('id', id).eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED']).select('*').maybeSingle();
     if (!claimed) throw new MomoCaptureError('This message was already handled or no longer exists', 409);
@@ -558,6 +604,15 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         // (The web review sends its pre-filled description back unchanged; that is not a note, so it keeps the contact's.)
         const typedNote = typeof overrides.description === 'string' && overrides.description.trim().length >= 2
             && overrides.description.trim() !== describe({ ...claimed, direction, counterparty: claimed.counterparty } as ParsedMomoMessage);
+        // One of the plain choices (Salary, Loan given, ...): it decides the account.
+        const kind = isCaptureKind(overrides.kind) ? overrides.kind : null;
+        const debtTag = kind ? KIND[kind].debtTag : undefined;
+        const loanWith = debtTag ? loanCounterparty(overrides.counterpartyName, claimed.counterparty) : null;
+        if (kind) {
+            if (KIND[kind].direction !== direction) throw new MomoCaptureError(direction === 'IN' ? 'That choice is for money that went out; this came in.' : 'That choice is for money that came in; this went out.', 400);
+            if (debtTag && !loanWith) throw new MomoCaptureError('Say who the loan was with.', 400);
+            accountId = await accountForKind(orgId, kind, accountId);
+        }
         if (!accountId && !typedNote) {
             const key = contactKey(direction, claimed.counterparty);
             if (key) accountId = (await categorySuggestions(userId, orgId).catch(() => null))?.byContact.get(key) ?? null;
@@ -578,6 +633,11 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         // would, and a second tap would then book it twice).
         const { data: done } = await supabase.from('momo_captures')
             .update({ cashbook_entry_id: entry.entryId, updated_at: new Date().toISOString() }).eq('id', id).select('*').single();
+        // A loan choice: the booking is already on the debts account; this links it to the debt with that person.
+        if (debtTag && loanWith && entry.entryId) {
+            await tagEntry(orgId, userId, { entryId: entry.entryId, tag: debtTag, counterpartyName: loanWith })
+                .catch((e: any) => console.error(`[MoMo capture] linking ${id} to a debt with ${loanWith} failed:`, e?.message));
+        }
         // The operator's charge leaves the same wallet, so it's booked beside the movement it belongs to.
         if (fee > 0) {
             try {

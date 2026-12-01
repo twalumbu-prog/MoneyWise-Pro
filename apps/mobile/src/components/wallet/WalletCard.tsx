@@ -1,8 +1,9 @@
 import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PlusCircle } from 'lucide-react-native';
+import { PlusCircle, TriangleAlert } from 'lucide-react-native';
 import { formatKwacha } from 'core';
 import { MoneywiseMark } from '../icons/MoneywiseMark';
+import { OutlineWalletLogo } from '../home/OutlineWalletLogo';
 import { colors, fonts } from '../../theme/tokens';
 
 // Hugs its content exactly: paddingVertical(18)*2 + nameRow(20) + gap(12) +
@@ -37,7 +38,11 @@ export const WalletCard: React.FC<{
     balance: number;
     organizationName?: string | null;
     dots?: WalletCardDots;
-}> = ({ name, balance, organizationName, dots }) => {
+    /** An outside account (bank, Airtel, MTN): its own company mark replaces MoneyWise's. */
+    logo?: { name: string; providerType?: string | null; providerName?: string | null };
+    /** Transactions on this account still need classifying: a warning sign beside the name. */
+    alert?: boolean;
+}> = ({ name, balance, organizationName, dots, logo, alert }) => {
     const width = useCardWidth();
     return (
         <LinearGradient
@@ -48,8 +53,13 @@ export const WalletCard: React.FC<{
         >
             <View style={styles.topGroup}>
                 <View style={styles.nameRow}>
-                    <Text style={styles.name} numberOfLines={1}>{name.toUpperCase()}</Text>
-                    <MoneywiseMark color="#FFFFFF" height={20} />
+                    <View style={styles.nameWrap}>
+                        <Text style={styles.nameText} numberOfLines={1}>{name.toUpperCase()}</Text>
+                        {alert && <TriangleAlert size={14} color="#FFFFFF" strokeWidth={2} accessibilityLabel="Transactions to classify" />}
+                    </View>
+                    {logo
+                        ? <OutlineWalletLogo name={logo.name} providerType={logo.providerType} providerName={logo.providerName} size={20} color="#FFFFFF" />
+                        : <MoneywiseMark color="#FFFFFF" height={20} />}
                 </View>
                 <Text
                     style={styles.balance}
@@ -111,7 +121,8 @@ const styles = StyleSheet.create({
     },
     topGroup: { gap: 12 },
     nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    name: { flex: 1, fontFamily: fonts.body, fontSize: 12, color: '#FFFFFF', letterSpacing: 0.6, lineHeight: 16 },
+    nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    nameText: { flexShrink: 1, fontFamily: fonts.body, fontSize: 12, color: '#FFFFFF', letterSpacing: 0.6, lineHeight: 16 },
     balance: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', letterSpacing: -0.8, lineHeight: 38 },
     footer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
     org: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 11, color: '#94A3B8', letterSpacing: 0.6, lineHeight: 14 },

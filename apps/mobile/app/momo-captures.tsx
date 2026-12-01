@@ -6,7 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, ClipboardPaste, Scale, X } from 'lucide-re
 import { momoCaptureService, formatKwacha } from 'core';
 import type { MomoBalanceCheck, MomoCapture, MomoCaptureStatus } from 'core';
 import { ScreenHeader } from '../src/components/ScreenHeader';
-import { MomoReviewModal } from '../src/components/momo/MomoReviewModal';
+import { MomoReviewModal, type MomoReviewChoice } from '../src/components/momo/MomoReviewModal';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY, MOMO_SETTINGS_KEY } from '../src/lib/momoCapture';
 
@@ -24,7 +24,7 @@ const PROVIDER: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIR
  */
 export default function MomoCapturesScreen() {
     const qc = useQueryClient();
-    const { paste: pasteParam, reviewId, queue: queueParam } = useLocalSearchParams<{ paste?: string; reviewId?: string; queue?: string }>();
+    const { paste: pasteParam, reviewId, queue: queueParam, wallet: walletParam } = useLocalSearchParams<{ paste?: string; reviewId?: string; queue?: string; wallet?: string }>();
     const [tab, setTab] = useState<MomoCaptureStatus>('PENDING');
     const [pasteOpen, setPasteOpen] = useState(pasteParam === '1');
     const [pasteText, setPasteText] = useState('');
@@ -46,15 +46,15 @@ export default function MomoCapturesScreen() {
 
     // Quick confirm: the waiting captures one after another — pick a category, Next. A snapshot of the list when it
     // starts, so booking one (which refreshes the list) never shifts what comes next.
-    const [queue, setQueue] = useState<{ items: MomoCapture[]; pos: number; booked: number; skipped: number } | null>(null);
+    const [queue, setQueue] = useState<{ items: MomoCapture[]; pos: number; booked: number; skipped: number; bookedIds?: string[] } | null>(null);
     const startQueue = (items: MomoCapture[]) => {
         if (items.length === 0) { Alert.alert('All caught up', 'There are no transactions waiting to be confirmed.'); return; }
         setReviewing(null);
         setQueue({ items, pos: 0, booked: 0, skipped: 0 });
     };
-    const advance = (booked: boolean) => {
+    const advance = (booked: boolean, id?: string) => {
         if (!queue) return;
-        const next = { ...queue, pos: queue.pos + 1, booked: queue.booked + (booked ? 1 : 0), skipped: queue.skipped + (booked ? 0 : 1) };
+        const next = { ...queue, pos: queue.pos + 1, booked: queue.booked + (booked ? 1 : 0), skipped: queue.skipped + (booked ? 0 : 1), bookedIds: id ? [...(queue.bookedIds ?? []), id] : queue.bookedIds };
         if (next.pos < next.items.length) { setQueue(next); return; }
         setQueue(null);
         Alert.alert(
@@ -69,7 +69,8 @@ export default function MomoCapturesScreen() {
     // Waits for a fresh fetch: a list cached from earlier may hold ones already confirmed elsewhere (the prompt's Record button).
     if (queueParam === '1' && !queueConsumed && tab === 'PENDING' && list.data && !list.isFetching) {
         setQueueConsumed(true);
-        startQueue(list.data);
+        // From an account's "Categorize your transactions": only the ones for that account.
+        startQueue(walletParam ? list.data.filter((c) => c.wallet_id === walletParam) : list.data);
     }
 
     const checks = useQuery({ queryKey: [...MOMO_CAPTURES_KEY, 'balance-checks'], queryFn: () => momoCaptureService.balanceChecks(), enabled: tab === 'PENDING' });
@@ -83,8 +84,8 @@ export default function MomoCapturesScreen() {
     });
 
     const act = useMutation({
-        mutationFn: ({ id, action, accountId, description, walletId }: { id: string; action: 'post' | 'dismiss'; accountId?: string | null; description?: string | null; walletId?: string | null }) =>
-            action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined }) : momoCaptureService.dismiss(id),
+        mutationFn: ({ id, action, accountId, description, walletId, kind, counterpartyName }: { id: string; action: 'post' | 'dismiss' } & Partial<MomoReviewChoice>) =>
+            action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined, kind: kind ?? undefined, counterpartyName: counterpartyName ?? undefined }) : momoCaptureService.dismiss(id),
         onSuccess: (_d, v) => {
             refresh();
             if (v.action === 'post') void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
@@ -180,9 +181,16 @@ export default function MomoCapturesScreen() {
                     queue={{ position: queue.pos + 1, total: queue.items.length }}
                     onClose={() => setQueue(null)}
                     onSkip={() => advance(false)}
+                    // Back to the one before that is still waiting (a confirmed one can't be confirmed twice).
+                    onPrev={() => setQueue((q) => {
+                        if (!q) return q;
+                        let p = q.pos - 1;
+                        while (p >= 0 && q.bookedIds?.includes(q.items[p].id)) p--;
+                        return p >= 0 ? { ...q, pos: p, skipped: Math.max(0, q.skipped - 1) } : q;
+                    })}
                     // Booking runs in the background while the next one is already on screen; a failure shows an alert
                     // and the capture stays in "To review".
-                    onConfirm={(choice) => { act.mutate({ id: queue.items[queue.pos].id, action: 'post', ...choice }); advance(true); }}
+                    onConfirm={(choice) => { const id = queue.items[queue.pos].id; act.mutate({ id, action: 'post', ...choice }); advance(true, id); }}
                 />
             ) : (
                 <MomoReviewModal

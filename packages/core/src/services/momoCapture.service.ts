@@ -64,6 +64,24 @@ export interface MomoCaptureSettings {
     defaultProvider: 'MTN' | 'AIRTEL' | 'ZAMTEL' | null;
 }
 
+/**
+ * The plain choices a captured transaction is confirmed with (the server's captureKinds.ts decides the account).
+ * `category`: the person also picks one of their categories of that type. `loan`: it is tracked as a debt with someone.
+ */
+export type MomoCaptureKind = 'SALARY' | 'GIFT' | 'LOAN_RECEIVED' | 'REPAYMENT_RECEIVED' | 'OTHER_INCOME' | 'EXPENSE' | 'LOAN_REPAID' | 'LOAN_GIVEN' | 'SAVINGS' | 'INVESTMENT';
+export const MOMO_CAPTURE_KINDS: { key: MomoCaptureKind; label: string; direction: 'IN' | 'OUT'; category?: 'INCOME' | 'EXPENSE'; loan?: boolean }[] = [
+    { key: 'SALARY', label: 'Salary', direction: 'IN' },
+    { key: 'GIFT', label: 'Gift', direction: 'IN' },
+    { key: 'LOAN_RECEIVED', label: 'Loan received', direction: 'IN', loan: true },
+    { key: 'REPAYMENT_RECEIVED', label: 'Paid back to me', direction: 'IN', loan: true },
+    { key: 'OTHER_INCOME', label: 'Other income', direction: 'IN', category: 'INCOME' },
+    { key: 'EXPENSE', label: 'Expense', direction: 'OUT', category: 'EXPENSE' },
+    { key: 'LOAN_REPAID', label: 'Loan repaid', direction: 'OUT', loan: true },
+    { key: 'LOAN_GIVEN', label: 'Loan given', direction: 'OUT', loan: true },
+    { key: 'SAVINGS', label: 'Savings', direction: 'OUT' },
+    { key: 'INVESTMENT', label: 'Investment', direction: 'OUT' },
+];
+
 export interface MomoCapture {
     id: string;
     source: MomoCaptureSource;
@@ -84,6 +102,8 @@ export interface MomoCapture {
     note?: string | null;
     /** The external account it is booked into (null = its provider's usual account). */
     external_wallet_id?: string | null;
+    /** Waiting captures only: the account it will book into (the one chosen, else its provider's); null when that isn't known yet. */
+    wallet_id?: string | null;
     /** Waiting captures only: the category last used with this contact, if any. */
     suggested_account_id?: string | null;
     /** Waiting captures only: the person's most-used categories for this direction, most used first. */
@@ -212,7 +232,7 @@ export const momoCaptureService = {
     paste(text: string): Promise<{ accepted: boolean; duplicate?: boolean; reason?: string; capture?: MomoCapture; balanceCheck?: MomoBalanceCheck | { duplicate: true } }> {
         return apiJson('/momo-capture/paste', { method: 'POST', body: JSON.stringify({ text }) });
     },
-    post(id: string, overrides: { direction?: 'IN' | 'OUT'; amount?: number | string; accountId?: string; description?: string; walletId?: string; date?: string; fee?: number | string | null; feeAccountId?: string; feeWalletId?: string } = {}): Promise<MomoCapture> {
+    post(id: string, overrides: { direction?: 'IN' | 'OUT'; amount?: number | string; accountId?: string; description?: string; walletId?: string; date?: string; fee?: number | string | null; feeAccountId?: string; feeWalletId?: string; kind?: MomoCaptureKind; counterpartyName?: string } = {}): Promise<MomoCapture> {
         return apiJson(`/momo-capture/${id}/post`, { method: 'POST', body: JSON.stringify(overrides) });
     },
     dismiss(id: string): Promise<MomoCapture> {

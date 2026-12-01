@@ -2,14 +2,13 @@ import { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, AppState } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, Scale, ChevronRight, Radio, BellOff, Shuffle } from 'lucide-react-native';
 import { momoCaptureService } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import {
     MOMO_CAPTURES_KEY, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
 } from '../../../lib/momoCapture';
-import { colors, fonts, radius } from '../../../theme/tokens';
+import { colors, fonts } from '../../../theme/tokens';
 
 /** At most this many tasks on the slide; the rest wait until the first ones are done. */
 const MAX_TASKS = 3;
@@ -21,6 +20,8 @@ export interface ToDoTask {
     sub: string;
     href: Href;
     tone: 'urgent' | 'money' | 'setup';
+    /** The button beside it. */
+    action: string;
 }
 
 /** Re-reads what only the phone knows (is capture on?) each time Home shows and when the app comes back to the front. */
@@ -87,7 +88,7 @@ export function useToDo() {
 
     if (accessLost) {
         tasks.push({
-            key: 'capture-fix', tone: 'urgent', title: 'Capture stopped working',
+            key: 'capture-fix', tone: 'urgent', title: 'Capture stopped working', action: 'Fix it',
             sub: 'Android turned off notification access. Tap to switch it back on.',
             href: { pathname: '/settings/momo-capture-setup', params: { mode: 'notifications' } },
         });
@@ -97,7 +98,7 @@ export function useToDo() {
         const m = misfiledList[0];
         const n = m.kind === 'MADE_UP' ? m.entries.length : 0;
         tasks.push({
-            key: 'misfiled', tone: 'urgent', title: `Fix your “${m.wallet.name}” account`,
+            key: 'misfiled', tone: 'urgent', title: `Fix your “${m.wallet.name}” account`, action: 'Fix it',
             sub: m.kind === 'DUPLICATE'
                 ? 'You have two accounts for the same provider. Keep one.'
                 : `${n} transaction${n === 1 ? ' is' : 's are'} in the wrong account. Check and move ${n === 1 ? 'it' : 'them'}.`,
@@ -107,19 +108,19 @@ export function useToDo() {
     if (captures.length > 0) {
         const n = captures.length;
         tasks.push({
-            key: 'book', tone: 'money', title: `Book ${n} transaction${n === 1 ? '' : 's'}`,
-            sub: 'Tap a category for each one, one after another.', href: '/momo-captures?queue=1',
+            key: 'book', tone: 'money', title: 'Classify Pending Transactions', action: 'Get Started',
+            sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-captures?queue=1',
         });
     }
     if (balanceChecks > 0) {
         tasks.push({
-            key: 'balance', tone: 'money', title: `Check ${balanceChecks === 1 ? 'a balance' : `${balanceChecks} balances`}`,
+            key: 'balance', tone: 'money', title: `Check ${balanceChecks === 1 ? 'a balance' : `${balanceChecks} balances`}`, action: 'Check',
             sub: 'What your phone says doesn’t match MoneyWise.', href: '/momo-captures',
         });
     }
     if (captureOn === false && !accessLost) {
         tasks.push({
-            key: 'capture-on', tone: 'setup', title: 'Turn on automatic capture',
+            key: 'capture-on', tone: 'setup', title: 'Turn on automatic capture', action: 'Turn on',
             sub: 'MoneyWise reads your mobile money messages so you don’t type them in.', href: '/settings/momo-capture',
         });
     }
@@ -127,15 +128,10 @@ export function useToDo() {
     return { tasks, captures, balanceChecks, count: tasks.length };
 }
 
-const ICON: Record<ToDoTask['tone'], { bg: string; node: (k: string) => React.ReactNode }> = {
-    urgent: { bg: '#FEF2F2', node: (k) => (k === 'misfiled' ? <Shuffle size={14} color={colors.danger} /> : <BellOff size={14} color={colors.danger} />) },
-    money: { bg: colors.tabActiveBg, node: (k) => (k === 'balance' ? <Scale size={14} color={colors.warn} /> : <ArrowDownLeft size={14} color={colors.blue} />) },
-    setup: { bg: '#F3F4F6', node: () => <Radio size={14} color="#000000" /> },
-};
-
 /**
- * The first slide on the Home card whenever there's something to do: the next few tasks, each a tap away from the page
- * that does it. The first one is the main button.
+ * The first slide on the Home card ("Needs your Attention") whenever there's something to do: the next few tasks, each
+ * with a bar on the left (red when something is broken), what it is and how many, and a button that opens the page
+ * that does it.
  */
 export const ToDoSlide: React.FC = () => {
     const router = useRouter();
@@ -144,34 +140,30 @@ export const ToDoSlide: React.FC = () => {
     const go = (t: ToDoTask) => router.push(t.href as any);
 
     return (
-        <View style={{ gap: 12 }}>
-            {shown.map((t, i) => (
-                <Pressable key={t.key} onPress={() => go(t)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${t.title}. ${t.sub}`}>
-                    <View style={[styles.icon, { backgroundColor: ICON[t.tone].bg }]}>{ICON[t.tone].node(t.key)}</View>
+        <View style={{ gap: 16 }}>
+            {shown.map((t) => (
+                <Pressable key={t.key} onPress={() => go(t)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${t.title}. ${t.sub}. ${t.action}`}>
+                    <View style={[styles.bar, t.tone === 'urgent' && { backgroundColor: colors.danger }]} />
                     <View style={{ flex: 1 }}>
-                        <Text style={[styles.title, i === 0 && t.tone === 'urgent' && { color: colors.danger }]} numberOfLines={1}>{t.title}</Text>
+                        <Text style={[styles.title, t.tone === 'urgent' && { color: colors.danger }]} numberOfLines={1}>{t.title}</Text>
                         <Text style={styles.sub} numberOfLines={2}>{t.sub}</Text>
                     </View>
-                    <ChevronRight size={16} color="#000000" />
+                    <View style={styles.button}>
+                        <Text style={styles.buttonText}>{t.action}</Text>
+                    </View>
                 </Pressable>
             ))}
             {tasks.length > MAX_TASKS && <Text style={styles.more}>+{tasks.length - MAX_TASKS} more after these</Text>}
-            {shown[0] && (
-                <Pressable onPress={() => go(shown[0])} style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-                    <Text style={styles.buttonText}>{shown[0].key === 'book' ? 'Start booking' : 'Do this first'}</Text>
-                    <ChevronRight size={16} color="#FFFFFF" />
-                </Pressable>
-            )}
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    icon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    bar: { width: 3, alignSelf: 'stretch', minHeight: 34, borderRadius: 2, backgroundColor: '#1F2433' },
     title: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint, marginTop: 1 },
+    sub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted, marginTop: 2 },
     more: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint },
-    button: { marginTop: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 40, borderRadius: radius.pill, backgroundColor: colors.blue },
-    buttonText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
+    button: { paddingHorizontal: 14, height: 32, borderRadius: 10, borderWidth: 1, borderColor: '#1F2433', alignItems: 'center', justifyContent: 'center' },
+    buttonText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#1F2433' },
 });

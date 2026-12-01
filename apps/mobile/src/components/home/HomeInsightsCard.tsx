@@ -61,7 +61,7 @@ export const HomeInsightsCard: React.FC = () => {
 
     const slides = useMemo(() => {
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
-            ...(hasToDo ? [{ key: 'todo', title: 'To do', route: firstTask as Route, node: <ToDoSlide /> }] : []),
+            ...(hasToDo ? [{ key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> }] : []),
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
             { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },

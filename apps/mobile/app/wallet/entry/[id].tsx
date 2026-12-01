@@ -50,6 +50,20 @@ export default function EntryDetailScreen() {
         (e: CashbookEntry) => String(e.id) === String(id),
     );
 
+    // Which of the person's accounts the money moved through, by name ("Airtel Money", "Main Wallet"), not its stored id.
+    const accountName = (() => {
+        if (!entry) return '';
+        const t = String(entry.account_type ?? '');
+        if (t === 'MONEYWISE_WALLET') {
+            const w = ((overviewData?.wallets ?? []) as any[]).find((x) => String(x.id) === String((entry as any).wallet_id ?? ''))
+                ?? ((overviewData?.wallets ?? []) as any[]).find((x) => x.is_main);
+            return String(w?.name ?? 'MoneyWise Wallet');
+        }
+        const ext = ((overviewData as any)?.additionalExternalAccounts ?? []).find((a: any) => String(a.id) === t);
+        if (ext) return String(ext.name);
+        return /^[0-9a-f]{8}-/i.test(t) ? 'Removed account' : t.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+    })();
+
     const reqId = entry?.requisition_id || entry?.requisitions?.id;
 
     // 2. Fetch full linked requisition data if available
@@ -269,8 +283,9 @@ export default function EntryDetailScreen() {
                             <View style={styles.collapsibleContent}>
                                 <Field label="Date" value={formatShortDate(entry.date)} />
                                 <Field label="Type" value={entry.entry_type.replace(/_/g, ' ')} />
-                                <Field label="Account Source" value={entry.account_type.replace(/_/g, ' ')} />
-                                {!!entry.reference_number && <Field label="Reference" value={entry.reference_number} />}
+                                <Field label="Account" value={accountName} />
+                                {/* A personal account's internal reference (CR-2026-0002) means nothing to the person; businesses keep it for their records. */}
+                                {!!entry.reference_number && !isPersonalAccount && <Field label="Reference" value={entry.reference_number} />}
                                 {!!entry.status && <Field label="Status" value={entry.status} />}
                                 {!!entry.accounts?.name && (
                                     <Field label="Ledger Account" value={`${entry.accounts.code ? `${entry.accounts.code} · ` : ''}${entry.accounts.name}`} />

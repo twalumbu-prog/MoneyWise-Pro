@@ -36,7 +36,7 @@ function bankMark(name: string, providerName?: string | null): keyof typeof BANK
  * MTN's mark, Airtel's symbol (without the word), the bank's own mark for Zanaco, FNB, Access and Bank of China, and a
  * line icon for other banks, cash, cards and anything else. Zamtel has no single-colour mark yet, so it shows its initial.
  */
-export const OutlineWalletLogo: React.FC<{ name: string; providerType?: string | null; providerName?: string | null; size?: number }> = ({ name, providerType, providerName, size = 32 }) => {
+export const OutlineWalletLogo: React.FC<{ name: string; providerType?: string | null; providerName?: string | null; size?: number; color?: string }> = ({ name, providerType, providerName, size = 32, color = INK }) => {
     const kind = walletKind(name, providerType, providerName);
     const mark = kind === 'BANK' ? bankMark(name, providerName) : null;
     const glyph = Math.round(size * 0.78);
@@ -45,25 +45,25 @@ export const OutlineWalletLogo: React.FC<{ name: string; providerType?: string |
     return (
         <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
             {kind === 'MTN' && (
-                <Svg width={size} height={size * 0.5} viewBox="0 0 1280 640"><Path d={MTN_D} fill={INK} /></Svg>
+                <Svg width={size} height={size * 0.5} viewBox="0 0 1280 640"><Path d={MTN_D} fill={color} /></Svg>
             )}
             {kind === 'AIRTEL' && (
                 // The symbol only (the second path); the first is the "airtel" wordmark.
                 <Svg width={glyph} height={glyph} viewBox="18 -0.6 41 41" preserveAspectRatio="xMidYMid meet">
-                    <Path d={AIRTEL_D[1]} fill={INK} />
+                    <Path d={AIRTEL_D[1]} fill={color} />
                 </Svg>
             )}
-            {kind === 'ZAMTEL' && <Text style={{ fontSize: size * 0.62, fontWeight: '800', color: INK, lineHeight: size * 0.8 }}>Z</Text>}
+            {kind === 'ZAMTEL' && <Text style={{ fontSize: size * 0.62, fontWeight: '800', color, lineHeight: size * 0.8 }}>Z</Text>}
             {kind === 'BANK' && m && (
                 <Svg width={glyph} height={glyph} viewBox={m.viewBox} preserveAspectRatio="xMidYMid meet">
-                    <G transform={`translate(${m.tx},${m.ty})`}><Path d={m.d} fill={INK} /></G>
+                    <G transform={`translate(${m.tx},${m.ty})`}><Path d={m.d} fill={color} /></G>
                 </Svg>
             )}
-            {kind === 'BANK' && !m && <Landmark size={icon} color={INK} strokeWidth={1.6} />}
-            {kind === 'CASH' && <Banknote size={icon} color={INK} strokeWidth={1.6} />}
-            {kind === 'CARD' && <CreditCard size={icon} color={INK} strokeWidth={1.6} />}
-            {kind === 'MOBILE' && <Smartphone size={icon} color={INK} strokeWidth={1.6} />}
-            {kind === 'OTHER' && <Wallet size={icon} color={INK} strokeWidth={1.6} />}
+            {kind === 'BANK' && !m && <Landmark size={icon} color={color} strokeWidth={1.6} />}
+            {kind === 'CASH' && <Banknote size={icon} color={color} strokeWidth={1.6} />}
+            {kind === 'CARD' && <CreditCard size={icon} color={color} strokeWidth={1.6} />}
+            {kind === 'MOBILE' && <Smartphone size={icon} color={color} strokeWidth={1.6} />}
+            {kind === 'OTHER' && <Wallet size={icon} color={color} strokeWidth={1.6} />}
         </View>
     );
 };
