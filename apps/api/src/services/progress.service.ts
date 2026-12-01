@@ -17,7 +17,9 @@ export type Rule =
     | { type: 'mission' }
     | { type: 'streak'; days: number }
     | { type: 'txn_count'; n: number }
-    | { type: 'volume'; amount: number };
+    | { type: 'volume'; amount: number }
+    /** How many times the person has done an action in the app: logged by hand (LOG), confirmed a capture (CONFIRM), saved (SAVE). */
+    | { type: 'action_count'; kind: string; n: number };
 export type Family = 'EXPLORE' | 'MISSION' | 'CONSISTENCY' | 'MONEY';
 export interface Badge { id: string; name: string; description: string; tier: Tier; xp: number; family: Family; rule: Rule }
 
@@ -35,6 +37,7 @@ const visit = (id: string, name: string, description: string, xp: number, paths:
 const streak = (days: number, tier: Tier, name: string, description: string): Badge => ({ id: `streak_${days}`, name, description, tier, xp: TIER_XP[tier], family: 'CONSISTENCY', rule: { type: 'streak', days } });
 const txn = (n: number, tier: Tier, name: string, description: string): Badge => ({ id: `txn_${n}`, name, description, tier, xp: TIER_XP[tier], family: 'MONEY', rule: { type: 'txn_count', n } });
 const vol = (amount: number, id: string, tier: Tier, name: string, description: string): Badge => ({ id, name, description, tier, xp: TIER_XP[tier], family: 'MONEY', rule: { type: 'volume', amount } });
+const act = (kind: string, n: number, id: string, tier: Tier, name: string, description: string): Badge => ({ id, name, description, tier, xp: TIER_XP[tier], family: 'MONEY', rule: { type: 'action_count', kind, n } });
 const mission = (id: string, name: string, description: string, tier: Tier, xp: number): Badge => ({ id, name, description, tier, xp, family: 'MISSION', rule: { type: 'mission' } });
 
 export const CATALOGUE: Badge[] = [
@@ -71,6 +74,15 @@ export const CATALOGUE: Badge[] = [
     vol(10_000, 'vol_10k', 'SILVER', 'Ten Thousand Club', 'K10,000 moved in and out.'),
     vol(100_000, 'vol_100k', 'GOLD', 'Six Figures', 'K100,000 moved in and out.'),
     vol(1_000_000, 'vol_1m', 'PLATINUM', 'Millionaire Mover', 'K1,000,000 moved in and out.'),
+    // Looking after your money in the app: logging, confirming, saving.
+    act('LOG', 1, 'act_log_1', 'BRONZE', 'First Entry', 'Log your first transaction by hand.'),
+    act('SAVE', 1, 'act_save_1', 'BRONZE', 'First Saving', 'Add money to a savings goal.'),
+    act('CONFIRM', 1, 'act_confirm_1', 'BRONZE', 'Confirmed', 'Confirm a captured transaction.'),
+    act('LOG', 25, 'act_log_25', 'SILVER', 'Record Keeper', 'Log 25 transactions by hand.'),
+    act('CONFIRM', 20, 'act_confirm_20', 'SILVER', 'Tidy Books', 'Confirm 20 captured transactions.'),
+    act('SAVE', 5, 'act_save_5', 'SILVER', 'Steady Saver', 'Add to your savings 5 times.'),
+    act('SAVE', 25, 'act_save_25', 'GOLD', 'Saving Habit', 'Add to your savings 25 times.'),
+    mission('tiny_start', 'Tiny Start', 'Save on 7 different days with the Tiny Start challenge.', 'SILVER', 100),
 ];
 const BY_ID = new Map(CATALOGUE.map((b) => [b.id, b]));
 
@@ -82,11 +94,26 @@ export class ProgressError extends Error {
 export const lusakaDay = (now = new Date()): string => new Date(now.getTime() + 2 * 3600_000).toISOString().slice(0, 10);
 const dayBefore = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86400_000).toISOString().slice(0, 10);
 
-/** The streak after activity on `today`, given what was stored. Same day: unchanged. The day after: one more. Anything else: starts again at 1. */
-export function nextStreak(prev: { streak: number; best: number; days: number; last: string | null }, today: string) {
-    if (prev.last === today) return { streak: prev.streak, best: prev.best, days: prev.days, changed: false };
-    const streak = prev.last && prev.last === dayBefore(today) ? prev.streak + 1 : 1;
-    return { streak, best: Math.max(prev.best, streak), days: prev.days + 1, changed: true };
+/** Freezes: a missed day can be covered by one. You start with one, earn another every 7 days, and hold at most two. */
+export const MAX_FREEZES = 2;
+const daysBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86400_000).toISOString().slice(0, 10);
+
+/**
+ * The streak after activity on `today`, given what was stored. Same day: unchanged. The day after: one more. One missed day with a freeze in
+ * hand: the freeze is spent and the streak carries on. Anything else: starts again at 1. (`freezes` is optional so older callers behave as before.)
+ */
+export function nextStreak(prev: { streak: number; best: number; days: number; last: string | null; freezes?: number }, today: string) {
+    const freezes = prev.freezes ?? 0;
+    if (prev.last === today) return { streak: prev.streak, best: prev.best, days: prev.days, freezes, changed: false, freezeUsed: false, freezeEarned: false, restarted: false };
+    let streak = 1, left = freezes, freezeUsed = false, restarted = false;
+    if (prev.last) {
+        if (prev.last === dayBefore(today)) streak = prev.streak + 1;
+        else if (prev.last === daysBefore(today, 2) && left > 0) { streak = prev.streak + 1; left -= 1; freezeUsed = true; }
+        else restarted = prev.streak > 0;
+    }
+    let freezeEarned = false;
+    if (streak % 7 === 0 && left < MAX_FREEZES) { left += 1; freezeEarned = true; }
+    return { streak, best: Math.max(prev.best, streak), days: prev.days + 1, freezes: left, changed: true, freezeUsed, freezeEarned, restarted };
 }
 
 /** Which page-visit badges opening `path` earns (a path matches itself and anything under it; '/' only the home page). */
@@ -96,8 +123,10 @@ export function visitBadgesFor(path: string): Badge[] {
 }
 
 /** The badges that the numbers alone earn (streak and money). */
-export function badgesFromStats(stats: { streak: number; txnCount: number; volume: number }): Badge[] {
-    return CATALOGUE.filter((b) => (b.rule.type === 'streak' && stats.streak >= b.rule.days) || (b.rule.type === 'txn_count' && stats.txnCount >= b.rule.n) || (b.rule.type === 'volume' && stats.volume >= b.rule.amount));
+export function badgesFromStats(stats: { streak: number; txnCount: number; volume: number; actions?: Record<string, number> }): Badge[] {
+    const actions = stats.actions ?? {};
+    return CATALOGUE.filter((b) => (b.rule.type === 'streak' && stats.streak >= b.rule.days) || (b.rule.type === 'txn_count' && stats.txnCount >= b.rule.n) || (b.rule.type === 'volume' && stats.volume >= b.rule.amount)
+        || (b.rule.type === 'action_count' && num(actions[b.rule.kind]) >= b.rule.n));
 }
 
 export function levelFor(xp: number) {
@@ -119,15 +148,17 @@ async function moneyStats(orgId: string | null): Promise<{ txnCount: number; vol
     return { txnCount: num(row?.txn_count), volume: num(row?.volume) };
 }
 
-/** Counts today as an active day and updates the streak. */
-async function touch(userId: string): Promise<{ streak: number; best: number; days: number }> {
+/** Counts today as an active day and updates the streak. With `kind`, also counts that action (LOG, CONFIRM, SAVE, CHECKIN) toward the action badges. */
+async function touch(userId: string, kind?: string) {
     const today = lusakaDay();
-    const { data: row } = await supabase.from('user_progress').select('streak, best_streak, active_days, last_active').eq('user_id', userId).maybeSingle();
-    const next = nextStreak({ streak: num(row?.streak), best: num(row?.best_streak), days: num(row?.active_days), last: row?.last_active ?? null }, today);
-    if (next.changed) {
-        await supabase.from('user_progress').upsert({ user_id: userId, streak: next.streak, best_streak: next.best, active_days: next.days, last_active: today, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    const { data: row } = await supabase.from('user_progress').select('streak, best_streak, active_days, last_active, freezes, counts').eq('user_id', userId).maybeSingle();
+    const next = nextStreak({ streak: num(row?.streak), best: num(row?.best_streak), days: num(row?.active_days), last: row?.last_active ?? null, freezes: row ? num(row.freezes) : 1 }, today);
+    const counts: Record<string, number> = { ...((row?.counts as Record<string, number>) ?? {}) };
+    if (kind) counts[kind] = num(counts[kind]) + 1;
+    if (next.changed || kind) {
+        await supabase.from('user_progress').upsert({ user_id: userId, streak: next.streak, best_streak: next.best, active_days: next.days, last_active: today, freezes: next.freezes, counts, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     }
-    return { streak: next.streak, best: next.best, days: next.days };
+    return { streak: next.streak, best: next.best, days: next.days, freezes: next.freezes, counts, changed: next.changed, freezeUsed: next.freezeUsed, freezeEarned: next.freezeEarned, restarted: next.restarted };
 }
 
 /** Records badges; returns only the ones that were new (a badge is earned once). Gold and platinum badges also gift points. */
@@ -147,13 +178,20 @@ async function award(userId: string, badges: Badge[]): Promise<Badge[]> {
     return fresh;
 }
 
+/** Awards a guided-mission badge by id (e.g. when a challenge finishes). Returns it if it was new. */
+export async function awardMission(userId: string, id: string): Promise<Badge | null> {
+    const b = BY_ID.get(id);
+    if (!b || b.rule.type !== 'mission') return null;
+    return (await award(userId, [b]))[0] ?? null;
+}
+
 export type ProgressEvent = { type: 'visit'; path: string } | { type: 'mission'; id: string };
 
 /** Everything the apps show: level, XP, points, credit, streak and every badge with whether it is earned and how close the person is. */
 export async function snapshot(userId: string, orgId: string | null) {
     const [{ data: earned }, { data: prog }, { data: ledger }, money] = await Promise.all([
         supabase.from('user_badges').select('badge_id, tier, xp, earned_at').eq('user_id', userId),
-        supabase.from('user_progress').select('streak, best_streak, active_days, last_active').eq('user_id', userId).maybeSingle(),
+        supabase.from('user_progress').select('streak, best_streak, active_days, last_active, freezes, counts').eq('user_id', userId).maybeSingle(),
         supabase.from('user_points_ledger').select('kind, points, xp_spent, credit, reason, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(200),
         moneyStats(orgId),
     ]);
@@ -166,12 +204,15 @@ export async function snapshot(userId: string, orgId: string | null) {
     const credit = Math.round((ledger ?? []).reduce((s: number, l: any) => s + num(l.credit), 0) * 100) / 100;
     // A streak that has lapsed (last activity before yesterday) no longer counts as current.
     const today = lusakaDay();
-    const live = prog?.last_active === today || prog?.last_active === dayBefore(today);
+    const freezes = prog ? num(prog.freezes) : 1;
+    const live = prog?.last_active === today || prog?.last_active === dayBefore(today) || (prog?.last_active === daysBefore(today, 2) && freezes > 0);
     const streakNow = live ? num(prog?.streak) : 0;
+    const actionCounts = (prog?.counts as Record<string, number>) ?? {};
     const progressOf = (b: Badge): { have: number; need: number } | null =>
         b.rule.type === 'streak' ? { have: Math.min(streakNow, b.rule.days), need: b.rule.days }
         : b.rule.type === 'txn_count' ? { have: Math.min(money.txnCount, b.rule.n), need: b.rule.n }
-        : b.rule.type === 'volume' ? { have: Math.min(Math.round(money.volume), b.rule.amount), need: b.rule.amount } : null;
+        : b.rule.type === 'volume' ? { have: Math.min(Math.round(money.volume), b.rule.amount), need: b.rule.amount }
+        : b.rule.type === 'action_count' ? { have: Math.min(num(actionCounts[b.rule.kind]), b.rule.n), need: b.rule.n } : null;
     return {
         level: levelFor(xp),
         xp,
@@ -180,7 +221,7 @@ export async function snapshot(userId: string, orgId: string | null) {
         nextConvertOn: convertedThisMonth ? firstOfNextMonth() : null,
         points,
         credit,
-        streak: { current: streakNow, best: num(prog?.best_streak), activeDays: num(prog?.active_days) },
+        streak: { current: streakNow, best: num(prog?.best_streak), activeDays: num(prog?.active_days), freezes, doneToday: prog?.last_active === today, atRisk: live && prog?.last_active !== today },
         money,
         rates: { xpPerPoint: XP_PER_POINT, pointsPerKwacha: POINTS_PER_KWACHA, giftPoints: GIFT_POINTS },
         badges: CATALOGUE.map((b) => ({ id: b.id, name: b.name, description: b.description, tier: b.tier, xp: b.xp, family: b.family, earned: earnedMap.has(b.id), earnedAt: earnedMap.get(b.id)?.earned_at ?? null, progress: progressOf(b), gift: GIFT_POINTS[b.tier] })),
@@ -201,6 +242,28 @@ export async function record(userId: string, orgId: string | null, event?: Progr
     }
     const fresh = await award(userId, earnedNow);
     return { newlyEarned: fresh.map((b) => ({ id: b.id, name: b.name, tier: b.tier, xp: b.xp, gift: GIFT_POINTS[b.tier] })), ...(await snapshot(userId, orgId)) };
+}
+
+/**
+ * Something good happened with the person's money in the app: they logged, confirmed, saved or checked in. Counts the day (streak, with
+ * freezes), counts the action, awards whatever badges that earns (and `extraMissions`, e.g. a finished challenge), and says whether XP carried
+ * them to a new level. XP is only ever badge XP, so there is one system and nothing to drift.
+ */
+export async function recordActivity(userId: string, orgId: string | null, kind: string, extraMissions: string[] = []) {
+    const { data: before } = await supabase.from('user_badges').select('xp').eq('user_id', userId);
+    const xpBefore = (before ?? []).reduce((t: number, e: any) => t + num(e.xp), 0);
+    const s = await touch(userId, kind);
+    const money = await moneyStats(orgId);
+    const earnedNow: Badge[] = badgesFromStats({ streak: s.streak, txnCount: money.txnCount, volume: money.volume, actions: s.counts });
+    for (const id of extraMissions) { const m = BY_ID.get(id); if (m && m.rule.type === 'mission') earnedNow.push(m); }
+    const fresh = await award(userId, earnedNow);
+    const xpAfter = xpBefore + fresh.reduce((t, b) => t + b.xp, 0);
+    return {
+        activity: { extended: s.changed, freezeUsed: s.freezeUsed, freezeEarned: s.freezeEarned, restarted: s.restarted },
+        levelUp: levelFor(xpAfter).level > levelFor(xpBefore).level,
+        newlyEarned: fresh.map((b) => ({ id: b.id, name: b.name, tier: b.tier, xp: b.xp, gift: GIFT_POINTS[b.tier] })),
+        ...(await snapshot(userId, orgId)),
+    };
 }
 
 /** Turns XP into points (XP_PER_POINT XP each), once a calendar month. Done in the database under a lock so two taps can't spend the same XP twice. */

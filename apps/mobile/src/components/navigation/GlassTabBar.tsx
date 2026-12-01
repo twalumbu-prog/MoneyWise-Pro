@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { colors } from '../../theme/tokens';
+import { hasLiquidGlass } from '../../theme/platform';
+
+export const PILL_HEIGHT = 62;
+const SIDE = 14;
+const PAD = 4;
+const LENS_INSET = 5; // the active bubble sits inside the pill
+const LENS_RADIUS = 24;
+const GAP = 14;
+
+/** Space the floating bar covers at the bottom of a screen: add it to bottom padding so nothing hides behind it. */
+export function useTabBarSpace() {
+    const insets = useSafeAreaInsets();
+    // Android's Material bar sits below the content, so nothing to leave. iOS 26's system bar floats over it (~70 + safe area).
+    if (Platform.OS === 'android') return 0;
+    if (hasLiquidGlass()) return Math.max(insets.bottom, 12) + 70;
+    return PILL_HEIGHT + 4 + Math.max(insets.bottom, GAP);
+}
+
+let liquid = false;
+try { liquid = Platform.OS === 'ios' && isLiquidGlassAvailable(); } catch { liquid = false; }
+
+/** Glass surface: Liquid Glass on iOS 26+, frosted blur on older iOS and web, translucent white on Android. */
+function Surface({ style, lens }: { style?: StyleProp<ViewStyle>; lens?: boolean }) {
+    if (liquid) {
+        return <GlassView glassEffectStyle={lens ? 'clear' : 'regular'} colorScheme="light" isInteractive={!!lens} tintColor={lens ? 'rgba(255,255,255,0.35)' : undefined} style={style} />;
+    }
+    if (Platform.OS === 'android') {
+        return <View style={[style, { backgroundColor: lens ? 'rgba(11,87,208,0.10)' : 'rgba(255,255,255,0.35)' }]} />;
+    }
+    return (
+        <View style={[style, { overflow: 'hidden' }]}>
+            <BlurView intensity={lens ? 40 : 35} tint="systemUltraThinMaterialLight" style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: lens ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.06)' }]} />
+        </View>
+    );
+}
+
+/** Icon + label that pop a little when their tab becomes the active one. */
+function Pop({ focused, children }: { focused: boolean; children: ReactNode }) {
+    const scale = useRef(new Animated.Value(focused ? 1 : 0.94)).current;
+    const lift = useRef(new Animated.Value(focused ? -1 : 0)).current;
+    useEffect(() => {
+        Animated.parallel([
+            Animated.spring(scale, { toValue: focused ? 1.08 : 0.94, useNativeDriver: true, damping: 7, stiffness: 220, mass: 0.7 }),
+            Animated.spring(lift, { toValue: focused ? -1.5 : 0, useNativeDriver: true, damping: 12, stiffness: 200 }),
+        ]).start(() => {
+            if (focused) Animated.spring(scale, { toValue: 1, useNativeDriver: true, damping: 14, stiffness: 180 }).start();
+        });
+    }, [focused, scale, lift]);
+    return <Animated.View style={{ alignItems: 'center', gap: 3, transform: [{ scale }, { translateY: lift }] }}>{children}</Animated.View>;
+}
+
+/**
+ * A floating glass pill with a raised glass bubble behind the active tab that slides between tabs — the iOS 26 tab bar look.
+ * Hidden tabs (href: null) are skipped; icons and titles come from each screen's options.
+ */
+export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+    const insets = useSafeAreaInsets();
+    const [width, setWidth] = useState(0);
+    const x = useRef(new Animated.Value(0)).current;
+    const stretch = useRef(new Animated.Value(1)).current;
+    const placed = useRef(false);
+    const [kb, setKb] = useState(false);
+    useEffect(() => {
+        const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+        const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+        return () => { show.remove(); hide.remove(); };
+    }, []);
+
+    const visible = state.routes
+        .map((route, index) => ({ route, index }))
+        .filter(({ route }) => {
+            const s = StyleSheet.flatten(descriptors[route.key]?.options?.tabBarItemStyle) as ViewStyle | undefined;
+            return s?.display !== 'none';
+        });
+    const itemW = width && visible.length ? (width - PAD * 2) / visible.length : 0;
+    const activeSlot = Math.max(0, visible.findIndex(({ index }) => index === state.index));
+
+    useEffect(() => {
+        if (!itemW) return;
+        // First layout: jump into place. After that: slide, and stretch like a drop of liquid while moving.
+        if (!placed.current) { x.setValue(activeSlot * itemW); placed.current = true; return; }
+        Animated.spring(x, { toValue: activeSlot * itemW, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.9 }).start();
+        Animated.sequence([
+            Animated.timing(stretch, { toValue: 1.22, duration: 130, useNativeDriver: true }),
+            Animated.spring(stretch, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 160 }),
+        ]).start();
+    }, [activeSlot, itemW, x, stretch]);
+
+    if (kb) return null;
+    const focusedStyle = StyleSheet.flatten(descriptors[state.routes[state.index].key]?.options?.tabBarStyle) as ViewStyle | undefined;
+    if (focusedStyle?.display === 'none') return null;
+    return (
+        <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, GAP) }]} pointerEvents="box-none">
+            <View style={styles.pill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+                <View style={styles.shadow} pointerEvents="none">
+                    <Surface style={styles.fill} />
+                </View>
+
+                {itemW > 0 && (
+                    <Animated.View pointerEvents="none" style={[styles.lens, { width: itemW, transform: [{ translateX: x }, { scaleX: stretch }] }]}>
+                        <Surface lens style={styles.lensFill} />
+                    </Animated.View>
+                )}
+
+                <View style={styles.row}>
+                    {visible.map(({ route, index }) => {
+                        const { options } = descriptors[route.key];
+                        const focused = state.index === index;
+                        const color = focused ? colors.blue : colors.textFaint;
+                        const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : options.title ?? route.name;
+                        return (
+                            <Pressable
+                                key={route.key}
+                                accessibilityRole="button"
+                                accessibilityState={focused ? { selected: true } : {}}
+                                accessibilityLabel={label}
+                                style={[styles.item, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                                onPress={() => {
+                                    const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                                    if (!focused && !e.defaultPrevented) navigation.navigate(route.name, route.params);
+                                }}
+                                onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+                            >
+                                <Pop focused={focused}>
+                                    {options.tabBarIcon?.({ focused, color, size: 24 })}
+                                    <Text numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>
+                                </Pop>
+                            </Pressable>
+                        );
+                    })}
+                </View>
+            </View>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SIDE, backgroundColor: 'transparent' },
+    pill: { height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2 },
+    shadow: {
+        ...StyleSheet.absoluteFillObject,
+        borderRadius: PILL_HEIGHT / 2,
+        shadowColor: '#0B1B3A',
+        shadowOpacity: 0,
+        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 0,
+    },
+    fill: { ...StyleSheet.absoluteFillObject, borderRadius: PILL_HEIGHT / 2, overflow: 'hidden' },
+    lens: { position: 'absolute', left: PAD, top: LENS_INSET, bottom: LENS_INSET },
+    lensFill: { flex: 1, borderRadius: LENS_RADIUS, overflow: 'hidden' },
+    row: { flex: 1, flexDirection: 'row', paddingHorizontal: PAD },
+    item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+    label: { fontSize: 11, fontWeight: '600' },
+});

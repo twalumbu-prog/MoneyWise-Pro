@@ -446,7 +446,7 @@ export const ReportChartView: React.FC<ReportChartViewProps> = ({
 
             {/* Bottom Delta Card — Anchored at bottom with matching dark blue gradient */}
             <ExpoLinearGradient
-                colors={['#0F172A', '#172554']}
+                colors={['#0B57D0', '#0842A0']}
                 start={{ x: 1, y: 0 }}
                 end={{ x: 0, y: 1 }}
                 style={styles.deltaCard}

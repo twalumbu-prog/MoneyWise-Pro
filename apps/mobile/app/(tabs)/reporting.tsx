@@ -27,6 +27,7 @@ import { ReportChartView, type ChartTimeframe, type TrendPoint } from '../../src
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
+import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
 function buildChartPeriods(tf: ChartTimeframe): { startDate: string; endDate: string; label: string; shortLabel: string }[] {
     const periods: { startDate: string; endDate: string; label: string; shortLabel: string }[] = [];
@@ -148,6 +149,7 @@ function budgetBarColor(accountType: string, pct: number): string {
 }
 
 export default function ReportingScreen() {
+    const barSpace = useTabBarSpace();
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const queryClient = useQueryClient();
@@ -369,7 +371,7 @@ export default function ReportingScreen() {
                 const dx = e.nativeEvent.pageX - s0.x, dy = e.nativeEvent.pageY - s0.y;
                 if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPeriod(dx > 0 ? -1 : 1);
             }}
-            contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12 }]}
+            contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}
             refreshControl={
                 <RefreshControl refreshing={refreshing || isRefetching} onRefresh={onRefresh} tintColor={colors.blue} />
             }
@@ -416,7 +418,7 @@ export default function ReportingScreen() {
                     <>
                         {/* Dark Gradient Hero Card (NO percentage change on this card) */}
                         <LinearGradient
-                            colors={['#0F172A', '#172554']}
+                            colors={['#0B57D0', '#0842A0']}
                             start={{ x: 1, y: 0 }}
                             end={{ x: 0, y: 1 }}
                             style={styles.hero}
@@ -787,17 +789,17 @@ const styles = StyleSheet.create({
     },
     segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     segmentTextActive: { color: colors.text },
-    hero: { borderRadius: 18, padding: 20, minHeight: 100, overflow: 'hidden' },
+    hero: { borderRadius: 24, paddingHorizontal: 22, paddingVertical: 20, minHeight: 100, overflow: 'hidden' },
     heroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    heroLabel: { fontFamily: fonts.bodyBold, fontSize: 11, color: '#94A3B8', letterSpacing: 0.8 },
-    heroValue: { fontFamily: fonts.bodyBold, fontSize: 32, color: '#FFFFFF', marginTop: 6 },
+    heroLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.6 },
+    heroValue: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', marginTop: 8, letterSpacing: -0.5 },
     heroChevronWrap: {
-        width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255, 255, 255, 0.15)',
+        width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255, 255, 255, 0.22)',
         alignItems: 'center', justifyContent: 'center',
     },
     stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-    stepTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 15, color: colors.navy },
+    stepTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },
     toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
     periodBtn: {
         flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14,
@@ -811,7 +813,7 @@ const styles = StyleSheet.create({
     },
     periodOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: radius.md },
     dateRangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    dateRangeText: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.navy },
+    dateRangeText: { fontFamily: fonts.bodyBold, fontSize: 18, color: '#000000' },
     clearFilterBtn: { padding: 4 },
     toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     iconPillBtn: {
@@ -828,7 +830,7 @@ const styles = StyleSheet.create({
     groupName: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
     countBadge: { backgroundColor: colors.canvasAlt, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.pill },
     countBadgeText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textMuted },
-    groupTotal: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.navy, marginTop: 2 },
+    groupTotal: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#000000', marginTop: 2 },
     progressTrack: { height: 4, borderRadius: 2, backgroundColor: colors.canvasAlt, marginTop: 10, overflow: 'hidden' },
     progressFill: { height: '100%', backgroundColor: colors.blue, borderRadius: 2 },
     progressOver: { backgroundColor: colors.danger },

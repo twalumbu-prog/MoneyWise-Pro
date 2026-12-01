@@ -19,6 +19,7 @@ import { useMobileMoneyCollection } from '../../hooks/useMobileMoneyCollection';
 import { MobileMoneyNumberField, useMomoHolder } from '../payments/MobileMoneyNumberField';
 import { SheetModal } from '../SheetModal';
 import { usePartnerApproval, ApprovalWaiting, needsApproval } from '../../hooks/usePartnerApproval';
+import { celebrate } from '../../engagement/celebrate';
 
 /* ── Shared bottom sheet ─────────────────────────────────────────────────── */
 
@@ -232,6 +233,18 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
  * declined handling, resume, "check payment status"), and every kind records a contribution so
  * the server can settle it on its own if the app is closed before Lenco confirms.
  */
+/** Feedback for adding to a goal: a plain "Saved", or a bigger moment when it crosses 25, 50, 75 or 100% of the target. */
+function celebrateSaving(item: SavingsItem, value: number) {
+    const target = item.targetAmount;
+    const crossed = target ? [1, 0.75, 0.5, 0.25].find((t) => item.balance / target < t && (item.balance + value) / target >= t) : undefined;
+    celebrate({
+        tier: 'burst',
+        title: crossed === 1 ? 'Goal reached! 🎉' : crossed ? `${Math.round(crossed * 100)}% of ${item.name}` : 'Saved',
+        detail: crossed === 1 ? `${item.name} is fully funded` : `${formatKwacha(value)} into ${item.name}`,
+        activity: 'SAVE',
+    });
+}
+
 export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | null; onClose: () => void; onDone: () => void }> = ({ visible, item, onClose, onDone }) => {
     const qc = useQueryClient();
     const isOwner = item?.role === 'OWNER';
@@ -279,11 +292,12 @@ export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | nul
         try {
             if (isOwner) {
                 await savingsService.deposit(item.id, value, selected.id);
+                celebrateSaving(item, value);
                 setStage('done');
             } else {
                 // A member's wallet is in a different organization from the group's: a real Lenco transfer.
                 const r = await savingsService.memberDeposit(item.id, value, selected.id);
-                if (r.status === 'CONFIRMED') setStage('done');
+                if (r.status === 'CONFIRMED') { celebrateSaving(item, value); setStage('done'); }
                 else if (r.status === 'PENDING') {
                     setError('Your transfer is on its way. It can take a minute to confirm — it will show in the group once it lands.');
                     refreshLists();

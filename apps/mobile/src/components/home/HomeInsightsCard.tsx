@@ -29,7 +29,7 @@ type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest
 
 /**
  * The Home information card. One white card whose header (title + "See more") follows the slide on show:
- * To do (only when transactions are waiting to be booked or a balance needs checking) → Financial Overview → Updates → Savings → Coming up → Investments (only when the person has invested). The card keeps the
+ * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Updates → Savings → Investments (only when the person has invested). The card keeps the
  * height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, like the highlights on
  * Reporting, and stops for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
  */
@@ -62,10 +62,11 @@ export const HomeInsightsCard: React.FC = () => {
     const slides = useMemo(() => {
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
             ...(hasToDo ? [{ key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> }] : []),
+            // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
+            { key: 'upcoming', title: 'Coming up', route: '/schedules', node: <UpcomingSlide /> },
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
             { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },
-            { key: 'upcoming', title: 'Coming up', route: '/schedules', node: <UpcomingSlide /> },
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         return list;

@@ -12,6 +12,8 @@ import { sendWeeklyProgress, sendDailyProgress } from '../services/progressPush.
 import { runNudgeEmails } from '../services/nudgeEmail.service';
 import { sendInflowDigests } from '../services/inflowDigest.service';
 import { runPartnerSavingsNudges } from '../services/couple.service';
+import { runCategorizationSweep } from '../services/categorizationSweep.service';
+import { runStreakReminders } from '../services/engagement.service';
 import { checkMetaTokens, purgeOldEvidence } from '../services/capture/capture.maintenance';
 
 /**
@@ -242,6 +244,10 @@ export const progressWeekly = cronTask('ProgressWeekly', () => sendWeeklyProgres
 export const progressDaily = cronTask('ProgressDaily', () => sendDailyProgress(45_000));
 // POST /cron/inflow-digest — 19:00 Lusaka: one email summarising the day's deposits for people who were over the daily email cap.
 export const inflowDigest = cronTask('InflowDigest', async () => { const r = await sendInflowDigests({ budgetMs: 45_000 }); return { orgs: r.orgs, sent: r.sent, skipped: r.skipped, errors: r.errors }; });
+// POST /cron/categorization-sweep — nightly: re-checks catch-all and uncategorised entries in personal workspaces and moves the confident ones.
+export const categorizationSweep = cronTask('CategorizationSweep', async () => { const r = await runCategorizationSweep({ budgetMs: 45_000 }); return { orgs: r.orgs, looked: r.looked, moved: r.moved, suggested: r.suggested, errors: r.errors }; });
+// POST /cron/streak-reminder — 18:00 Lusaka: a gentle nudge to keep a streak of 2+ days going.
+export const streakReminder = cronTask('StreakReminder', async () => { const r = await runStreakReminders(45_000); return { checked: r.checked, sent: r.sent, errors: r.errors }; });
 export const partnerNudges = cronTask('PartnerNudges', async () => { const r = await runPartnerSavingsNudges(45_000); return { checked: r.checked, sent: r.sent, errors: r.errors }; });
 // POST /cron/nudge-emails — 07:00 Lusaka: personal nudge emails (bills due, setup steps, Sunday progress, Friday team recap).
 export const nudgeEmails = cronTask('NudgeEmails', async () => {

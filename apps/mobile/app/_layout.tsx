@@ -23,6 +23,7 @@ import { useOfflineSync } from '../src/hooks/useOfflineSync';
 import { OfflineIndicator } from '../src/components/OfflineIndicator';
 import { useNotificationNavigation } from '../src/hooks/useNotificationNavigation';
 import { useBadgeSync } from '../src/hooks/useBadgeSync';
+import { CelebrationHost } from '../src/engagement/CelebrationHost';
 import { useMomoCaptureFlush } from '../src/hooks/useMomoCaptureFlush';
 import { AppLockProvider } from '../src/context/AppLockContext';
 import { SendResultHost } from '../src/components/payments/SendResultHost';
@@ -132,6 +133,7 @@ export default function RootLayout() {
                     <StatusBar style="dark" />
                     <KeyboardDoneBar />
                     <SendResultHost />
+                    <CelebrationHost />
                     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="(auth)" />

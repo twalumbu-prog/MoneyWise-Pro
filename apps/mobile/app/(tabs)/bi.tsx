@@ -17,6 +17,7 @@ import { AutomationsTab } from '../../src/components/automations/AutomationsTab'
 import { uploadToBucket } from '../../src/lib/uploads';
 import { useAuth } from '../../src/context/AuthContext';
 import { colors, fonts } from '../../src/theme/tokens';
+import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
 const uid = () => Math.random().toString(36).slice(2);
 const NEW_AUTOMATION_PROMPT =
@@ -46,6 +47,7 @@ interface PendingApproval {
  * instead — same line web uses).
  */
 export default function BiScreen() {
+    const barSpace = useTabBarSpace();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation();
     const { organizationId, userRole } = useAuth();
@@ -250,7 +252,7 @@ export default function BiScreen() {
     return (
         // The tab bar hides while the keyboard is up, so the screen reaches the bottom edge: lift the whole
         // layout by exactly the keyboard's height and the composer (with Send) rides right on top of it.
-        <View style={[styles.root, { paddingBottom: kbHeight }]}>
+        <View style={[styles.root, { paddingBottom: kbHeight || barSpace }]}>
             {inChat ? (
                 <View style={[styles.chatHeader, { paddingTop: insets.top + 12 }]}>
                     <Pressable onPress={newChat} hitSlop={10} accessibilityLabel="Back to Intelligence">

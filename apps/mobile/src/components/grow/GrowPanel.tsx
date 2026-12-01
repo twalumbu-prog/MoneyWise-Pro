@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { useSharedValue, useAnimatedProps, withTiming, withDelay, Easing } from 'react-native-reanimated';
 import {
-    View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, TextInput,
+    View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, TextInput, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -10,7 +10,9 @@ import { Settings, Target, CalendarCheck2, LineChart } from 'lucide-react-native
 import { monthLabelWithYear, monthsBetween, monthKeyOf } from 'core';
 import type { GrowPlan } from 'core';
 import { colors, fonts } from '../../theme/tokens';
-import { useGrowPlan, useGrowState } from './useGrow';
+import { useSystemTabBar } from '../../theme/platform';
+import { useTabBarSpace } from '../navigation/GlassTabBar';
+import { useGrowPlan, useGrowState, type GrowSource } from './useGrow';
 import { GrowChart, DRAW_MS } from './GrowChart';
 import { GrowMonthCards } from './GrowMonthCards';
 import { Legend, formatK, GROW_COLORS } from './growUi';
@@ -50,7 +52,10 @@ export function GrowPanel({ embedded = false }: { embedded?: boolean }) {
     const { plan, isLoading: planLoading } = useGrowPlan();
     const { openSettings } = useGrowSettings();
     // Home hides the tab bar while Grow shows, so the panel owns the bottom safe area itself.
-    const bottomInset = Math.max(insets.bottom, 12);
+    // The system tab bar (iOS 26) can't be hidden by Home's Grow tab, so leave room for it there.
+    const systemBar = useSystemTabBar();
+    const barSpace = useTabBarSpace();
+    const bottomInset = Math.max(insets.bottom, 12, systemBar ? barSpace : 0);
 
     return (
         <View style={styles.root}>
@@ -103,9 +108,10 @@ function CountUpAmount({ value, ready, style }: { value: number; ready: boolean;
     return <AnimatedTextInput editable={false} pointerEvents="none" underlineColorAndroid="transparent" animatedProps={props} style={style} defaultValue="K0" />;
 }
 
-function GrowDashboard({ plan, bottomInset }: { plan: GrowPlan; bottomInset: number }) {
+/** The net-worth chart and month cards for a plan. `source` reads someone else's shared numbers (a partner's Grow). */
+export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; bottomInset: number; source?: GrowSource }) {
     const { width } = useWindowDimensions();
-    const { state, isLoading, isError, isFetching, refetch } = useGrowState(plan);
+    const { state, isLoading, isError, isFetching, refetch } = useGrowState(plan, source);
     const [selected, setSelected] = useState<number | null>(null);
     const [chartH, setChartH] = useState(0);
 
@@ -132,6 +138,11 @@ function GrowDashboard({ plan, bottomInset }: { plan: GrowPlan; bottomInset: num
             <Text style={styles.goalLine} numberOfLines={1}>{goalText}</Text>
         </View>
     ), [currentNetWorth, isFetching, goalText]);
+
+    // The chart is drawn with Skia, which the web preview doesn't load: say so instead of crashing the screen.
+    if (Platform.OS === 'web') {
+        return <View style={styles.center}><Text style={styles.loadingText}>The Grow chart shows in the app, not the web preview.</Text></View>;
+    }
 
     if (isLoading || !state) {
         return (

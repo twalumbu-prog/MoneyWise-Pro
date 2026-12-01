@@ -114,7 +114,10 @@ export interface GrowState {
  * Pulls one reporting snapshot per elapsed plan month (plus the month before Month 1, for the baseline),
  * turns them into the four Grow buckets, and grades every month.
  */
-export function useGrowState(plan: GrowPlan | null) {
+/** Where the month rows come from when it isn't the signed-in person's own books (a partner's shared Grow). */
+export interface GrowSource { key: string; fetch: (months: string[]) => Promise<Record<string, GrowLedgerRow[]>> }
+
+export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
     const { organizationId } = useAuth();
     const today = new Date();
     const thisMonth = monthKeyOf(today);
@@ -130,7 +133,7 @@ export function useGrowState(plan: GrowPlan | null) {
     }, [plan, thisMonth]);
 
     const query = useQuery({
-        queryKey: ['grow-actuals', organizationId, elapsed.join(',')],
+        queryKey: ['grow-actuals', source?.key ?? organizationId, elapsed.join(',')],
         enabled: !!plan && elapsed.length > 0,
         staleTime: 60_000,
         networkMode: 'always',
@@ -139,8 +142,9 @@ export function useGrowState(plan: GrowPlan | null) {
             // One request for every month. Falls back to one report per month if the API predates the endpoint.
             let byKey: Record<string, GrowLedgerRow[]>;
             try {
-                byKey = await withTimeout(growService.actuals(elapsed), 30_000);
+                byKey = await withTimeout((source ? source.fetch(elapsed) : growService.actuals(elapsed)), 30_000);
             } catch (e: any) {
+                if (source) throw e;
                 if (e?.status !== 404 && e?.data?.status !== 404 && !/404|not found/i.test(String(e?.message))) throw e;
                 const todayIso = iso(new Date());
                 const snaps = await withTimeout(Promise.all(elapsed.map((k) => {

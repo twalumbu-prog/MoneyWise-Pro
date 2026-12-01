@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, X, Sparkles, Plus, AlertCircle, Pencil, CloudOff } from 'lucide-react-native';
-import { cashbookService, accountService } from 'core';
+import { cashbookService, accountService, formatKwacha } from 'core';
+import { celebrate } from '../src/engagement/celebrate';
 import type { ManualEntryResult } from 'core';
 import { AnimatedSegmented } from '../src/components/AnimatedTabs';
 import { BankAvatar } from '../src/components/BankAvatar';
@@ -80,6 +81,7 @@ export default function ManualEntryScreen() {
             }
         },
         onSuccess: (res) => {
+            celebrate({ tier: 'burst', title: direction === 'IN' ? 'Income logged' : 'Expense logged', detail: `${formatKwacha(Number(amount))}${'queued' in res ? ' · will send when you are online' : ''}`, activity: 'LOG' });
             if ('queued' in res) {
                 setSavedOffline({ amount: Number(amount), direction, wallet: wallets.find((w) => w.id === walletId)?.name ?? 'your account' });
                 return;

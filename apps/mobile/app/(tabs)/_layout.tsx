@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Tabs, Redirect, router } from 'expo-router';
+import { NativeTabs, Icon, Label, VectorIcon } from 'expo-router/unstable-native-tabs';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { takePendingPayLink } from '../../src/lib/pendingPayLink';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Navigation, TrendingUp, Menu, House } from 'lucide-react-native';
 import { isRequestorRole, onboardingService } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
@@ -9,6 +10,8 @@ import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { AstroidIcon } from '../../src/components/icons/AstroidIcon';
 import { WalletCardsIcon } from '../../src/components/icons/WalletCardsIcon';
 import { colors } from '../../src/theme/tokens';
+import { GlassTabBar } from '../../src/components/navigation/GlassTabBar';
+import { useSystemTabBar } from '../../src/theme/platform';
 
 /**
  * The five tabs, and the role rule, come straight from the web mobile nav in
@@ -18,11 +21,11 @@ import { colors } from '../../src/theme/tokens';
  */
 export default function TabsLayout() {
     const { userRole, session, loading, organizationId } = useAuth();
-    const insets = useSafeAreaInsets();
     const isRequestor = isRequestorRole(userRole);
     // A personal account's first tab is Home (the Inbox moves behind its bell); businesses keep the Inbox.
     const { isPersonal } = usePersonalAccount();
     const [needsOnboarding, setNeedsOnboarding] = useState(false);
+    const systemBar = useSystemTabBar();
 
     // A pay link that was opened before signing in: now that the person is in, open it.
     useEffect(() => {
@@ -56,8 +59,41 @@ export default function TabsLayout() {
     // Admin of an organization with incomplete onboarding must complete the wizard first.
     if (needsOnboarding) return <Redirect href="/onboarding" />;
 
+    // iOS 26 and Android: the system's own tab bar (real Liquid Glass on iOS 26, Material 3 on Android). Older iOS and the web preview
+    // keep our floating frosted bar.
+    if (systemBar) {
+        const home = isPersonal ? 'Home' : 'Inbox';
+        return (
+            <NativeTabs tintColor={colors.blue} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
+                <NativeTabs.Trigger name="index">
+                    <Label>{home}</Label>
+                    <Icon sf={isPersonal ? { default: 'house', selected: 'house.fill' } : { default: 'paperplane', selected: 'paperplane.fill' }}
+                        androidSrc={<VectorIcon family={MaterialIcons} name={isPersonal ? 'home' : 'send'} />} />
+                </NativeTabs.Trigger>
+                <NativeTabs.Trigger name="inbox" hidden />
+                <NativeTabs.Trigger name="wallet" hidden={isRequestor}>
+                    <Label>Wallet</Label>
+                    <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} androidSrc={<VectorIcon family={MaterialIcons} name="account-balance-wallet" />} />
+                </NativeTabs.Trigger>
+                <NativeTabs.Trigger name="bi" hidden={isRequestor}>
+                    <Label>Intelligence</Label>
+                    <Icon sf="sparkles" androidSrc={<VectorIcon family={MaterialIcons} name="auto-awesome" />} />
+                </NativeTabs.Trigger>
+                <NativeTabs.Trigger name="reporting">
+                    <Label>Reporting</Label>
+                    <Icon sf="chart.line.uptrend.xyaxis" androidSrc={<VectorIcon family={MaterialIcons} name="trending-up" />} />
+                </NativeTabs.Trigger>
+                <NativeTabs.Trigger name="menu">
+                    <Label>Menu</Label>
+                    <Icon sf="line.3.horizontal" androidSrc={<VectorIcon family={MaterialIcons} name="menu" />} />
+                </NativeTabs.Trigger>
+            </NativeTabs>
+        );
+    }
+
     return (
         <Tabs
+            tabBar={(props) => <GlassTabBar {...props} />}
             screenOptions={{
                 headerShown: false,
                 tabBarHideOnKeyboard: true,
@@ -67,13 +103,6 @@ export default function TabsLayout() {
                 animation: 'shift',
                 tabBarActiveTintColor: colors.blue,
                 tabBarInactiveTintColor: colors.textFaint,
-                tabBarStyle: {
-                    backgroundColor: colors.surface,
-                    borderTopColor: colors.border,
-                    height: 58 + insets.bottom,
-                    paddingTop: 8,
-                    paddingBottom: insets.bottom,
-                },
                 tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
             }}
         >

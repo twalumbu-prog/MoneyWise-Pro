@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
-import { computeFinancials } from '../controllers/report.controller';
+import { computeFinancials, growActualsFor } from '../controllers/report.controller';
+import { getGrowPlan } from './userPreferences.service';
+import { engagementService } from './engagement.service';
 import { cashbookService } from './cashbook.service';
 import { savingsService } from './savings.service';
 import { pushService } from './push.service';
@@ -292,25 +294,57 @@ export const coupleService = {
             id, kind: mine.couples.kind as PartnerKind, monthStart: month.start, monthKey: month.key,
             inviteCode: waiting ? (mine.couples.invite_code as string) : null, waitingForPartner: waiting,
             partnerName: partner ? (partner.display_name || 'Partner') : null,
-            me: { spendLevel: me.share_level as ShareLevel, incomeLevel: (me.income_level ?? 'HIDDEN') as ShareLevel, spent: myTotals?.spent ?? null, income: myTotals?.income ?? null },
-            partner: partner ? { spent: partnerTotals.spent, income: partnerTotals.income, spendShared: partner.share_level === 'TOTALS', incomeShared: partner.income_level === 'TOTALS' } : null,
+            me: { streakShared: !!me.streak_shared, growShared: !!me.grow_shared, spendLevel: me.share_level as ShareLevel, incomeLevel: (me.income_level ?? 'HIDDEN') as ShareLevel, spent: myTotals?.spent ?? null, income: myTotals?.income ?? null },
+            partner: partner ? { streakShared: !!partner.streak_shared, growShared: !!partner.grow_shared, spent: partnerTotals.spent, income: partnerTotals.income, spendShared: partner.share_level === 'TOTALS', incomeShared: partner.income_level === 'TOTALS' } : null,
             myItems: myItems.map((a) => ({ key: a.key, name: a.name, kind: a.kind, level: levelOf(userId, a.key), protected: a.kind === 'SAVINGS' && protectedIds.has(a.id), canProtect: a.kind === 'SAVINGS' && !!a.owned })),
             pendingForMe: await pendingFor(userId, id),
             partnerAccounts, partnerSavings,
+            // Both streaks, only when each person has chosen to show theirs. Yours is always yours to see.
+            streaks: partner ? await (async () => {
+                const mine = await engagementService.getStreak(userId).catch(() => null);
+                const theirs = partner.streak_shared ? await engagementService.getStreak(partner.user_id).catch(() => null) : null;
+                return {
+                    mine: mine ? { current: mine.current, doneToday: mine.doneToday } : null,
+                    partner: theirs ? { current: theirs.current, doneToday: theirs.doneToday, longest: theirs.longest } : null,
+                };
+            })() : null,
             checkin: { mine: myCheck ? { response: myCheck.response, action: myCheck.action ?? null } : null, partner: theirCheck ? { response: theirCheck.response, action: theirCheck.action ?? null } : null },
         };
     },
 
     /** Spending and income totals: what this partner sees. */
-    async setShare(userId: string, id: string, patch: { spend?: unknown; income?: unknown }) {
+    async setShare(userId: string, id: string, patch: { spend?: unknown; income?: unknown; grow?: unknown; streak?: unknown }) {
         await membership(userId, id);
-        const update: Record<string, string> = {};
+        const update: Record<string, string | boolean> = {};
+        if (patch.streak !== undefined) { if (typeof patch.streak !== 'boolean') throw new CoupleError('VALIDATION', 'Choose whether to show your streak'); update.streak_shared = patch.streak; }
+        if (patch.grow !== undefined) { if (typeof patch.grow !== 'boolean') throw new CoupleError('VALIDATION', 'Choose whether to share your Grow'); update.grow_shared = patch.grow; }
         if (patch.spend !== undefined) { if (!SHARE_LEVELS.includes(patch.spend as ShareLevel)) throw new CoupleError('VALIDATION', 'Choose what to share'); update.share_level = patch.spend as string; }
         if (patch.income !== undefined) { if (!SHARE_LEVELS.includes(patch.income as ShareLevel)) throw new CoupleError('VALIDATION', 'Choose what to share'); update.income_level = patch.income as string; }
         if (Object.keys(update).length === 0) throw new CoupleError('VALIDATION', 'Nothing to change');
         const { error } = await supabase.from('couple_members').update(update).eq('couple_id', id).eq('user_id', userId);
         if (error) throw new Error(error.message);
         return { ok: true };
+    },
+
+    /** The partner's Grow plan, only when they have chosen to share it with you. */
+    async partnerGrow(userId: string, id: string) {
+        await membership(userId, id);
+        const { data: members } = await supabase.from('couple_members').select('user_id, display_name, organization_id, grow_shared').eq('couple_id', id);
+        const partner = (members ?? []).find((m: any) => m.user_id !== userId) as any;
+        if (!partner) throw new CoupleError('NOT_FOUND', 'Your partner has not joined yet', 404);
+        if (!partner.grow_shared) return { shared: false, plan: null as Record<string, any> | null };
+        return { shared: true, plan: await getGrowPlan(partner.user_id, partner.organization_id) };
+    },
+
+    /** The partner's month-by-month numbers for their Grow, same rows as their own Grow reads. Only when shared. */
+    async partnerGrowActuals(userId: string, id: string, months: string[]) {
+        await membership(userId, id);
+        const { data: members } = await supabase.from('couple_members').select('user_id, organization_id, grow_shared').eq('couple_id', id);
+        const partner = (members ?? []).find((m: any) => m.user_id !== userId) as any;
+        if (!partner || !partner.grow_shared) throw new CoupleError('FORBIDDEN', 'Your partner has not shared their Grow', 403);
+        const clean = months.filter((m) => /^d{4}-(0[1-9]|1[0-2])$/.test(m));
+        if (clean.length === 0 || clean.length > 72) throw new CoupleError('VALIDATION', 'months=YYYY-MM,... is required (at most 72)');
+        return { months: await growActualsFor(partner.organization_id, clean) };
     },
 
     /** What this partner sees of one wallet, account or savings goal of yours. HIDDEN removes the share. */

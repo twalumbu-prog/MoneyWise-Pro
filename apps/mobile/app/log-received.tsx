@@ -11,6 +11,7 @@ import { cashbookService, formatKwacha } from 'core';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { useGoBack } from '../src/hooks/useGoBack';
+import { celebrate } from '../src/engagement/celebrate';
 
 const ACCOUNT_TYPES = [
     { value: 'CASH', label: 'Cash' },
@@ -51,6 +52,7 @@ export default function LogReceivedScreen() {
                 accountType,
             }),
         onSuccess: () => {
+            celebrate({ tier: 'burst', title: 'Money received logged', detail: personName.trim() ? `From ${personName.trim()}` : undefined, activity: 'LOG' });
             qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
             safeBack();
         },

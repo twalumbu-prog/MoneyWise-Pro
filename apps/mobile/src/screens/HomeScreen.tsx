@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Inbox, CalendarDays, User, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings } from 'lucide-react-native';
+import { Inbox, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings } from 'lucide-react-native';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
 import { GrowPanel, useGrowSettings } from '../components/grow/GrowPanel';
 import { useDictation } from '../hooks/useDictation';
@@ -18,11 +18,17 @@ import { OtherServicesCard } from '../components/home/OtherServicesCard';
 import { ReceiveMoneySheet } from '../components/home/ReceiveMoneySheet';
 import { QuickAddMenu } from '../components/home/QuickAddSheet';
 import { cardShadow } from '../components/home/HomeCard';
+import { useAuth } from '../context/AuthContext';
+import { usePersonalOnboarding } from '../hooks/usePersonalOnboarding';
+import { usePersonalAccount } from '../hooks/usePersonalAccount';
+import { UserAvatar } from '../components/UserAvatar';
+import { StreakChip } from '../engagement/StreakChip';
 import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
 import { WalkthroughCard } from '../components/walkthrough/WalkthroughCard';
 import { FinishSetupCard } from '../components/onboarding/personal/FinishSetupCard';
 import { useAttentionCount } from '../hooks/useBadgeSync';
 import { queueAssistantPrompt } from '../lib/assistantHandoff';
+import { useTabBarSpace } from '../components/navigation/GlassTabBar';
 import { colors, fonts, radius } from '../theme/tokens';
 
 type HomeMode = 'home' | 'grow';
@@ -32,10 +38,17 @@ type HomeMode = 'home' | 'grow';
  * the other services, and a box to ask the Assistant anything. Grow: the net-worth plan. The header stays; only its title changes. The Inbox (requests and notifications) is behind the bell.
  */
 export function HomeScreen() {
+    const barSpace = useTabBarSpace();
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const qc = useQueryClient();
     const attention = useAttentionCount();
+    const { userName } = useAuth();
+    // The person's own picture: the photo or character they chose, else the sign-in photo, else their initial.
+    const { logoUrl } = usePersonalAccount();
+    const { state: profileState } = usePersonalOnboarding();
+    const myAvatar = logoUrl ?? profileState?.profile.avatarUrl ?? profileState?.profile.providerPhotoUrl ?? null;
+    const myName = [profileState?.profile.firstName, profileState?.profile.lastName].filter(Boolean).join(' ') || userName || 'You';
     const [receiveOpen, setReceiveOpen] = useState(false);
     const [quickAddOpen, setQuickAddOpen] = useState(false);
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -79,34 +92,25 @@ export function HomeScreen() {
         <KeyboardAvoidingView style={[styles.root, mode === 'grow' && { backgroundColor: '#FFFFFF' }, { paddingTop: insets.top }]} behavior="padding">
             <View style={styles.header}>
                 <Text style={styles.title}>{mode === 'grow' ? 'Grow' : '📮 Home'}</Text>
-                <View style={styles.actions}>
+                {/* One white pill: the actions, then the account avatar */}
+                <View style={styles.pill}>
+                    <StreakChip />
                     {mode === 'grow' ? (
-                        <>
-                            {/* Inbox goes; the Grow settings gear takes the calendar's place */}
-                            <View style={styles.iconSlot} />
-                            {growHasPlan ? (
-                                <Pressable style={styles.iconBtn} onPress={openGrowSettings} accessibilityRole="button" accessibilityLabel="Grow plan settings">
-                                    <Settings size={18} color={colors.textMuted} />
-                                </Pressable>
-                            ) : (
-                                <View style={styles.iconSlot} />
-                            )}
-                        </>
+                        growHasPlan ? (
+                            <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={openGrowSettings} accessibilityRole="button" accessibilityLabel="Grow plan settings">
+                                <Settings size={20} color={colors.textMuted} />
+                            </Pressable>
+                        ) : null
                     ) : (
                         <>
-                            <Pressable style={styles.iconBtn} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
-                                <Inbox size={18} color={colors.textMuted} />
-                                {attention > 0 && (
-                                    <View style={styles.badge}><Text style={styles.badgeText}>{attention > 99 ? '99+' : attention}</Text></View>
-                                )}
-                            </Pressable>
-                            <Pressable style={styles.iconBtn} onPress={() => router.push('/schedules')} accessibilityRole="button" accessibilityLabel="Schedules">
-                                <CalendarDays size={18} color={colors.textMuted} />
+                            <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
+                                <Inbox size={20} color={colors.textMuted} />
+                                {attention > 0 && <Text style={styles.pillCount}>{attention > 99 ? '99+' : attention}</Text>}
                             </Pressable>
                         </>
                     )}
-                    <Pressable style={styles.iconBtn} onPress={() => setAccountMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Account and Organizations">
-                        <User size={18} color={colors.textMuted} />
+                    <Pressable style={styles.avatarBtn} onPress={() => setAccountMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Account and Organizations">
+                        <UserAvatar url={myAvatar} name={myName} size={40} />
                     </Pressable>
                 </View>
             </View>
@@ -138,7 +142,7 @@ export function HomeScreen() {
             <View style={{ flex: 1 }}>
             <ScrollView
                 style={{ flex: 1 }}
-                contentContainerStyle={styles.scroll}
+                contentContainerStyle={[styles.scroll, { paddingBottom: 96 + barSpace }]}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
@@ -167,7 +171,7 @@ export function HomeScreen() {
                 <OtherServicesCard />
             </ScrollView>
 
-            <View style={styles.assistantWrap}>
+            <View style={[styles.assistantWrap, { bottom: barSpace }]}>
                 <View style={styles.assistant}>
                     <TextInput
                         style={styles.assistantInput}
@@ -197,7 +201,7 @@ export function HomeScreen() {
             </AnimatedTabContent>
 
             {/* The + and the bubble menu that grows out of it (Home only, not Grow) */}
-            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={88} />}
+            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 88} />}
             <ReceiveMoneySheet visible={receiveOpen} onClose={() => setReceiveOpen(false)} />
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
         </KeyboardAvoidingView>
@@ -221,6 +225,14 @@ const styles = StyleSheet.create({
     segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     segmentTextActive: { color: colors.text },
     // Exactly the Inbox page's header buttons: 40pt circles, hairline border, 18pt icon.
+    pill: {
+        flexDirection: 'row', alignItems: 'center', gap: 5, height: 48, paddingLeft: 8, paddingRight: 4, borderRadius: 24,
+        backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.06)',
+    },
+    pillBtn: { minWidth: 40, height: 40, borderRadius: 20, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+    pillBtnPressed: { backgroundColor: '#E4E4E7', transform: [{ scale: 0.95 }] },
+    pillCount: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.danger },
+    avatarBtn: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
     iconBtn: {
         width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface,
         borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center',
