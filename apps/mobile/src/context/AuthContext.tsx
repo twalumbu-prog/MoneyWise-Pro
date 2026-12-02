@@ -426,8 +426,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUserRole(data.user.role);
         setUserStatus(data.user.status);
         setOrganizationId(data.user.organization_id);
-        const targetOrg = userOrganizations.find((uo) => uo.organization?.id === orgId);
-        setOrganizationName(targetOrg?.organization?.name || 'Selected Organization');
+        // Find the workspace's name. Straight after signing in this function runs before the list in state has been
+        // updated (it still holds the empty one it was created with), so fall back to loading the list. Never store
+        // a made-up name: "Selected Organization" carries neither "workspace" nor "personal", so the whole app took a
+        // personal account for a business one (no Categorize card, no warning signs) until the name was next reloaded.
+        let targetOrg = userOrganizations.find((uo) => uo.organization?.id === orgId);
+        if (!targetOrg?.organization?.name) {
+            const fresh = await refreshUserOrganizations();
+            targetOrg = fresh.find((uo) => uo.organization?.id === orgId);
+        }
+        const targetName = targetOrg?.organization?.name;
+        // Unknown beats wrong: with no name found, show none (the next profile load fills it in), not the old workspace's.
+        setOrganizationName(targetName ?? null);
     };
 
     const signOut = async () => {

@@ -10,8 +10,12 @@ export const TEXT = 12;
 export const SUB = 10;
 
 export const slideStyles = StyleSheet.create({
-    /** Fills the card whatever the slide height, spreading the rows evenly so every slide fills the box the same way. */
-    body: { flex: 1, justifyContent: 'space-between', gap: ROW_GAP },
+    /**
+     * Fills the card whatever the slide height, with the rows stacked from the top at a fixed gap. (It used to be
+     * `space-between`: the card is as tall as its tallest slide, so on a shorter slide the leftover height was spread
+     * between the rows and the last one dropped to the bottom, leaving a hole in the middle.)
+     */
+    body: { flex: 1, justifyContent: 'flex-start', gap: ROW_GAP },
     centre: { minHeight: SLIDE_MIN_HEIGHT - 8, alignItems: 'center', justifyContent: 'center', gap: 6 },
     empty: { fontFamily: fonts.body, fontSize: 13, color: colors.textFaint, textAlign: 'center', lineHeight: 18 },
     emptyTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000', textAlign: 'center' },

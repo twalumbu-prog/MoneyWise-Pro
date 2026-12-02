@@ -20,11 +20,19 @@ const AstroidIcon: React.FC<{ size?: number; color?: string }> = ({ size = 13, c
 );
 
 export default function EntryDetailScreen() {
-    const { id } = useLocalSearchParams<{ id: string }>();
+    const { id, queue } = useLocalSearchParams<{ id: string; queue?: string }>();
     const router = useRouter();
     const qc = useQueryClient();
     const { organizationId, organizationName } = useAuth();
     const isPersonalAccount = isPersonalOrgName(organizationName);
+
+    // Opened by "Get Started" on a wallet: the ids still to categorize after this one. Once this one has a category, go on to the next.
+    const goNext = () => {
+        const rest = (queue ?? '').split(',').filter(Boolean);
+        if (rest.length === 0) { router.back(); return; }
+        router.replace(`/wallet/entry/${rest[0]}${rest.length > 1 ? `?queue=${rest.slice(1).join(',')}` : ''}` as any);
+    };
+    const hasQueue = queue !== undefined;
 
     const [activePickerTarget, setActivePickerTarget] = useState<'PAYMENT' | string | null>(null);
     const [selectedPaymentAccount, setSelectedPaymentAccount] = useState<AccountOption | null>(null);
@@ -194,7 +202,7 @@ export default function EntryDetailScreen() {
             setLocalClassifications((prev) => ({ ...prev, [activePickerTarget]: acc }));
             if (entry?.id && !reqId) {
                 cashbookService.updateAccount(entry.id, acc.id)
-                    .then(() => qc.invalidateQueries({ queryKey: ['cashbook-entries'] }))
+                    .then(() => { qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); if (hasQueue) goNext(); })
                     .catch((e: any) => {
                         setLocalClassifications((prev) => { const n = { ...prev }; delete n[activePickerTarget]; return n; });
                         Alert.alert('Couldn’t change the account', e?.message ?? 'Please try again.');
@@ -490,7 +498,7 @@ export default function EntryDetailScreen() {
                     tag={debtTagging}
                     entry={{ id: entry.id, description: entry.description, amount: amount ?? 0 }}
                     onClose={() => setDebtTagging(null)}
-                    onDone={() => { setDebtTagging(null); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['debts'] }); }}
+                    onDone={() => { setDebtTagging(null); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['debts'] }); if (hasQueue) goNext(); }}
                 />
             )}
 

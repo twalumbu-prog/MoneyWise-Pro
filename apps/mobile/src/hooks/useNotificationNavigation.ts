@@ -46,8 +46,8 @@ export function useNotificationNavigation() {
                     router.push('/couple' as any);
                     break;
                 case 'momo_confirm':
-                    // Captures waiting for a category. `queue=1` asks for the one-after-another confirm mode.
-                    router.push('/momo-captures?queue=1');
+                    // Captures waiting for a category: the full-page, one-after-another confirm screen.
+                    router.push('/momo-confirm' as any);
                     break;
                 case 'insights':
                     router.push('/grow');

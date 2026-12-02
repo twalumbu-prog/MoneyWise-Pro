@@ -133,9 +133,9 @@ export default function WalletScreen() {
     const toClassify = group !== 'VIRTUAL' && currentCard ? unclassified.count(currentCard.id) : 0;
     const startClassifying = () => {
         if (!currentCard) return;
-        if ((unclassified.capturesByWallet[currentCard.id]?.length ?? 0) > 0) { router.push(`/momo-captures?queue=1&wallet=${currentCard.id}`); return; }
-        const first = entries.find((e) => (group === 'MONEYWISE' ? String((e as any).wallet_id ?? '') : String(e.account_type)) === currentCard.id && isUnclassified(e));
-        if (first) router.push(`/wallet/entry/${first.id}`);
+        if ((unclassified.capturesByWallet[currentCard.id]?.length ?? 0) > 0) { router.push(`/momo-confirm?wallet=${currentCard.id}` as any); return; }
+        // Booked ones with no category go through the same confirm flow as the captured ones.
+        if (entries.some((e) => (group === 'MONEYWISE' ? String((e as any).wallet_id ?? '') : String(e.account_type)) === currentCard.id && isUnclassified(e))) router.push(`/momo-confirm?source=entries&wallet=${currentCard.id}` as any);
     };
 
     // Confirming a captured message from this page: the same prompt and booking as the Captured transactions page.
@@ -381,7 +381,7 @@ export default function WalletScreen() {
                                 <View key={`${r.kind}-${r.id}`}>
                                     {r.kind === 'entry'
                                         ? <TransactionRow entry={r.e} markUnclassified={unclassified.personal} onPress={() => router.push(`/wallet/entry/${r.id}`)} />
-                                        : <CaptureRow capture={r.c} onPress={() => setReviewing(r.c)} />}
+                                        : <CaptureRow capture={r.c} onPress={() => router.push(`/wallet/capture/${r.c.id}` as any)} />}
                                     {i < item.items.length - 1 && <View style={styles.divider} />}
                                 </View>
                             ))}

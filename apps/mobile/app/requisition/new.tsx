@@ -388,10 +388,14 @@ export default function NewRequisitionScreen() {
     const scrollY = useRef(0);
     const phoneFieldRef = useRef<View>(null);
     const bankFieldRef = useRef<View>(null);
-    const bringIntoView = (target: React.RefObject<View | null>) => {
+    const mwFieldRef = useRef<View>(null);
+    // The Mobile Money / MoneyWise / Bank selector stays in view: the page scrolls until it sits just under the header
+    // (only the "Payment Method" title goes), which still leaves the field and its matches above the keyboard.
+    const methodSelectRef = useRef<View>(null);
+    const bringIntoView = (_target?: React.RefObject<View | null>) => {
         setTimeout(() => {
-            target.current?.measureInWindow((_x, y) => {
-                const wanted = insets.top + 90;               // just under the header
+            methodSelectRef.current?.measureInWindow((_x, y) => {
+                const wanted = insets.top + 72 + 8 - 14;     // just under the header, with a little air
                 if (y > wanted + 4) scrollRef.current?.scrollTo({ y: scrollY.current + (y - wanted), animated: true });
             });
         }, 60);
@@ -535,6 +539,7 @@ export default function NewRequisitionScreen() {
     };
 
     const handleProceed = () => {
+        Keyboard.dismiss();
         setError(null);
         if (stage === 1) {
             if (!description.trim()) { setError('Please describe the purpose.'); return; }
@@ -555,6 +560,7 @@ export default function NewRequisitionScreen() {
     };
 
     const handleBack = () => {
+        Keyboard.dismiss();
         setError(null);
         const seq = getStageSequence();
         const idx = seq.indexOf(stage);
@@ -563,6 +569,7 @@ export default function NewRequisitionScreen() {
     };
 
     const handleSubmit = async () => {
+        Keyboard.dismiss();
         const cardBank = !!selectedWalletRow?.is_card_wallet && paymentMethod === 'bank';
         if (cardBank) {
             if (!/^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(swiftCode.replace(/\s/g, '').toUpperCase())) { setError('Enter the bank\u2019s SWIFT code (8 or 11 letters and digits, for example SCBLZMLX). A bank transfer from the Card Wallet needs it.'); return; }
@@ -683,7 +690,7 @@ export default function NewRequisitionScreen() {
                 </Pressable>
             </View>
 
-            <AnimatedSegmented
+            {!(keyboardUp && activeTab === 'basic' && stage === 3) && <AnimatedSegmented
                 value={activeTab}
                 onChange={(v) => setActiveTab(v as WizardTab)}
                 trackStyle={styles.tabTrack}
@@ -693,7 +700,7 @@ export default function NewRequisitionScreen() {
                     value: t.value,
                     content: <Text style={[styles.tabText, activeTab === t.value && styles.tabTextActive]}>{t.label}</Text>,
                 }))}
-            />
+            />}
 
             <ScrollView
                 ref={scrollRef}
@@ -967,6 +974,7 @@ export default function NewRequisitionScreen() {
                                     />
                                 )}
 
+                                <View ref={methodSelectRef} collapsable={false}>
                                 <AnimatedSegmented
                                     value={paymentMethod}
                                     onChange={(v) => setPaymentMethod(v as 'moneywise' | 'mobile' | 'bank')}
@@ -988,6 +996,7 @@ export default function NewRequisitionScreen() {
                                         },
                                     ]}
                                 />
+                                </View>
 
                                 <AnimatedTabContent
                                     tabKey={paymentMethod}
@@ -1035,12 +1044,13 @@ export default function NewRequisitionScreen() {
                                             <View style={{ gap: 12 }}>
                                                 <View style={styles.field}>
                                                     <Text style={styles.label}>Search Recipient</Text>
-                                                    <View style={styles.searchRecipientWrap}>
+                                                    <View ref={mwFieldRef} style={styles.searchRecipientWrap}>
                                                         <Search size={18} color={colors.textFaint} style={{ marginLeft: 14 }} />
                                                         <TextInput
                                                             style={styles.searchRecipientInput}
                                                             value={mwQuery}
                                                             onChangeText={setMwQuery}
+                                                            onFocus={() => bringIntoView(mwFieldRef)}
                                                             placeholder="Email, @username, phone, or MW-ID"
                                                             placeholderTextColor={colors.textFaint}
                                                             autoCapitalize="none"
@@ -1295,9 +1305,10 @@ export default function NewRequisitionScreen() {
                 </AnimatedTabContent>
             </ScrollView>
 
-            {activeTab === 'basic' && !keyboardUp && (
-                <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
-                    {stage === 4 && isWalletBalanceInsufficient && (
+            {activeTab === 'basic' && (
+                // With the keyboard up the bar stays, slimmer and right above it, so Back / Next never need the keyboard closed first.
+                <View style={[styles.footer, keyboardUp ? styles.footerCompact : { paddingBottom: insets.bottom + 20 }]}>
+                    {stage === 4 && isWalletBalanceInsufficient && !keyboardUp && (
                         <View style={styles.fundsAlert} accessibilityRole="alert">
                             <View style={styles.fundsAlertIcon}><AlertCircle size={20} color={colors.danger} /></View>
                             <View style={{ flex: 1 }}>
@@ -1321,21 +1332,21 @@ export default function NewRequisitionScreen() {
                     )}
                     {stage !== 4 ? (
                         <View style={styles.footerRow}>
-                            <Pressable style={styles.backBtn} onPress={handleBack}>
+                            <Pressable style={[styles.backBtn, keyboardUp && styles.btnCompact]} onPress={handleBack}>
                                 <ArrowLeft size={22} color={colors.blue} />
                             </Pressable>
                             <View style={styles.footerSpacer} />
-                            <Pressable style={styles.proceedBtn} onPress={handleProceed}>
+                            <Pressable style={[styles.proceedBtn, keyboardUp && styles.btnCompact]} onPress={handleProceed}>
                                 <ArrowRight size={22} color="#FFFFFF" />
                             </Pressable>
                         </View>
                     ) : (
                         <View style={styles.footerRow}>
-                            <Pressable style={styles.backBtn} onPress={handleBack}>
+                            <Pressable style={[styles.backBtn, keyboardUp && styles.btnCompact]} onPress={handleBack}>
                                 <ArrowLeft size={22} color={colors.blue} />
                             </Pressable>
                             <Pressable
-                                style={[styles.submitBtn, (submitting || isWalletBalanceInsufficient) && styles.submitBtnDisabled]}
+                                style={[styles.submitBtn, keyboardUp && styles.submitCompact, (submitting || isWalletBalanceInsufficient) && styles.submitBtnDisabled]}
                                 onPress={handleSubmit}
                                 disabled={submitting || isWalletBalanceInsufficient}
                             >
@@ -1565,7 +1576,7 @@ const styles = StyleSheet.create({
     methodBtn: { flex: 1, paddingVertical: 12, borderRadius: radius.md, alignItems: 'center' },
     methodIndicator: { borderRadius: radius.md, backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
     methodBtnText: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
-    methodBtnTextActive: { color: colors.blue },
+    methodBtnTextActive: { color: '#152037' },
     phoneWrap: { position: 'relative', justifyContent: 'center' },
     phoneInput: {
         fontFamily: fonts.body, fontSize: 14, color: colors.text, backgroundColor: colors.canvasAlt,
@@ -1607,6 +1618,9 @@ const styles = StyleSheet.create({
     fundsAlertBtnText: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#FFFFFF' },
     insufficientText: { fontFamily: fonts.bodyMedium, fontSize: 11, color: '#92400E', backgroundColor: '#FFFBEB', borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8, marginTop: 4 },
     footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
+    footerCompact: { paddingTop: 8, paddingBottom: 8 },
+    btnCompact: { width: 44, height: 44, borderRadius: 22 },
+    submitCompact: { height: 44, borderRadius: 22 },
     footerRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     footerSpacer: { flex: 1 },
     proceedBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },

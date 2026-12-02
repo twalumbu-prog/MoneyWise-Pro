@@ -118,7 +118,7 @@ export default function MomoAutoCategorizeScreen() {
             `${filed} transaction${filed === 1 ? '' : 's'} filed`,
             rest > 0 ? `${rest} still waiting${failed ? ` (${failed} couldn’t be filed just now)` : ''}.` : 'All caught up.',
             rest > 0
-                ? [{ text: 'Later', style: 'cancel', onPress: () => router.back() }, { text: 'Confirm the rest', onPress: () => router.replace('/momo-captures?queue=1') }]
+                ? [{ text: 'Later', style: 'cancel', onPress: () => router.back() }, { text: 'Confirm the rest', onPress: () => router.replace('/momo-confirm' as any) }]
                 : [{ text: 'Done', onPress: () => router.back() }],
         );
         setFiling(null);

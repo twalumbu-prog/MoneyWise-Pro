@@ -114,7 +114,7 @@ export function useToDo() {
             // A long list: offer to file the ones MoneyWise is sure about in one go, instead of one SMS at a time.
             ...(n > AUTO_CATEGORIZE_FROM
                 ? { action: 'Auto-file', sub: `You have ${n} pending. MoneyWise can file most of them for you.`, href: '/momo-auto-categorize' }
-                : { action: 'Get Started', sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-captures?queue=1' }),
+                : { action: 'Get Started', sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-confirm' }),
         });
     }
     if (balanceChecks > 0) {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet, Alert, TextInput, ActivityIndicator, KeyboardAvoidingView, RefreshControl } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { AUTO_CATEGORIZE_FROM } from '../src/components/home/insights/ToDoSlide';
@@ -47,35 +47,15 @@ export default function MomoCapturesScreen() {
         if (match) { setReviewing(match); setConsumedReviewId(reviewId); }
     }
 
-    // Quick confirm: the waiting captures one after another — pick a category, Next. A snapshot of the list when it
-    // starts, so booking one (which refreshes the list) never shifts what comes next.
-    const [queue, setQueue] = useState<{ items: MomoCapture[]; pos: number; booked: number; skipped: number; bookedIds?: string[] } | null>(null);
-    const startQueue = (items: MomoCapture[]) => {
-        if (items.length === 0) { Alert.alert('All caught up', 'There are no transactions waiting to be confirmed.'); return; }
-        setReviewing(null);
-        setQueue({ items, pos: 0, booked: 0, skipped: 0 });
-    };
-    const advance = (booked: boolean, id?: string) => {
-        if (!queue) return;
-        const next = { ...queue, pos: queue.pos + 1, booked: queue.booked + (booked ? 1 : 0), skipped: queue.skipped + (booked ? 0 : 1), bookedIds: id ? [...(queue.bookedIds ?? []), id] : queue.bookedIds };
-        if (next.pos < next.items.length) { setQueue(next); return; }
-        setQueue(null);
-        celebrate({
-            tier: next.skipped === 0 ? 'burst' : 'tick',
-            title: next.skipped === 0 ? 'All caught up 🎉' : 'Done for now',
-            detail: next.skipped === 0
-                ? `${next.booked} transaction${next.booked === 1 ? '' : 's'} confirmed`
-                : `${next.booked} confirmed, ${next.skipped} skipped. Skipped ones stay in "To review".`,
-        });
-    };
-    // Opened from the daily "N transactions to confirm" push (`?queue=1`): go straight into the queue.
-    const [queueConsumed, setQueueConsumed] = useState(false);
-    // Waits for a fresh fetch: a list cached from earlier may hold ones already confirmed elsewhere (the prompt's Record button).
-    if (queueParam === '1' && !queueConsumed && tab === 'PENDING' && list.data && !list.isFetching) {
-        setQueueConsumed(true);
-        // From an account's "Categorize your transactions": only the ones for that account.
-        startQueue(walletParam ? list.data.filter((c) => c.wallet_id === walletParam) : list.data);
-    }
+    // Working through the waiting ones one after another is its own page now (app/momo-confirm.tsx). Old links with
+    // `?queue=1` (and `&wallet=`) still land here, so they are passed straight on.
+    const queueRedirected = useRef(false);
+    useEffect(() => {
+        if (queueParam === '1' && !queueRedirected.current) {
+            queueRedirected.current = true;
+            router.replace((walletParam ? `/momo-confirm?wallet=${walletParam}` : '/momo-confirm') as any);
+        }
+    }, [queueParam, walletParam, router]);
 
     const checks = useQuery({ queryKey: [...MOMO_CAPTURES_KEY, 'balance-checks'], queryFn: () => momoCaptureService.balanceChecks(), enabled: tab === 'PENDING' });
     const balanceAct = useMutation({
@@ -145,7 +125,7 @@ export default function MomoCapturesScreen() {
                 </Pressable>
             )}
             {tab === 'PENDING' && (list.data?.length ?? 0) >= 2 && (
-                <Pressable onPress={() => startQueue(list.data ?? [])} style={({ pressed }) => [styles.confirmAll, pressed && { opacity: 0.85 }]}>
+                <Pressable onPress={() => router.push('/momo-confirm' as any)} style={({ pressed }) => [styles.confirmAll, pressed && { opacity: 0.85 }]}>
                     <Text style={styles.confirmAllText}>Confirm all {list.data!.length}</Text>
                     <Text style={styles.confirmAllSub}>One after another: tap a category, then Next</Text>
                 </Pressable>
@@ -184,32 +164,12 @@ export default function MomoCapturesScreen() {
                 )}
             />
 
-            {queue ? (
-                <MomoReviewModal
-                    capture={queue.items[queue.pos] ?? null}
-                    busy={false}
-                    queue={{ position: queue.pos + 1, total: queue.items.length }}
-                    onClose={() => setQueue(null)}
-                    onSkip={() => advance(false)}
-                    // Back to the one before that is still waiting (a confirmed one can't be confirmed twice).
-                    onPrev={() => setQueue((q) => {
-                        if (!q) return q;
-                        let p = q.pos - 1;
-                        while (p >= 0 && q.bookedIds?.includes(q.items[p].id)) p--;
-                        return p >= 0 ? { ...q, pos: p, skipped: Math.max(0, q.skipped - 1) } : q;
-                    })}
-                    // Booking runs in the background while the next one is already on screen; a failure shows an alert
-                    // and the capture stays in "To review".
-                    onConfirm={(choice) => { const id = queue.items[queue.pos].id; act.mutate({ id, action: 'post', ...choice }); advance(true, id); }}
-                />
-            ) : (
-                <MomoReviewModal
-                    capture={reviewing}
-                    busy={act.isPending && act.variables?.id === reviewing?.id}
-                    onClose={() => setReviewing(null)}
-                    onConfirm={(choice) => { if (reviewing) act.mutate({ id: reviewing.id, action: 'post', ...choice }); setReviewing(null); }}
-                />
-            )}
+            <MomoReviewModal
+                capture={reviewing}
+                busy={act.isPending && act.variables?.id === reviewing?.id}
+                onClose={() => setReviewing(null)}
+                onConfirm={(choice) => { if (reviewing) act.mutate({ id: reviewing.id, action: 'post', ...choice }); setReviewing(null); }}
+            />
         </KeyboardAvoidingView>
     );
 }

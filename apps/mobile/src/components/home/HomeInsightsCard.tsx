@@ -166,5 +166,5 @@ export const HomeInsightsCard: React.FC = () => {
 const styles = StyleSheet.create({
     dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
     dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
-    dotActive: { backgroundColor: colors.blue, width: 14 },
+    dotActive: { backgroundColor: '#404040', width: 14 },
 });
