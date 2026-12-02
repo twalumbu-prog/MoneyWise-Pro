@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronLeft, Check, Flame } from 'lucide-react-native';
 import { Medal, awardArt } from '../src/engagement/Medal';
 import { Records, RECORDS_QUERY_KEY } from '../src/engagement/Records';
+import { DisciplineCard, DISCIPLINE_QUERY_KEY } from '../src/engagement/DisciplineCard';
 import { engagementService, formatKwacha } from 'core';
 import type { ProgressView, BadgeProgress } from 'core';
 import { useGoBack } from '../src/hooks/useGoBack';
@@ -86,7 +87,7 @@ export default function ProgressScreen() {
             </View>
 
             <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
-                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: LEADERBOARD_QUERY_KEY }); void qc.invalidateQueries({ queryKey: RECORDS_QUERY_KEY }); }} tintColor={colors.blue} />}>
+                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: LEADERBOARD_QUERY_KEY }); void qc.invalidateQueries({ queryKey: RECORDS_QUERY_KEY }); void qc.invalidateQueries({ queryKey: DISCIPLINE_QUERY_KEY }); }} tintColor={colors.blue} />}>
                 {tab === 'leaderboard' ? <Leaderboard /> : q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : q.isError || !p ? (
                     <Text style={s.muted}>Couldn’t load your progress. Pull down to try again.</Text>
                 ) : (
@@ -109,6 +110,8 @@ export default function ProgressScreen() {
                             </Pressable>
                             <Text style={s.heroFine}>{p.rates.xpPerPoint} XP = 1 point. {p.rates.pointsPerKwacha} points = {formatKwacha(1)} of fee credit. XP can be converted once a month.</Text>
                         </LinearGradient>
+
+                        <DisciplineCard />
 
                         <Records />
 
@@ -168,21 +171,21 @@ const s = StyleSheet.create({
     tabTextOn: { color: colors.text },
     page: { paddingHorizontal: 20, paddingTop: 4, gap: 16 },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 12 },
-    level: { borderRadius: 24, padding: 22, gap: 8 },
-    levelLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.8 },
-    levelTitle: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', letterSpacing: -0.5 },
-    bar: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden', marginTop: 8 },
-    barFill: { height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
-    levelNote: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: 'rgba(255,255,255,0.9)', marginTop: 4 },
-    heroStat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, paddingVertical: 10, alignItems: 'center', gap: 2 },
-    heroValue: { fontFamily: fonts.bodyBold, fontSize: 18, color: '#FFFFFF' },
-    heroLabel: { fontFamily: fonts.body, fontSize: 11, color: 'rgba(255,255,255,0.85)' },
-    heroPrimary: { minHeight: 44, borderRadius: radius.pill, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 4 },
-    heroPrimaryText: { fontFamily: fonts.bodyBold, fontSize: 13.5, color: colors.blue, textAlign: 'center' },
-    heroSecondary: { minHeight: 42, borderRadius: radius.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-    heroSecondaryText: { fontFamily: fonts.bodyBold, fontSize: 13.5, color: '#FFFFFF', textAlign: 'center' },
+    level: { borderRadius: 22, padding: 16, gap: 6 },
+    levelLabel: { fontFamily: fonts.bodyBold, fontSize: 11, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.8 },
+    levelTitle: { fontFamily: fonts.bodyBold, fontSize: 26, color: '#FFFFFF', letterSpacing: -0.5 },
+    bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden', marginTop: 2 },
+    barFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
+    levelNote: { fontFamily: fonts.bodyMedium, fontSize: 11, color: 'rgba(255,255,255,0.9)' },
+    heroStat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 12, paddingVertical: 6, alignItems: 'center' },
+    heroValue: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
+    heroLabel: { fontFamily: fonts.body, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
+    heroPrimary: { minHeight: 32, borderRadius: radius.pill, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+    heroPrimaryText: { fontFamily: fonts.bodyBold, fontSize: 11.5, color: colors.blue, textAlign: 'center' },
+    heroSecondary: { minHeight: 30, borderRadius: radius.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+    heroSecondaryText: { fontFamily: fonts.bodyBold, fontSize: 11.5, color: '#FFFFFF', textAlign: 'center' },
     heroDisabled: { opacity: 0.55 },
-    heroFine: { fontFamily: fonts.body, fontSize: 11, color: 'rgba(255,255,255,0.8)', textAlign: 'center', lineHeight: 15, marginTop: 2 },
+    heroFine: { fontFamily: fonts.body, fontSize: 9.5, color: 'rgba(255,255,255,0.8)', textAlign: 'center', lineHeight: 13 },
     card: { backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 20, paddingVertical: 18, gap: 12, ...cardShadow },
     cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     cardTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },

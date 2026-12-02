@@ -5,6 +5,7 @@ import { linkedAccountsService, LinkError } from '../services/linkedAccounts.ser
 import { personalRecords } from '../services/records.service';
 import { friendsService } from '../services/friends.service';
 import { createShareLink, ShareError } from '../services/shareCard.service';
+import { disciplineView } from '../services/discipline.service';
 import { pathService } from '../services/path.service';
 import { ACTIVITY_KINDS, CHALLENGES, engagementService, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
 
@@ -87,6 +88,9 @@ router.post('/share-card', async (req: any, res: any) => {
         res.status(500).json({ error: 'Could not make a link' });
     }
 });
+
+// Money discipline: this month so far, and what last month earned.
+router.get('/discipline', board((req) => disciplineView(req.user.id)));
 
 // The challenge path.
 router.get('/path', board((req) => pathService.get(req.user.id)));

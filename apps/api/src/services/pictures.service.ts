@@ -55,3 +55,20 @@ export async function ownPictures(userIds: string[]): Promise<Map<string, OwnPic
     }
     return out;
 }
+
+/** The person's own (personal) workspace, or null. */
+export async function ownWorkspaceId(userId: string): Promise<string | null> {
+    const [{ data: user }, { data: memberships }] = await Promise.all([
+        supabase.from('users').select('organization_id').eq('id', userId).maybeSingle(),
+        supabase.from('user_organizations').select('organization_id').eq('user_id', userId),
+    ]);
+    const ids = Array.from(new Set([(user as any)?.organization_id, ...(memberships ?? []).map((m: any) => m.organization_id)].filter(Boolean)));
+    if (!ids.length) return null;
+    const [{ data: orgs }, { data: members }] = await Promise.all([
+        supabase.from('organizations').select('id, name, logo_url, is_personal, created_at').in('id', ids),
+        supabase.from('user_organizations').select('organization_id').in('organization_id', ids).limit(1000),
+    ]);
+    const counts = new Map<string, number>();
+    for (const m of (members ?? []) as any[]) counts.set(m.organization_id, (counts.get(m.organization_id) ?? 0) + 1);
+    return ownWorkspace((orgs ?? []) as Workspace[], counts)?.id ?? null;
+}

@@ -1,3 +1,4 @@
+import { ensureScored } from './discipline.service';
 import { supabase } from '../lib/supabase';
 import { pushService } from './push.service';
 import * as progress from './progress.service';
@@ -108,6 +109,8 @@ export const engagementService = {
     /** Everything the Progress screen shows: the existing progress picture (level, XP, points, credit, badges) plus this week and the challenge. */
     async getProgress(userId: string, orgId: string | null) {
         const today = lusakaDay();
+        // If last month is due its discipline XP, add it before the totals are read.
+        await ensureScored(userId).catch((e) => console.error('[Discipline]', e?.message));
         const [snap, week, { data: days }, challenge] = await Promise.all([
             progress.snapshot(userId, orgId),
             weekOf(userId, today),

@@ -137,6 +137,18 @@ export interface Friend {
 }
 export interface FriendList { friends: Friend[]; invites: { connectionId: string; kind: 'COUPLE' | 'FRIEND'; inviteCode: string }[] }
 
+export interface DisciplinePart { xp: number; max: number; note: string; setUp?: 'budgets' | 'grow' }
+export interface DisciplineScore { month: string; total: number; budget: DisciplinePart; grow: DisciplinePart; habits: DisciplinePart }
+export interface DisciplineView {
+    max: number;
+    /** This month to date; it pays out on `paysOn`. Null without a personal workspace. */
+    soFar: DisciplineScore | null;
+    /** The last finished month, once scored. */
+    last: DisciplineScore | null;
+    paysOn: string;
+    gifts: { good: number; great: number; goodPoints: number; greatPoints: number };
+}
+
 export interface LinkedAccounts { linked: { userId: string; email: string; name: string }[] }
 
 export interface Leaderboard {
@@ -180,6 +192,9 @@ export const engagementService = {
     },
     person(userId: string): Promise<PersonProfile> {
         return apiJson(`/engagement/people/${encodeURIComponent(userId)}`);
+    },
+    discipline(): Promise<DisciplineView> {
+        return apiJson('/engagement/discipline');
     },
     friends(): Promise<FriendList> {
         return apiJson('/engagement/friends');

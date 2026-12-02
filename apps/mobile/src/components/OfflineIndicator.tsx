@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, WifiOff } from 'lucide-react-native';
+import { Check, CloudUpload, WifiOff } from 'lucide-react-native';
 import { fonts } from '../theme/tokens';
 import { probe, useOnline } from '../lib/offline/connectivity';
 import { discardOutboxItem, retryFailedItem, useOutbox } from '../lib/offline/outbox';
@@ -13,17 +13,19 @@ import { androidSystemStatusAvailable } from '../lib/offline/liveActivity';
 /**
  * Tells the person, at all times, that the phone is working offline.
  *
- * iPhones with a Dynamic Island: a black capsule is drawn exactly over the island. It swells (the way the island does for a call or
- * a timer) to say "Offline · saved on phone", then settles back to island size with a small amber light beside the camera for as long as
- * the phone is offline. Tap it to open it again. When the connection returns it swells once more in green ("Back online · 2 synced").
+ * iPhones with a Dynamic Island: a black capsule is drawn over the island, a little wider than it, with a signal mark on one side
+ * of the camera and the number of saved items on the other. It opens into a money card (what's saved, as a row of coins waiting to
+ * be sent), then settles back for as long as the phone is offline. Tap to open it again. When the connection returns it opens in
+ * green and the coins fill in.
  * Android 16 phones with their own island / chip (HyperOS, One UI, Pixel): the phone shows it there, and nothing is drawn here.
  * Every other phone: a slim pill just under the status bar does the same job.
  *
  * (This lives inside the app. A true system Live Activity, visible while the app is closed, needs native iOS code; see the notes.)
  */
 
-const ISLAND_W = 126, ISLAND_H = 37, ISLAND_TOP = 11;
-const ISLAND_OPEN_W = 262;
+const ISLAND_W = 196, ISLAND_H = 37, ISLAND_TOP = 11;
+const OPEN_H = 112, PILL_OPEN_H = 80;
+const COINS = 8;
 const AMBER = '#F5A524', GREEN = '#34C759';
 
 export const OfflineIndicator: React.FC = () => {
@@ -33,6 +35,7 @@ export const OfflineIndicator: React.FC = () => {
     const reduced = useReducedMotion();
     const { user, organizationId } = useAuth();
     const hasIsland = Platform.OS === 'ios' && insets.top >= 51;
+    const openW = Math.min(366, useWindowDimensions().width - 22);
 
     const waiting = items.filter((i) => !i.failed);
     const failed = items.filter((i) => i.failed);
@@ -83,11 +86,11 @@ export const OfflineIndicator: React.FC = () => {
 
     const capsule = useAnimatedStyle(() => ({
         opacity: vis.value,
-        width: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_W, ISLAND_OPEN_W] : [96, 250]),
-        height: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_H, 44] : [28, 44]),
-        borderRadius: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_H / 2, 24] : [14, 22]),
+        width: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_W, openW] : [112, openW]),
+        height: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_H, OPEN_H] : [30, PILL_OPEN_H]),
+        borderRadius: interpolate(open.value, [0, 1], hasIsland ? [ISLAND_H / 2, 44] : [15, 28]),
     }));
-    const compactDot = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0, 0.3], [1, 0], 'clamp') * (0.55 + 0.45 * pulse.value) }));
+    const breathe = useAnimatedStyle(() => ({ opacity: 0.6 + 0.4 * pulse.value }));
     const detail = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0.55, 1], [0, 1], 'clamp') }));
     const compactLabel = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0, 0.3], [1, 0], 'clamp') }));
 
@@ -96,29 +99,47 @@ export const OfflineIndicator: React.FC = () => {
     const phoneShowsIt = Platform.OS === 'android' && androidSystemStatusAvailable();
 
     const top = hasIsland ? ISLAND_TOP : insets.top + 4;
-    const title = mode === 'synced' ? 'Back online' : 'Offline';
-    const sub = mode === 'synced'
-        ? (syncedCount > 0 ? `${syncedCount} synced` : 'all caught up')
-        : (waiting.length > 0 ? `${waiting.length} saved on phone` : 'working from your phone');
+    const synced = mode === 'synced';
+    const count = synced ? syncedCount : waiting.length;
+    const title = synced ? 'Back online' : 'You’re offline';
+    const sub = synced
+        ? (count > 0 ? `${count} ${count === 1 ? 'entry' : 'entries'} sent` : 'Everything is up to date')
+        : (count > 0 ? `${count} ${count === 1 ? 'entry' : 'entries'} safe on your phone` : 'Keep going. It all saves on your phone');
+    const Mark = synced ? Check : WifiOff;
 
     return (
         <View pointerEvents="box-none" style={[styles.wrap, { top }]}>
             {!phoneShowsIt && <Pressable onPress={() => { open.value = withSpring(open.value > 0.5 ? 0 : 1, { damping: 14, stiffness: 180 }); if (timer.current) clearTimeout(timer.current); if (!online) void probe(); else if (user) void flushOutbox({ userId: user.id, orgId: organizationId }); }} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
-                <Animated.View style={[styles.capsule, capsule]}>
-                    {/* island-size state: a light beside the camera (island), or the word Offline (other phones) */}
-                    <Animated.View style={[StyleSheet.absoluteFill, styles.compact, compactLabel]} pointerEvents="none">
-                        {hasIsland
-                            ? <Animated.View style={[styles.dot, { backgroundColor: tint, marginRight: 14 }, compactDot]} />
-                            : <><Animated.View style={[styles.dot, { backgroundColor: tint, marginRight: 6 }, compactDot]} /><Text style={styles.compactText}>{title}</Text></>}
+                <Animated.View style={[styles.capsule, { borderColor: `${tint}55` }, capsule]}>
+                    {/* resting: the mark one side of the camera, the count the other */}
+                    <Animated.View style={[StyleSheet.absoluteFill, styles.compact, !hasIsland && styles.compactPill, compactLabel]} pointerEvents="none">
+                        <Animated.View style={[styles.mini, { backgroundColor: `${tint}26` }, breathe]}><Mark size={13} color={tint} strokeWidth={2.8} /></Animated.View>
+                        {!hasIsland && <Text style={styles.compactText}>{synced ? 'Online' : 'Offline'}</Text>}
+                        {count > 0
+                            ? <View style={[styles.countPill, { backgroundColor: tint }]}><Text style={styles.countText}>{count}</Text></View>
+                            : hasIsland ? <Animated.View style={[styles.dot, { backgroundColor: tint, marginRight: 8 }, breathe]} /> : null}
                     </Animated.View>
-                    {/* swollen state: icon + words, split either side of the camera on an island */}
-                    <Animated.View style={[StyleSheet.absoluteFill, styles.row, detail]} pointerEvents="none">
-                        <View style={styles.left}>
-                            {mode === 'synced' ? <Check size={16} color={tint} strokeWidth={3} /> : <WifiOff size={16} color={tint} />}
-                            <Text style={[styles.title, { color: tint }]}>{title}</Text>
+                    {/* open: a money card under the camera */}
+                    <Animated.View style={[StyleSheet.absoluteFill, styles.card, { paddingTop: hasIsland ? 34 : 10 }, detail]} pointerEvents="none">
+                        <View style={styles.cardRow}>
+                            <View style={[styles.disc, { backgroundColor: `${tint}22`, borderColor: tint }]}><Mark size={19} color={tint} strokeWidth={2.6} /></View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={styles.title} numberOfLines={1}>{title}</Text>
+                                <Text style={styles.sub} numberOfLines={1}>{sub}</Text>
+                            </View>
+                            <View style={styles.big}>
+                                {count > 0 ? <Text style={[styles.bigText, { color: tint }]}>{count}</Text> : <CloudUpload size={22} color={tint} />}
+                                {count > 0 && <Text style={styles.bigCaption}>{synced ? 'sent' : 'to send'}</Text>}
+                            </View>
                         </View>
-                        {hasIsland ? <View style={{ width: 104 }} /> : <View style={{ flex: 1 }} />}
-                        <Text style={styles.sub} numberOfLines={1}>{sub}</Text>
+                        {hasIsland && (
+                            <View style={styles.coins}>
+                                {Array.from({ length: COINS }, (_, i) => {
+                                    const used = i < Math.min(count, COINS);
+                                    return <View key={i} style={[styles.coin, used ? (synced ? { backgroundColor: tint, borderColor: tint } : { borderColor: tint, backgroundColor: `${tint}33` }) : null]} />;
+                                })}
+                            </View>
+                        )}
                     </Animated.View>
                 </Animated.View>
             </Pressable>}
@@ -137,14 +158,24 @@ export const OfflineIndicator: React.FC = () => {
 
 const styles = StyleSheet.create({
     wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 9999, elevation: 9999 },
-    capsule: { backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-    compact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 0 },
+    capsule: { backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+    compact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 7 },
+    compactPill: { justifyContent: 'center', gap: 7 },
     compactText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#FFFFFF' },
+    mini: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    countPill: { minWidth: 23, height: 21, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    countText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#0B0B0C' },
     dot: { width: 8, height: 8, borderRadius: 4 },
-    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 },
-    left: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    title: { fontFamily: fonts.bodyBold, fontSize: 13 },
-    sub: { fontFamily: fonts.bodyMedium, fontSize: 12, color: 'rgba(255,255,255,0.85)', marginLeft: 'auto' },
+    card: { paddingHorizontal: 18, justifyContent: 'center', gap: 9 },
+    cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    disc: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+    title: { fontFamily: fonts.bodyBold, fontSize: 14.5, color: '#FFFFFF' },
+    sub: { fontFamily: fonts.body, fontSize: 11.5, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
+    big: { minWidth: 44, alignItems: 'center' },
+    bigText: { fontFamily: fonts.bodyBold, fontSize: 24, lineHeight: 27 },
+    bigCaption: { fontFamily: fonts.bodyBold, fontSize: 9, color: 'rgba(255,255,255,0.55)', letterSpacing: 0.4 },
+    coins: { flexDirection: 'row', gap: 5, paddingBottom: 2 },
+    coin: { flex: 1, height: 6, borderRadius: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(255,255,255,0.08)' },
     failed: { marginTop: 8, marginHorizontal: 24, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: '#1C1C1E', gap: 6 },
     failedText: { fontFamily: fonts.body, fontSize: 12, color: '#FFFFFF' },
     failedAction: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#7BB0FF' },

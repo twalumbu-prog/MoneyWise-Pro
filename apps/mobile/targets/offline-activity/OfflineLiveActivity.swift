@@ -9,73 +9,113 @@ private let amber = Color(red: 0.96, green: 0.65, blue: 0.14)
 private let green = Color(red: 0.20, green: 0.78, blue: 0.35)
 
 private func tint(_ s: OfflineActivityAttributes.ContentState) -> Color { s.online ? green : amber }
-private func symbol(_ s: OfflineActivityAttributes.ContentState) -> String { s.online ? "checkmark.circle.fill" : "wifi.slash" }
-private func title(_ s: OfflineActivityAttributes.ContentState) -> String { s.online ? "Back online" : "Offline" }
+private func symbol(_ s: OfflineActivityAttributes.ContentState) -> String { s.online ? "checkmark" : "wifi.slash" }
+private func title(_ s: OfflineActivityAttributes.ContentState) -> String { s.online ? "Back online" : "You’re offline" }
+private func count(_ s: OfflineActivityAttributes.ContentState) -> Int { s.online ? s.synced : s.waiting }
 private func detail(_ s: OfflineActivityAttributes.ContentState, stale: Bool) -> String {
     if stale && !s.online { return "Open MoneyWise to check the connection" }
-    if s.online { return s.synced > 0 ? "\(s.synced) synced" : "All caught up" }
-    if s.waiting == 0 { return "Working from your phone" }
-    return s.waiting == 1 ? "1 saved on your phone" : "\(s.waiting) saved on your phone"
+    let n = count(s)
+    let entries = n == 1 ? "1 entry" : "\(n) entries"
+    if s.online { return n > 0 ? "\(entries) sent" : "Everything is up to date" }
+    return n > 0 ? "\(entries) safe on your phone" : "Keep going. It all saves on your phone"
+}
+
+/// The round mark: the signal state in a ringed disc.
+private struct Disc: View {
+    let state: OfflineActivityAttributes.ContentState
+    var size: CGFloat = 40
+    var body: some View {
+        ZStack {
+            Circle().fill(tint(state).opacity(0.14))
+            Circle().strokeBorder(tint(state), lineWidth: size > 30 ? 1.5 : 1)
+            Image(systemName: symbol(state)).font(.system(size: size * 0.42, weight: .bold)).foregroundColor(tint(state))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// The large figure on the right: how many entries are waiting (or were sent).
+private struct Figure: View {
+    let state: OfflineActivityAttributes.ContentState
+    var body: some View {
+        if count(state) > 0 {
+            VStack(spacing: 0) {
+                Text("\(count(state))").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(tint(state))
+                Text(state.online ? "sent" : "to send").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.55))
+            }
+        } else {
+            Image(systemName: "icloud.and.arrow.up").font(.system(size: 20, weight: .semibold)).foregroundColor(tint(state))
+        }
+    }
+}
+
+/// Eight coins: outlined while they wait on the phone, filled once sent.
+private struct Coins: View {
+    let state: OfflineActivityAttributes.ContentState
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<8, id: \.self) { i in
+                let used = i < min(count(state), 8)
+                Capsule()
+                    .fill(used ? tint(state).opacity(state.online ? 1 : 0.25) : Color.white.opacity(0.08))
+                    .overlay(Capsule().strokeBorder(used ? tint(state) : Color.white.opacity(0.16), lineWidth: 1))
+                    .frame(height: 6)
+            }
+        }
+    }
 }
 
 struct OfflineLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OfflineActivityAttributes.self) { context in
             // Lock screen / notification banner.
-            HStack(spacing: 12) {
-                Image(systemName: symbol(context.state))
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(tint(context.state))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title(context.state)).font(.headline).foregroundColor(.white)
-                    Text(detail(context.state, stale: context.isStale)).font(.subheadline).foregroundColor(.white.opacity(0.75))
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Disc(state: context.state)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(context.state)).font(.headline).foregroundColor(.white)
+                        Text(detail(context.state, stale: context.isStale)).font(.subheadline).foregroundColor(.white.opacity(0.7))
+                    }
+                    Spacer()
+                    Figure(state: context.state)
                 }
-                Spacer()
-                if !context.state.online && context.state.waiting > 0 {
-                    Text("\(context.state.waiting)")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(.black)
-                        .frame(minWidth: 30, minHeight: 30)
-                        .background(Circle().fill(amber))
-                }
+                Coins(state: context.state)
             }
             .padding(16)
-            .activityBackgroundTint(Color.black.opacity(0.88))
+            .activityBackgroundTint(Color.black.opacity(0.9))
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: symbol(context.state))
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(tint(context.state))
-                        .padding(.leading, 4)
+                    Disc(state: context.state).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if !context.state.online && context.state.waiting > 0 {
-                        Text("\(context.state.waiting)")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(amber)
-                            .padding(.trailing, 4)
-                    }
+                    Figure(state: context.state).padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(title(context.state)).font(.headline).foregroundColor(tint(context.state))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title(context.state)).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                        Text(detail(context.state, stale: context.isStale)).font(.system(size: 12)).foregroundColor(.white.opacity(0.7)).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(detail(context.state, stale: context.isStale))
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.8))
+                    Coins(state: context.state).padding(.horizontal, 6).padding(.top, 4)
                 }
             } compactLeading: {
-                Image(systemName: symbol(context.state)).foregroundColor(tint(context.state))
+                Disc(state: context.state, size: 22)
             } compactTrailing: {
-                if !context.state.online && context.state.waiting > 0 {
-                    Text("\(context.state.waiting)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundColor(amber)
+                if count(context.state) > 0 {
+                    Text("\(count(context.state))")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Capsule().fill(tint(context.state)))
                 } else {
-                    Text(context.state.online ? "OK" : "Off").font(.system(size: 12, weight: .semibold)).foregroundColor(tint(context.state))
+                    Circle().fill(tint(context.state)).frame(width: 8, height: 8)
                 }
             } minimal: {
-                Image(systemName: symbol(context.state)).foregroundColor(tint(context.state))
+                Disc(state: context.state, size: 22)
             }
             .keylineTint(tint(context.state))
         }

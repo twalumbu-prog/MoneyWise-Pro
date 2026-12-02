@@ -1,4 +1,5 @@
 import { shareStreak } from './linkedAccounts.service';
+import { disciplineXpOf } from './disciplineXp';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -6,7 +7,7 @@ import { supabase } from '../lib/supabase';
  *
  *   badges   bronze / silver / gold / platinum; each is earned once per person. Four kinds: easy "just open this page" badges, guided missions,
  *            consistent use (a streak of days) and money movement (how many entries and how much money, from the account's real ledger).
- *   XP       not stored: the sum of the XP of the badges earned, so it can't drift.
+ *   XP       not stored twice: the XP of the badges earned plus the money discipline XP of each finished month (discipline.service).
  *   points   XP the person chooses to convert (XP_PER_POINT XP = 1 point, once a month), plus gifts for gold and platinum badges.
  *   credit   points redeemed into kwacha of fee credit (POINTS_PER_KWACHA points = K1, redeemed in whole kwacha). The credit is a balance on the ledger; applying it to a fee
  *            is a separate step (see docs/ROADMAP.md).
@@ -32,7 +33,7 @@ export const POINT_VALUE_K = 1 / POINTS_PER_KWACHA;
 export const GIFT_POINTS: Record<Tier, number> = { BRONZE: 0, SILVER: 0, GOLD: 5, PLATINUM: 25 };
 export const TIER_XP: Record<Tier, number> = { BRONZE: 10, SILVER: 30, GOLD: 75, PLATINUM: 200 };
 /** XP needed to reach each level (level 1 is 0). */
-export const LEVELS = [0, 50, 150, 300, 500, 800, 1200, 1800, 2600, 3600];
+export const LEVELS = [0, 50, 150, 300, 500, 800, 1200, 1800, 2600, 3600, 5000, 6800, 9000, 11500, 14500, 18000, 22000, 27000, 33000, 40000];
 
 const visit = (id: string, name: string, description: string, xp: number, paths: string[]): Badge => ({ id, name, description, tier: 'BRONZE', xp, family: 'EXPLORE', rule: { type: 'visit', paths } });
 const streak = (days: number, tier: Tier, name: string, description: string): Badge => ({ id: `streak_${days}`, name, description, tier, xp: TIER_XP[tier], family: 'CONSISTENCY', rule: { type: 'streak', days } });
@@ -199,7 +200,8 @@ export async function snapshot(userId: string, orgId: string | null) {
         moneyStats(orgId),
     ]);
     const earnedMap = new Map((earned ?? []).map((e: any) => [e.badge_id, e]));
-    const xp = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0);
+    const discipline = await disciplineXpOf(userId);
+    const xp = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0) + discipline;
     const spentXp = (ledger ?? []).reduce((s: number, l: any) => s + num(l.xp_spent), 0);
     const monthNow = lusakaDay().slice(0, 7);
     const convertedThisMonth = (ledger ?? []).some((l: any) => l.kind === 'CONVERT' && lusakaDay(new Date(l.created_at)).slice(0, 7) === monthNow);
@@ -254,7 +256,7 @@ export async function record(userId: string, orgId: string | null, event?: Progr
  */
 export async function recordActivity(userId: string, orgId: string | null, kind: string, extraMissions: string[] = []) {
     const { data: before } = await supabase.from('user_badges').select('xp').eq('user_id', userId);
-    const xpBefore = (before ?? []).reduce((t: number, e: any) => t + num(e.xp), 0);
+    const xpBefore = (before ?? []).reduce((t: number, e: any) => t + num(e.xp), 0) + (await disciplineXpOf(userId));
     const s = await touch(userId, kind);
     const money = await moneyStats(orgId);
     const earnedNow: Badge[] = badgesFromStats({ streak: s.streak, txnCount: money.txnCount, volume: money.volume, actions: s.counts });
@@ -275,7 +277,7 @@ export async function convertXp(userId: string, xp: number) {
     if (!Number.isFinite(amount) || amount <= 0 || amount % XP_PER_POINT !== 0) throw new ProgressError(`Convert a multiple of ${XP_PER_POINT} XP.`, 400, 'BAD_AMOUNT');
     // (the once-a-month rule is enforced in the database)
     const { data: earned } = await supabase.from('user_badges').select('xp').eq('user_id', userId);
-    const total = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0);
+    const total = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0) + (await disciplineXpOf(userId));
     const { error } = await supabase.rpc('progress_convert', { p_user: userId, p_xp: amount, p_xp_per_point: XP_PER_POINT, p_xp_earned: total });
     if (error) throw new ProgressError(/ALREADY_CONVERTED_THIS_MONTH/.test(error.message) ? `You can convert XP once a month. You can convert again from ${firstOfNextMonth()}.` : /NOT_ENOUGH_XP/.test(error.message) ? 'You don’t have that much XP to convert.' : /BAD_AMOUNT/.test(error.message) ? 'That amount can’t be converted.' : error.message, 409, 'CONVERT');
     return { converted: amount, points: amount / XP_PER_POINT };

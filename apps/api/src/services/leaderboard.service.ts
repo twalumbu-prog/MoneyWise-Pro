@@ -7,6 +7,7 @@ import { getFrontendUrl } from '../utils/frontendUrl';
 import { levelFor, lusakaDay } from './progress.service';
 import { accountsOf, allLinks } from './linkedAccounts.service';
 import { ownPictures } from './pictures.service';
+import { awardedDiscipline } from './disciplineXp';
 import { LEAGUES, PROMOTE_MIN_XP, PROMOTE_TOP, dayXp, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
 
 /**
@@ -128,6 +129,9 @@ export async function loadPeople(day: string, extraIds: string[] = []) {
     const days = await everyRow<{ user_id: string; day: string; actions: number }>((a, b) => supabase.from('engagement_days').select('user_id, day, actions').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').range(a, b));
     const rows = await everyRow<ProgressRow>((a, b) => supabase.from('user_progress').select(COLS).order('user_id').range(a, b));
     const bonuses = await everyRow<{ user_id: string; day: string; xp: number }>((a, b) => supabase.from('quest_rewards').select('user_id, day, xp').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').order('step').range(a, b));
+    // A finished month's discipline score also counts toward the league in the week it lands, at a tenth so one day doesn't decide it.
+    const { data: months } = await supabase.from('discipline_scores').select('user_id, total_xp, scored_at').gte('scored_at', `${weekStart(day)}T00:00:00+02:00`).lte('scored_at', `${day}T23:59:59+02:00`).limit(1000);
+    for (const m of (months ?? []) as any[]) bonuses.push({ user_id: m.user_id, day: lusakaDay(new Date(m.scored_at)), xp: Math.round(Number(m.total_xp) / 10) });
     const have = new Set(rows.map((r) => r.user_id));
     for (const id of extraIds) if (!have.has(id)) rows.push({ user_id: id, streak: 0, best_streak: 0, last_active: null, freezes: 0, leaderboard_visibility: 'EVERYONE', leaderboard_choice_at: null, league: 0, best_league: 0, league_rolled_week: null });
     return { links, people: toPeople(rows, links, days, day, bonuses) };
@@ -137,7 +141,7 @@ export async function loadPeople(day: string, extraIds: string[] = []) {
 export async function facesOf(list: Person[]) {
     const ids = Array.from(new Set(list.flatMap((p) => p.accounts)));
     const users: any[] = [], badges: any[] = [];
-    const pictures = await ownPictures(ids);
+    const [pictures, monthly] = await Promise.all([ownPictures(ids), awardedDiscipline(ids)]);
     for (const part of chunks(ids)) {
         const [u, b] = await Promise.all([
             supabase.from('users').select('id, name, first_name, last_name, email, avatar_url, status, organization_id').in('id', part),
@@ -155,7 +159,7 @@ export async function facesOf(list: Person[]) {
         for (const b of badges) if (p.accounts.includes(b.user_id)) earned.set(b.badge_id, Number(b.xp) || 0);
         const picture = mine.map((u) => pictures.get(u.id)?.url).find(Boolean) ?? null;
         out.set(p.id, {
-            name: boardName(lead), avatarUrl: picture, level: levelFor([...earned.values()].reduce((t, x) => t + x, 0)).level,
+            name: boardName(lead), avatarUrl: picture, level: levelFor([...earned.values()].reduce((t, x) => t + x, 0) + monthly.filter((m) => p.accounts.includes(m.user_id)).reduce((t, m) => t + Number(m.total_xp), 0)).level,
             active: mine.some((u) => !u.status || u.status === 'ACTIVE'), test: mine.every((u) => TEST_ACCOUNT.test(String(u.email ?? '').split('@')[0])),
         });
     }
