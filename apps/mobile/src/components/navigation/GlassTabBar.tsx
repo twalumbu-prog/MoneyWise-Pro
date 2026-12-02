@@ -7,6 +7,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors } from '../../theme/tokens';
 import { hasLiquidGlass } from '../../theme/platform';
 import { hapticTick } from '../../lib/haptics';
+import { useJoinedBar } from './joinedBar';
 
 export const PILL_HEIGHT = 62;
 const SIDE = 14;
@@ -71,6 +72,7 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
     const stretch = useRef(new Animated.Value(1)).current;
     const placed = useRef(false);
     const [kb, setKb] = useState(false);
+    const joined = useJoinedBar();
     useEffect(() => {
         const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
         const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
@@ -102,14 +104,16 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
     if (focusedStyle?.display === 'none') return null;
     return (
         <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, GAP) }]} pointerEvents="box-none">
-            <View style={styles.pill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-                <View style={styles.shadow} pointerEvents="none">
-                    <Surface style={styles.fill} />
-                </View>
+            <View style={[styles.pill, joined && styles.pillJoined]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+                {!joined && (
+                    <View style={styles.shadow} pointerEvents="none">
+                        <Surface style={styles.fill} />
+                    </View>
+                )}
 
                 {itemW > 0 && (
                     <Animated.View pointerEvents="none" style={[styles.lens, { width: itemW, transform: [{ translateX: x }, { scaleX: stretch }] }]}>
-                        <Surface lens style={styles.lensFill} />
+                        {joined ? <View style={[styles.lensFill, { backgroundColor: '#EAF1FF' }]} /> : <Surface lens style={styles.lensFill} />}
                     </Animated.View>
                 )}
 
@@ -151,6 +155,11 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
 const styles = StyleSheet.create({
     wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SIDE, backgroundColor: 'transparent' },
     pill: { height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2 },
+    // Joined to the Assistant box above: one white card, square at the top so the two meet with only a hairline between.
+    pillJoined: {
+        backgroundColor: '#FFFFFF', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderWidth: 1, borderTopWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(0,0,0,0.05)', borderTopColor: 'rgba(0,0,0,0.06)',
+    },
     shadow: {
         ...StyleSheet.absoluteFillObject,
         borderRadius: PILL_HEIGHT / 2,

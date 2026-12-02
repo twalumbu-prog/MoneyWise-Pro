@@ -3,7 +3,7 @@ import {
     View, Text, ScrollView, Pressable, StyleSheet, TextInput, KeyboardAvoidingView, RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Inbox, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings } from 'lucide-react-native';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
@@ -29,6 +29,8 @@ import { FinishSetupCard } from '../components/onboarding/personal/FinishSetupCa
 import { useAttentionCount } from '../hooks/useBadgeSync';
 import { queueAssistantPrompt } from '../lib/assistantHandoff';
 import { useTabBarSpace } from '../components/navigation/GlassTabBar';
+import { setJoinedBar } from '../components/navigation/joinedBar';
+import { useSystemTabBar } from '../theme/platform';
 import { colors, fonts, radius } from '../theme/tokens';
 
 type HomeMode = 'home' | 'grow';
@@ -39,6 +41,7 @@ type HomeMode = 'home' | 'grow';
  */
 export function HomeScreen() {
     const barSpace = useTabBarSpace();
+    const systemBar = useSystemTabBar();
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const qc = useQueryClient();
@@ -56,6 +59,9 @@ export function HomeScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [mode, setMode] = useState<HomeMode>('home');
     const navigation = useNavigation();
+    // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
+    const joined = !systemBar && mode === 'home';
+    useFocusEffect(useCallback(() => { setJoinedBar(joined); return () => setJoinedBar(false); }, [joined]));
     const { hasPlan: growHasPlan, openSettings: openGrowSettings } = useGrowSettings();
 
     // Grow takes the whole screen: the bottom tab bar goes away while it shows (and always returns).
@@ -171,8 +177,8 @@ export function HomeScreen() {
                 <OtherServicesCard />
             </ScrollView>
 
-            <View style={[styles.assistantWrap, { bottom: barSpace }]}>
-                <View style={styles.assistant}>
+            <View style={[styles.assistantWrap, joined ? styles.assistantWrapJoined : null, { bottom: joined ? barSpace - 4 : barSpace }]}>
+                <View style={[styles.assistant, joined && styles.assistantJoined]}>
                     <TextInput
                         style={styles.assistantInput}
                         value={question}
@@ -258,6 +264,8 @@ const styles = StyleSheet.create({
         elevation: 6,
     },
     assistantWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+    assistantWrapJoined: { paddingHorizontal: 14, paddingBottom: 0 },
+    assistantJoined: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0, shadowOpacity: 0, elevation: 0 },
     assistant: {
         flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 32, minHeight: 56, paddingLeft: 24, paddingRight: 11,
         borderWidth: 1, borderColor: 'rgba(0,0,0,0.05)', ...cardShadow,
