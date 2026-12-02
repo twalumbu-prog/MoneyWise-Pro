@@ -7,6 +7,7 @@ import { ChevronLeft, Lock, Sprout } from 'lucide-react-native';
 import { coupleService, formatKwacha } from 'core';
 import type { CoupleAccountLevel, CoupleShareLevel, PartnerDetail } from 'core';
 import { useGoBack } from '../../src/hooks/useGoBack';
+import { openShareCard } from '../../src/engagement/shareCard';
 import { usePartnerApproval, ApprovalWaiting, needsApproval } from '../../src/hooks/usePartnerApproval';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { cardShadow } from '../../src/components/home/HomeCard';
@@ -348,6 +349,12 @@ ${body}`)) leave.mutate(); return; }
                                     <Text style={styles.hint}>{first}: {d.checkin.partner.response === 'AGREE' ? 'We’re good' : 'Let’s discuss'}{d.checkin.partner.action ? ` · “${d.checkin.partner.action}”` : ''}</Text>
                                 ) : <Text style={styles.hint}>{first} hasn’t answered yet.</Text>}
                             </View>
+                        )}
+
+                        {!d.waitingForPartner && !settingUp && (
+                            <Pressable style={styles.primary} onPress={() => openShareCard({ subject: { type: 'duo', id: String(id) } })} accessibilityRole="button">
+                                <Text style={styles.primaryText}>{d.kind === 'COUPLE' ? 'Make a couple goals card' : 'Make a friendship goals card'}</Text>
+                            </Pressable>
                         )}
 
                         {!settingUp && ShareSection}

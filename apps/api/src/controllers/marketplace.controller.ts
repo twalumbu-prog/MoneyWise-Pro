@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { currentStorageUrl } from '../lib/storageUrl';
 import { supabase } from '../lib/supabase';
 import { isValidZambiaMobile, normalizeZambiaPhone, INVALID_PHONE_MESSAGE } from '../utils/zambiaPhone';
 import { notifyUser } from '../services/marketplaceNotify';
@@ -64,26 +65,6 @@ interface Listing {
 }
 
 const MAX_LISTINGS = 500;
-
-/**
- * Pictures uploaded while the app used an earlier Supabase project still carry that project's address, and that project now refuses
- * to serve files (402), so those photos showed up broken. The same files exist in the current project's storage under the same path,
- * so a storage link pointing at any other Supabase host is rewritten to the current one.
- */
-const currentHost = (() => { try { return new URL(process.env.SUPABASE_URL || '').host; } catch { return ''; } })();
-const currentStorageUrl = (url: string | null | undefined): string | null => {
-    if (!url || typeof url !== 'string') return null;
-    const u = url.trim();
-    if (!u) return null;
-    try {
-        const parsed = new URL(u);
-        if (currentHost && /\.supabase\.co$/i.test(parsed.host) && parsed.host !== currentHost && parsed.pathname.startsWith('/storage/')) {
-            parsed.host = currentHost;
-            return parsed.toString();
-        }
-    } catch { /* not an absolute URL: leave it */ }
-    return u;
-};
 
 const missingTable = (message: string | undefined) => /marketplace_(auctions|bids|reviews)|place_marketplace_bid|does not exist|schema cache/i.test(message || '');
 

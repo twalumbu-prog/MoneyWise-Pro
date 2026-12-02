@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, ActivityIndicator, Alert, RefreshControl } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, ActivityIndicator, Alert, Platform, RefreshControl } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Heart, Users } from 'lucide-react-native';
-import { coupleService } from 'core';
-import type { PartnerKind } from 'core';
+import { ChevronLeft, ChevronRight, Check, Flame, Heart, Link2, Trophy, UserPlus } from 'lucide-react-native';
+import { coupleService, engagementService } from 'core';
+import type { Friend, PartnerKind } from 'core';
 import { useGoBack } from '../src/hooks/useGoBack';
+import { FriendRequests, FRIEND_REQUESTS_KEY } from '../src/engagement/FriendRequests';
+import { UserAvatar } from '../src/components/UserAvatar';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { cardShadow } from '../src/components/home/HomeCard';
 
+const say = (message: string) => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(message); else Alert.alert('Partners', message); };
+
 /**
- * Accountability partners: connected, not merged. Your Couple and any friends, each its own one-to-one connection with its own
- * choices about what to show. Start one and send the link, or enter a code you were sent. Right after connecting you choose
- * what to share, and nothing is shared until you do.
+ * Partners and friends: requests waiting for you, then everyone you're connected with. Tapping a person opens their profile
+ * (streak, records, awards, nudge, and the page you share). Nothing about money is shared until you choose it there.
  */
 export default function PartnersScreen() {
     const insets = useSafeAreaInsets();
@@ -21,16 +24,24 @@ export default function PartnersScreen() {
     const router = useRouter();
     const qc = useQueryClient();
     const [code, setCode] = useState('');
+    const [entering, setEntering] = useState(false);
 
-    const q = useQuery({ queryKey: ['couple'], queryFn: () => coupleService.list(), retry: false });
-    const fail = (e: Error) => Alert.alert('Partners', e.message);
-    const opened = (r: { id: string }) => { void qc.invalidateQueries({ queryKey: ['couple'] }); router.push(`/couple/${r.id}?setup=1` as any); };
+    const q = useQuery({ queryKey: ['couple', 'friends'], queryFn: () => engagementService.friends(), retry: false });
+    const refresh = () => { void qc.invalidateQueries({ queryKey: ['couple'] }); };
+    const fail = (e: Error) => say(e.message);
+    const opened = (r: { id: string }) => { refresh(); router.push(`/couple/${r.id}?setup=1` as any); };
 
     const create = useMutation({ mutationFn: (kind: PartnerKind) => coupleService.create(kind), onSuccess: opened, onError: fail });
-    const join = useMutation({ mutationFn: () => coupleService.join(code.trim()), onSuccess: (r) => { setCode(''); opened(r); }, onError: fail });
+    const join = useMutation({ mutationFn: () => coupleService.join(code.trim()), onSuccess: (r) => { setCode(''); setEntering(false); opened(r); }, onError: fail });
+    const nudge = useMutation({
+        mutationFn: (p: Friend) => engagementService.nudge(p.userId),
+        onSuccess: (r, p) => { say(r.delivered === 'none' ? `Nudge saved, but ${p.name} has these messages switched off.` : `Nudge sent to ${p.name}.`); refresh(); },
+        onError: (e: Error) => { say(e.message); refresh(); },
+    });
 
-    const partners = q.data?.partners ?? [];
-    const hasCouple = partners.some((p) => p.kind === 'COUPLE');
+    const friends = q.data?.friends ?? [];
+    const invites = q.data?.invites ?? [];
+    const hasCouple = friends.some((p) => p.kind === 'COUPLE') || invites.some((p) => p.kind === 'COUPLE');
 
     return (
         <View style={styles.root}>
@@ -40,28 +51,58 @@ export default function PartnersScreen() {
                 <Text style={styles.pageTitle}>Partners</Text>
             </View>
 
-            <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
-                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={colors.blue} />}>
-                {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : (q.isError || !Array.isArray(q.data?.partners)) ? (
-                    <Text style={styles.muted}>Couldn’t load your partners.</Text>
+            <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: FRIEND_REQUESTS_KEY }); }} tintColor={colors.blue} />}>
+                <FriendRequests />
+
+                {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : (q.isError || !Array.isArray(q.data?.friends)) ? (
+                    <Pressable onPress={() => { void q.refetch(); }}><Text style={styles.muted}>Couldn’t load your partners. Tap to try again.</Text></Pressable>
                 ) : (
                     <>
-                        {partners.length === 0 && (
-                            <View style={styles.card}>
+                        {friends.length === 0 ? (
+                            <View style={[styles.card, { alignItems: 'center' }]}>
                                 <View style={styles.badge}><Heart size={20} color={colors.blue} /></View>
                                 <Text style={styles.title}>Connected, not merged</Text>
-                                <Text style={styles.body}>Keep your own private accounts. Connect with your partner or a friend to keep each other accountable. You choose what to show: your wallets, savings, spending and income. Nothing is shared by default.</Text>
+                                <Text style={[styles.body, { textAlign: 'center' }]}>Add your partner or a friend to keep each other accountable. Your accounts stay private, and nothing about your money is shared by default.</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.card}>
+                                <View style={styles.cardHead}><Text style={styles.cardTitle}>Your friends</Text><Text style={styles.hint}>{friends.length}</Text></View>
+                                {friends.map((p, i) => (
+                                    <Pressable key={p.userId} onPress={() => router.push(`/people/${p.userId}` as any)} style={({ pressed }) => [styles.row, i > 0 && styles.rowBorder, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`See ${p.name}’s profile`}>
+                                        <UserAvatar url={p.avatarUrl} name={p.name} size={46} />
+                                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                                            <View style={styles.nameRow}>
+                                                <Text style={styles.rowName} numberOfLines={1}>{p.name}</Text>
+                                                {p.kind === 'COUPLE' && <Heart size={13} color="#E11D48" fill="#E11D48" />}
+                                            </View>
+                                            {p.streak === null ? <Text style={styles.hint}>Keeps their streak private</Text> : (
+                                                <View style={styles.nameRow}>
+                                                    <Flame size={12} color={p.streak > 0 ? '#F97316' : colors.textFaint} fill={p.doneToday ? '#F97316' : 'transparent'} />
+                                                    <Text style={styles.hint}>{p.streak} · Level {p.level}</Text>
+                                                </View>
+                                            )}
+                                        </View>
+                                        {(p.canNudge || p.nudgedToday) && (
+                                            <Pressable style={[styles.nudge, p.nudgedToday && styles.nudged]} disabled={!p.canNudge || nudge.isPending} onPress={() => nudge.mutate(p)} accessibilityRole="button" accessibilityLabel={p.nudgedToday ? `${p.name} nudged today` : `Nudge ${p.name}`}>
+                                                {p.nudgedToday ? <Check size={13} color={colors.textMuted} /> : <Text style={styles.nudgeText}>Nudge</Text>}
+                                            </Pressable>
+                                        )}
+                                        <ChevronRight size={18} color={colors.textFaint} />
+                                    </Pressable>
+                                ))}
                             </View>
                         )}
 
-                        {partners.length > 0 && (
+                        {invites.length > 0 && (
                             <View style={styles.card}>
-                                {partners.map((p, i) => (
-                                    <Pressable key={p.id} onPress={() => router.push(`/couple/${p.id}` as any)} style={[styles.row, i > 0 && styles.rowBorder]}>
-                                        <View style={styles.avatar}>{p.kind === 'COUPLE' ? <Heart size={16} color={colors.blue} /> : <Users size={16} color={colors.blue} />}</View>
+                                <Text style={styles.cardTitle}>Invites waiting</Text>
+                                {invites.map((p, i) => (
+                                    <Pressable key={p.connectionId} onPress={() => router.push(`/couple/${p.connectionId}` as any)} style={[styles.row, i > 0 && styles.rowBorder]} accessibilityRole="button">
+                                        <View style={styles.avatar}><Link2 size={18} color={colors.blue} /></View>
                                         <View style={{ flex: 1 }}>
-                                            <Text style={styles.rowName} numberOfLines={1}>{p.partnerName ?? 'Waiting for them to join'}</Text>
-                                            <Text style={styles.hint}>{p.kind === 'COUPLE' ? 'Couple' : 'Friend'}{p.waitingForPartner ? ' · invite sent' : ''}</Text>
+                                            <Text style={styles.rowName}>{p.kind === 'COUPLE' ? 'Couple invite' : 'Friend invite'}</Text>
+                                            <Text style={styles.hint}>Code {p.inviteCode} · tap to share it</Text>
                                         </View>
                                         <ChevronRight size={18} color={colors.textFaint} />
                                     </Pressable>
@@ -69,25 +110,31 @@ export default function PartnersScreen() {
                             </View>
                         )}
 
-                        <View style={styles.card}>
-                            <Text style={styles.cardTitle}>Add someone</Text>
+                        <View style={styles.actions}>
+                            <Pressable style={styles.action} onPress={() => router.push('/progress?tab=leaderboard' as any)} accessibilityRole="button">
+                                <Trophy size={20} color={colors.blue} /><Text style={styles.actionText}>Find friends</Text>
+                            </Pressable>
+                            <Pressable style={[styles.action, create.isPending && { opacity: 0.6 }]} disabled={create.isPending} onPress={() => create.mutate('FRIEND')} accessibilityRole="button">
+                                <UserPlus size={20} color={colors.blue} /><Text style={styles.actionText}>Invite a friend</Text>
+                            </Pressable>
                             {!hasCouple && (
-                                <Pressable style={[styles.primary, create.isPending && { opacity: 0.6 }]} disabled={create.isPending} onPress={() => create.mutate('COUPLE')}>
-                                    <Text style={styles.primaryText}>Start a Couple</Text>
+                                <Pressable style={[styles.action, create.isPending && { opacity: 0.6 }]} disabled={create.isPending} onPress={() => create.mutate('COUPLE')} accessibilityRole="button">
+                                    <Heart size={20} color={colors.blue} /><Text style={styles.actionText}>Start a Couple</Text>
                                 </Pressable>
                             )}
-                            <Pressable style={[hasCouple ? styles.primary : styles.secondary, create.isPending && { opacity: 0.6 }]} disabled={create.isPending} onPress={() => create.mutate('FRIEND')}>
-                                <Text style={hasCouple ? styles.primaryText : styles.secondaryText}>Add a friend</Text>
-                            </Pressable>
                         </View>
 
-                        <View style={styles.card}>
-                            <Text style={styles.cardTitle}>Have an invite code?</Text>
-                            <TextInput style={styles.input} value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder="Enter the code" placeholderTextColor={colors.textFaint} autoCapitalize="characters" autoCorrect={false} maxLength={12} />
-                            <Pressable style={[styles.secondary, (code.trim().length < 6 || join.isPending) && { opacity: 0.4 }]} disabled={code.trim().length < 6 || join.isPending} onPress={() => join.mutate()}>
-                                {join.isPending ? <ActivityIndicator color={colors.blue} /> : <Text style={styles.secondaryText}>Join</Text>}
-                            </Pressable>
-                        </View>
+                        {entering ? (
+                            <View style={styles.card}>
+                                <Text style={styles.cardTitle}>Have an invite code?</Text>
+                                <TextInput style={styles.input} value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder="Enter the code" placeholderTextColor={colors.textFaint} autoCapitalize="characters" autoCorrect={false} maxLength={12} autoFocus />
+                                <Pressable style={[styles.primary, (code.trim().length < 6 || join.isPending) && { opacity: 0.4 }]} disabled={code.trim().length < 6 || join.isPending} onPress={() => join.mutate()}>
+                                    {join.isPending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Join</Text>}
+                                </Pressable>
+                            </View>
+                        ) : (
+                            <Pressable onPress={() => setEntering(true)} accessibilityRole="button" style={styles.codeLink}><Text style={styles.codeLinkText}>I have an invite code</Text></Pressable>
+                        )}
                     </>
                 )}
             </ScrollView>
@@ -102,19 +149,27 @@ const styles = StyleSheet.create({
     iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     page: { paddingHorizontal: 20, paddingTop: 4, gap: 16 },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 12, paddingHorizontal: 12 },
-    card: { backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 20, paddingVertical: 18, gap: 10, ...cardShadow },
-    cardTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    card: { backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 16, paddingVertical: 16, gap: 8, ...cardShadow },
+    cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    cardTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },
     badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
     title: { fontFamily: fonts.bodyBold, fontSize: 18, color: '#000000' },
     body: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, lineHeight: 19 },
-    hint: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginTop: 1 },
-    primary: { minHeight: 46, borderRadius: radius.pill, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
-    primaryText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
-    secondary: { minHeight: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-    secondaryText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
-    input: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.bodyBold, fontSize: 16, letterSpacing: 2, color: colors.text, textAlign: 'center' },
+    hint: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
     rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' },
-    avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
-    rowName: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
+    avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    rowName: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    nudge: { minWidth: 60, alignItems: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 12, paddingVertical: 7 },
+    nudged: { backgroundColor: '#F1F3F4', borderColor: '#F1F3F4' },
+    nudgeText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
+    actions: { flexDirection: 'row', gap: 10 },
+    action: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
+    actionText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#000000', textAlign: 'center' },
+    codeLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
+    codeLinkText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.blue },
+    primary: { minHeight: 46, borderRadius: radius.pill, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
+    primaryText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
+    input: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.bodyBold, fontSize: 16, letterSpacing: 2, color: colors.text, textAlign: 'center' },
 });

@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Inbox, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings } from 'lucide-react-native';
+import { Inbox, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings, Users } from 'lucide-react-native';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
 import { GrowPanel, useGrowSettings } from '../components/grow/GrowPanel';
 import { useDictation } from '../hooks/useDictation';
@@ -22,7 +22,9 @@ import { useAuth } from '../context/AuthContext';
 import { usePersonalOnboarding } from '../hooks/usePersonalOnboarding';
 import { usePersonalAccount } from '../hooks/usePersonalAccount';
 import { UserAvatar } from '../components/UserAvatar';
+import { HeaderCount } from '../components/HeaderCount';
 import { StreakChip } from '../engagement/StreakChip';
+import { useFriendRequests } from '../engagement/FriendRequests';
 import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
 import { WalkthroughCard } from '../components/walkthrough/WalkthroughCard';
 import { FinishSetupCard } from '../components/onboarding/personal/FinishSetupCard';
@@ -30,7 +32,9 @@ import { useAttentionCount } from '../hooks/useBadgeSync';
 import { queueAssistantPrompt } from '../lib/assistantHandoff';
 import { useTabBarSpace } from '../components/navigation/GlassTabBar';
 import { setJoinedBar } from '../components/navigation/joinedBar';
-import { useSystemTabBar } from '../theme/platform';
+import { hasLiquidGlass, useSystemTabBar } from '../theme/platform';
+import { GlassDock } from '../components/home/GlassDock';
+import { DailyBrief } from '../components/home/DailyBrief';
 import { colors, fonts, radius } from '../theme/tokens';
 
 type HomeMode = 'home' | 'grow';
@@ -46,6 +50,7 @@ export function HomeScreen() {
     const router = useRouter();
     const qc = useQueryClient();
     const attention = useAttentionCount();
+    const friendRequests = useFriendRequests().data?.incoming.length ?? 0;
     const { userName } = useAuth();
     // The person's own picture: the photo or character they chose, else the sign-in photo, else their initial.
     const { logoUrl } = usePersonalAccount();
@@ -81,6 +86,34 @@ export function HomeScreen() {
         router.navigate('/bi');
     };
 
+    // iOS 26: a glass sheet of our own that reaches behind the system bar, so the two look like one piece.
+    const glass = hasLiquidGlass();
+    const assistantRow = (
+        <>
+        <TextInput
+            style={styles.assistantInput}
+            value={question}
+            onChangeText={setQuestion}
+            placeholder="Ask me to do anything"
+            placeholderTextColor={glass ? colors.textFaint : '#D6D3D1'}
+            returnKeyType="send"
+            onSubmitEditing={ask}
+            accessibilityLabel="Ask the Assistant"
+        />
+        <Pressable
+            style={[styles.mic, listening && styles.micListening]}
+            onPress={toggleDictation}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
+        >
+            {listening ? <VoiceWave level={level} /> : <Mic size={15} color={colors.textMuted} />}
+        </Pressable>
+        <Pressable onPress={ask} disabled={!question.trim()} style={[styles.send, !question.trim() && styles.sendDisabled]} accessibilityRole="button" accessibilityLabel="Send to the Assistant">
+            <ArrowUp size={17} color="#FFFFFF" />
+        </Pressable>
+        </>
+    );
+
     const onRefresh = useCallback(async () => {
         setRefreshing(true);
         await Promise.all([
@@ -89,12 +122,14 @@ export function HomeScreen() {
             qc.invalidateQueries({ queryKey: ['requisitions'] }),
             qc.invalidateQueries({ queryKey: ['savings'] }),
             qc.invalidateQueries({ queryKey: ['badge-total'] }),
+            ...['progress', 'leaderboard', 'challenge-path', 'friend-requests'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
             qc.invalidateQueries({ queryKey: ['momo-capture', 'list'] }),
         ]);
         setRefreshing(false);
     }, [qc]);
 
     return (
+        <View style={{ flex: 1 }}>
         <KeyboardAvoidingView style={[styles.root, mode === 'grow' && { backgroundColor: '#FFFFFF' }, { paddingTop: insets.top }]} behavior="padding">
             <View style={styles.header}>
                 <Text style={styles.title}>{mode === 'grow' ? 'Grow' : '📮 Home'}</Text>
@@ -109,9 +144,14 @@ export function HomeScreen() {
                         ) : null
                     ) : (
                         <>
+                            {/* Straight to your partners and friends, without going through Menu */}
+                            <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.push('/couple' as any)} accessibilityRole="button" accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} request${friendRequests === 1 ? '' : 's'}` : 'Friends'}>
+                                <Users size={20} color={colors.textMuted} />
+                                {friendRequests > 0 && <HeaderCount value={friendRequests} color={colors.danger} />}
+                            </Pressable>
                             <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
                                 <Inbox size={20} color={colors.textMuted} />
-                                {attention > 0 && <Text style={styles.pillCount}>{attention > 99 ? '99+' : attention}</Text>}
+                                {attention > 0 && <HeaderCount value={attention} color={colors.danger} />}
                             </Pressable>
                         </>
                     )}
@@ -177,31 +217,11 @@ export function HomeScreen() {
                 <OtherServicesCard />
             </ScrollView>
 
-            <View style={[styles.assistantWrap, joined ? styles.assistantWrapJoined : null, { bottom: joined ? barSpace - 4 : barSpace }]}>
-                <View style={[styles.assistant, joined && styles.assistantJoined]}>
-                    <TextInput
-                        style={styles.assistantInput}
-                        value={question}
-                        onChangeText={setQuestion}
-                        placeholder="Ask me to do anything"
-                        placeholderTextColor="#D6D3D1"
-                        returnKeyType="send"
-                        onSubmitEditing={ask}
-                        accessibilityLabel="Ask the Assistant"
-                    />
-                    <Pressable
-                        style={[styles.mic, listening && styles.micListening]}
-                        onPress={toggleDictation}
-                        accessibilityRole="button"
-                        accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
-                    >
-                        {listening ? <VoiceWave level={level} /> : <Mic size={15} color={colors.textMuted} />}
-                    </Pressable>
-                    <Pressable onPress={ask} disabled={!question.trim()} style={[styles.send, !question.trim() && styles.sendDisabled]} accessibilityRole="button" accessibilityLabel="Send to the Assistant">
-                        <ArrowUp size={17} color="#FFFFFF" />
-                    </Pressable>
+            {!glass && (
+                <View style={[styles.assistantWrap, joined ? styles.assistantWrapJoined : null, { bottom: joined ? barSpace - 4 : barSpace }]}>
+                    <View style={[styles.assistant, joined && styles.assistantJoined]}>{assistantRow}</View>
                 </View>
-            </View>
+            )}
             </View>
             )}
             </AnimatedTabContent>
@@ -210,7 +230,11 @@ export function HomeScreen() {
             {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 88} />}
             <ReceiveMoneySheet visible={receiveOpen} onClose={() => setReceiveOpen(false)} />
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
+            <DailyBrief name={myName} />
         </KeyboardAvoidingView>
+        {/* Outside the sliding Home | Grow content: Liquid Glass doesn't draw inside a view that fades in. */}
+        {glass && mode === 'home' && !quickAddOpen && <GlassDock>{assistantRow}</GlassDock>}
+        </View>
     );
 }
 
@@ -232,12 +256,11 @@ const styles = StyleSheet.create({
     segmentTextActive: { color: colors.text },
     // Exactly the Inbox page's header buttons: 40pt circles, hairline border, 18pt icon.
     pill: {
-        flexDirection: 'row', alignItems: 'center', gap: 5, height: 48, paddingLeft: 8, paddingRight: 4, borderRadius: 24,
+        flexDirection: 'row', alignItems: 'center', gap: 2, height: 48, paddingLeft: 6, paddingRight: 4, borderRadius: 24,
         backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.06)',
     },
-    pillBtn: { minWidth: 40, height: 40, borderRadius: 20, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+    pillBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
     pillBtnPressed: { backgroundColor: '#E4E4E7', transform: [{ scale: 0.95 }] },
-    pillCount: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.danger },
     avatarBtn: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
     iconBtn: {
         width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface,

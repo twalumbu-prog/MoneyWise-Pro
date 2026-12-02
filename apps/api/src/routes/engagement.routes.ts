@@ -3,6 +3,8 @@ import { requireAuth } from '../middleware/auth';
 import { leaderboardService, LeaderboardError } from '../services/leaderboard.service';
 import { linkedAccountsService, LinkError } from '../services/linkedAccounts.service';
 import { personalRecords } from '../services/records.service';
+import { friendsService } from '../services/friends.service';
+import { createShareLink, ShareError } from '../services/shareCard.service';
 import { pathService } from '../services/path.service';
 import { ACTIVITY_KINDS, CHALLENGES, engagementService, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
 
@@ -53,6 +55,13 @@ router.post('/leaderboard/nudge', board((req) => leaderboardService.nudge(req.us
 
 router.get('/records', board((req) => personalRecords(req.user.id)));
 
+// Another person's profile, and friend requests sent from the leaderboard.
+router.get('/people/:id', board((req) => friendsService.profile(req.user.id, req.params.id)));
+router.get('/friends', board((req) => friendsService.list(req.user.id)));
+router.get('/friends/requests', board((req) => friendsService.incoming(req.user.id)));
+router.post('/friends/requests', board((req) => friendsService.request(req.user.id, req.user.organization_id, req.body?.userId)));
+router.post('/friends/requests/:id', board((req) => friendsService.answer(req.user.id, req.user.organization_id, req.params.id, req.body?.accept)));
+
 // Linking a second sign-in of the same person: make a code on one account, enter it on the other.
 const link = (fn: (req: any) => Promise<unknown>) => async (req: any, res: any) => {
     try { res.json(await fn(req)); }
@@ -66,6 +75,18 @@ router.get('/links', link((req) => linkedAccountsService.list(req.user.id)));
 router.post('/links/code', link((req) => linkedAccountsService.createCode(req.user.id)));
 router.post('/links', link((req) => linkedAccountsService.redeem(req.user.id, req.body?.code)));
 router.delete('/links', link((req) => linkedAccountsService.unlink(req.user.id)));
+
+router.delete('/friends/requests/:id', board((req) => friendsService.cancel(req.user.id, req.params.id)));
+
+// A link that shows the person's own card as its preview.
+router.post('/share-card', async (req: any, res: any) => {
+    try { res.json(await createShareLink(req.user.id, req.body?.imageBase64)); }
+    catch (e: any) {
+        if (e instanceof ShareError) return res.status(e.httpStatus).json({ error: e.message });
+        console.error('[Share]', e?.message);
+        res.status(500).json({ error: 'Could not make a link' });
+    }
+});
 
 // The challenge path.
 router.get('/path', board((req) => pathService.get(req.user.id)));

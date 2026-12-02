@@ -14,6 +14,7 @@ import { SavingsSlide } from './insights/SavingsSlide';
 import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
 import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
+import { ChallengeSlide, LeaderboardSlide, ProgressSlide } from './insights/ProgressSlides';
 import { colors } from '../../theme/tokens';
 
 /** How long each slide stays before the card moves on by itself. */
@@ -25,11 +26,11 @@ const AUTO_ADVANCE_MS = 6500;
 const PUSH_MS = 520;
 const PUSH_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
-type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest' | ToDoTask['href'];
+type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | '/progress?tab=progress' | '/savings?tab=challenges' | ToDoTask['href'];
 
 /**
  * The Home information card. One white card whose header (title + "See more") follows the slide on show:
- * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Updates → Savings → Investments (only when the person has invested). The card keeps the
+ * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Leaderboard → Progress → Challenges → Updates → Savings → Investments (only when the person has invested). The card keeps the
  * height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, like the highlights on
  * Reporting, and stops for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
  */
@@ -65,6 +66,10 @@ export const HomeInsightsCard: React.FC = () => {
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
             { key: 'upcoming', title: 'Coming up', route: '/schedules', node: <UpcomingSlide /> },
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
+            // Always there, so the way to these is on Home.
+            { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard', node: <LeaderboardSlide /> },
+            { key: 'progress', title: 'Progress', route: '/progress?tab=progress', node: <ProgressSlide /> },
+            { key: 'challenges', title: 'Challenges', route: '/savings?tab=challenges', node: <ChallengeSlide /> },
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
             { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },
         ];

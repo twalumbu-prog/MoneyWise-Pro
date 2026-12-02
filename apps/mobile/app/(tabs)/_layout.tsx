@@ -64,7 +64,7 @@ export default function TabsLayout() {
     if (systemBar) {
         const home = isPersonal ? 'Home' : 'Inbox';
         return (
-            <NativeTabs tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
+            <NativeTabs minimizeBehavior="never" tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
                     <Label>{home}</Label>
                     <Icon sf={isPersonal ? { default: 'house', selected: 'house.fill' } : { default: 'paperplane', selected: 'paperplane.fill' }}

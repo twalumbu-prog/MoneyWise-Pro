@@ -6,6 +6,7 @@ import { Flame, Snowflake, Check } from 'lucide-react-native';
 import { engagementService } from 'core';
 import type { StreakView } from 'core';
 import { SheetModal } from '../components/SheetModal';
+import { HeaderCount } from '../components/HeaderCount';
 import { colors, fonts } from '../theme/tokens';
 import { STREAK_QUERY_KEY } from './CelebrationHost';
 import { checkIn } from './celebrate';
@@ -48,7 +49,7 @@ export function StreakChip() {
                 <Animated.View style={{ transform: [{ scale: pulse }] }}>
                     <Flame size={20} color={color} fill={lit ? '#F97316' : 'transparent'} />
                 </Animated.View>
-                <Text style={[s.count, { color: lit || waiting ? '#C2410C' : colors.textMuted }]}>{count}</Text>
+                <HeaderCount value={count} color={lit || waiting ? '#C2410C' : colors.textMuted} />
             </Pressable>
             <StreakSheet visible={open} onClose={() => setOpen(false)} data={data} />
         </>
@@ -99,7 +100,7 @@ function StreakSheet({ visible, onClose, data }: { visible: boolean; onClose: ()
                     </Pressable>
                 )}
                 <Pressable style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]} onPress={() => { onClose(); router.push('/progress' as any); }} accessibilityRole="button">
-                    <Text style={s.linkText}>Your level, badges and challenge</Text>
+                    <Text style={s.linkText}>Leaderboard, level and awards</Text>
                 </Pressable>
                 <Text style={s.hint}>Logging a transaction, confirming one, or adding to a savings goal also counts. A freeze covers one missed day, and you earn one every 7 days.</Text>
             </View>
@@ -108,9 +109,8 @@ function StreakSheet({ visible, onClose, data }: { visible: boolean; onClose: ()
 }
 
 const s = StyleSheet.create({
-    chip: { minWidth: 40, height: 40, borderRadius: 20, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+    chip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
     chipPressed: { backgroundColor: '#E4E4E7', transform: [{ scale: 0.95 }] },
-    count: { fontFamily: fonts.bodyBold, fontSize: 15 },
     sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 34, gap: 18 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     headIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFF4E8', alignItems: 'center', justifyContent: 'center' },

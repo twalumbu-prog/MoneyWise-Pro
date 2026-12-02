@@ -13,19 +13,22 @@ const when = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('e
 /** Personal records: the most you have ever done, each with its own medal. */
 export function Records() {
     const q = useQuery<PersonalRecords>({ queryKey: RECORDS_QUERY_KEY, queryFn: () => engagementService.records(), staleTime: 60_000, retry: false });
-    const r = q.data;
-    if (!r) return null;
+    return q.data ? <RecordsCard r={q.data} title="Personal records" mine /> : null;
+}
+
+/** The records card, for you or (on a profile) for someone else, where the notes don't tell them what to do. */
+export function RecordsCard({ r, title, mine }: { r: PersonalRecords; title: string; mine?: boolean }) {
     const items = [
-        { key: 'streak', title: 'Longest streak', value: `${r.longestStreak} day${r.longestStreak === 1 ? '' : 's'}`, note: 'Your best run', metal: 'FLAME', shape: 'hexagon' as const, Icon: Flame, none: !r.longestStreak },
-        { key: 'week', title: 'Best week', value: r.bestWeek ? `${r.bestWeek.xp} XP` : 'Not yet', note: r.bestWeek ? `Week of ${when(r.bestWeek.week)}` : 'Earn XP this week', metal: 'SAPPHIRE', shape: 'burst' as const, Icon: Rocket, none: !r.bestWeek },
-        { key: 'day', title: 'Busiest day', value: r.bestDay ? `${r.bestDay.actions} action${r.bestDay.actions === 1 ? '' : 's'}` : 'Not yet', note: r.bestDay ? when(r.bestDay.day) : 'Log something today', metal: 'PLATINUM', shape: 'circle' as const, Icon: Zap, none: !r.bestDay },
+        { key: 'streak', title: 'Longest streak', value: `${r.longestStreak} day${r.longestStreak === 1 ? '' : 's'}`, note: mine ? 'Your best run' : 'Best run', metal: 'FLAME', shape: 'hexagon' as const, Icon: Flame, none: !r.longestStreak },
+        { key: 'week', title: 'Best week', value: r.bestWeek ? `${r.bestWeek.xp} XP` : 'Not yet', note: r.bestWeek ? `Week of ${when(r.bestWeek.week)}` : mine ? 'Earn XP this week' : 'No XP yet', metal: 'SAPPHIRE', shape: 'burst' as const, Icon: Rocket, none: !r.bestWeek },
+        { key: 'day', title: 'Busiest day', value: r.bestDay ? `${r.bestDay.actions} action${r.bestDay.actions === 1 ? '' : 's'}` : 'Not yet', note: r.bestDay ? when(r.bestDay.day) : mine ? 'Log something today' : 'Nothing yet', metal: 'PLATINUM', shape: 'circle' as const, Icon: Zap, none: !r.bestDay },
         { key: 'days', title: 'Days active', value: String(r.activeDays), note: 'All time', metal: 'LEAF', shape: 'shield' as const, Icon: CalendarDays, none: !r.activeDays },
         { key: 'league', title: 'Highest league', value: r.bestLeague.name, note: 'Reached', metal: LEAGUE_METALS[r.bestLeague.index], shape: 'shield' as const, Icon: Shield, none: false },
         { key: 'awards', title: 'Awards', value: String(r.awards), note: 'Earned', metal: 'GOLD', shape: 'gem' as const, Icon: Award, none: !r.awards },
     ];
     return (
         <View style={s.card}>
-            <Text style={s.title}>Personal records</Text>
+            <Text style={s.title}>{title}</Text>
             <View style={s.grid}>
                 {items.map((i) => (
                     <View key={i.key} style={s.cell}>

@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors } from '../../theme/tokens';
-import { hasLiquidGlass } from '../../theme/platform';
 import { hapticTick } from '../../lib/haptics';
 import { useJoinedBar } from './joinedBar';
+import { hasLiquidGlass } from '../../theme/platform';
 
 export const PILL_HEIGHT = 62;
 const SIDE = 14;

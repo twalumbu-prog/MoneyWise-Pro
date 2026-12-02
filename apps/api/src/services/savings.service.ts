@@ -12,6 +12,7 @@
  * public collection endpoints the Invest feature uses), so a member's money really lands there.
  */
 import { protectionFor, consumeApproval, refundApproval } from './coupleGuard.service';
+import { ownPictures } from './pictures.service';
 import { supabase } from '../lib/supabase';
 import { cashbookService } from './cashbook.service';
 import { pushService } from './push.service';
@@ -121,19 +122,13 @@ async function membersOf(goalIds: string[]) {
         .order('joined_at', { ascending: true });
     if (error) console.error('[Savings] members lookup failed:', error.message);
 
-    // Logos are looked up separately: the members table has no foreign key to organizations, so a
-    // PostgREST embed (organizations(logo_url)) isn't possible and would silently return nothing.
-    const orgIds = [...new Set((data ?? []).map(m => m.organization_id).filter(Boolean))] as string[];
-    const logos = new Map<string, string | null>();
-    if (orgIds.length) {
-        const { data: orgs } = await supabase.from('organizations').select('id, logo_url').in('id', orgIds);
-        for (const o of orgs ?? []) logos.set(o.id, o.logo_url ?? null);
-    }
+    // Each member's own picture, not the logo of whichever workspace they joined from.
+    const pictures = await ownPictures((data ?? []).map(m => m.user_id));
 
     const map = new Map<string, M[]>();
     for (const m of data ?? []) {
         const list = map.get(m.goal_id) ?? [];
-        list.push({ name: m.display_name || 'Member', userId: m.user_id, avatarUrl: (m.organization_id && logos.get(m.organization_id)) || null, role: m.role });
+        list.push({ name: m.display_name || 'Member', userId: m.user_id, avatarUrl: pictures.get(m.user_id)?.url ?? null, role: m.role });
         map.set(m.goal_id, list);
     }
     return map;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, Platform, Share } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Animated, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -9,6 +9,8 @@ import { useAuth } from '../context/AuthContext';
 import { ConfettiOverlay } from '../components/onboarding/ConfettiOverlay';
 import { colors, fonts } from '../theme/tokens';
 import { subscribeCelebrations, type CelebrationEvent } from './celebrate';
+import { openShareCard } from './shareCard';
+import { ShareCardHost } from './ShareCardSheet';
 import type { ActivityResult, StepWin } from 'core';
 
 export const STREAK_QUERY_KEY = ['streak'];
@@ -186,6 +188,8 @@ export function CelebrationHost() {
                 </Animated.View>
             )}
 
+            <ShareCardHost />
+
             {moment && (
                 <View style={s.scrim} pointerEvents="auto">
                     <Pressable style={StyleSheet.absoluteFill} onPress={nextMoment} accessibilityLabel="Close" />
@@ -196,7 +200,7 @@ export function CelebrationHost() {
                         {!!moment.extra && (
                             <View style={s.earned}>{moment.extra.includes('freeze') && <Snowflake size={14} color={colors.blue} />}<Text style={s.earnedText}>{moment.extra}</Text></View>
                         )}
-                        <Pressable style={s.share} onPress={() => { void Share.share({ message: moment.share }).catch(() => undefined); }} accessibilityRole="button"><Share2 size={16} color={colors.blue} /><Text style={s.shareText}>Share my progress</Text></Pressable>
+                        <Pressable style={s.share} onPress={() => openShareCard({ headline: moment.title, message: moment.share })} accessibilityRole="button"><Share2 size={16} color={colors.blue} /><Text style={s.shareText}>Share my progress</Text></Pressable>
                         <Pressable style={s.cta} onPress={nextMoment} accessibilityRole="button"><Text style={s.ctaText}>Continue</Text></Pressable>
                     </Animated.View>
                 </View>

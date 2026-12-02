@@ -12,13 +12,13 @@ import { cardShadow } from '../components/home/HomeCard';
 export const PATH_QUERY_KEY = ['challenge-path'];
 const ICONS: Record<PathMetric, LucideIcon> = { LOG: Receipt, SAVE: PiggyBank, DAYS: CalendarDays, ACTIONS: Zap, STREAK: Flame };
 /** Where "Continue" takes you for each kind of step. */
-const GO: Record<PathMetric, string> = { LOG: '/manual-entry', SAVE: '/savings', DAYS: '/(tabs)', ACTIONS: '/manual-entry', STREAK: '/(tabs)' };
+const GO: Record<PathMetric, string> = { LOG: '/manual-entry', SAVE: '/savings?tab=GOAL', DAYS: '/(tabs)', ACTIONS: '/manual-entry', STREAK: '/(tabs)' };
 /** The path winds: each step sits a little left or right of the middle. */
 const SWAY = [0, 58, 0, -58, 0];
 const QUARTER_COLORS: [string, string][] = [['#0B57D0', '#0842A0'], ['#0F9D6E', '#0B7350'], ['#7C5CE0', '#5B3FC0'], ['#F07C12', '#C2410C'], ['#0891B2', '#0E7490']];
 
 /** The challenge path: ten quarters of five steps. Finish one to open the next; the third step of each is a chest. */
-export function PathView() {
+export function PathView({ onSave }: { /** Used when the path is already on the Savings page. */ onSave?: () => void }) {
     const router = useRouter();
     const q = useQuery<ChallengePath>({ queryKey: PATH_QUERY_KEY, queryFn: () => engagementService.path(), staleTime: 15_000, retry: false });
     const [open, setOpen] = useState<number | null>(null);
@@ -42,7 +42,7 @@ export function PathView() {
                         <Text style={s.currentTitle}>{step.title}</Text>
                         <View style={s.bar}><View style={[s.barFill, { width: `${Math.round((step.have / step.need) * 100)}%` }]} /></View>
                         <Text style={s.hint}>{step.have} of {step.need} · +{step.xp} bonus XP{step.chest ? ' and a streak freeze' : ''}</Text>
-                        <Pressable style={s.cta} onPress={() => router.push(GO[step.metric] as any)} accessibilityRole="button"><Text style={s.ctaText}>Continue</Text></Pressable>
+                        <Pressable style={s.cta} onPress={() => (step.metric === 'SAVE' && onSave ? onSave() : router.push(GO[step.metric] as any))} accessibilityRole="button"><Text style={s.ctaText}>Continue</Text></Pressable>
                     </View>
                 ) : (
                     <Text style={[s.caption, { marginLeft: SWAY[slot] * 2 }]}>{step.chest ? 'Chest' : step.title} · +{step.xp} XP</Text>

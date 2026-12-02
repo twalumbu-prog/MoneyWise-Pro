@@ -54,7 +54,7 @@ export const TOURS: Record<string, TourStep[]> = {
     budget: BUDGET,
     assistant: ASSISTANT,
     photo: [
-        { target: 'menu-general', onScreen: exact('/menu'), route: '/menu', title: 'Settings', body: 'Tap General Settings to change your photo.', advance: 'tap' },
+        { target: 'menu-general', onScreen: exact('/menu'), route: '/menu', title: 'Settings', body: 'Tap My Profile to change your photo.', advance: 'tap' },
         { target: 'settings-photo', onScreen: exact('/settings/general'), route: '/settings/general', title: 'Your photo', body: 'Tap Change profile photo and choose a picture.', advance: 'next' },
     ],
     // business track

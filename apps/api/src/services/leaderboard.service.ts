@@ -6,6 +6,7 @@ import { esc, firstNameOf, para, personalLayout, unsubscribeHeaders } from './em
 import { getFrontendUrl } from '../utils/frontendUrl';
 import { levelFor, lusakaDay } from './progress.service';
 import { accountsOf, allLinks } from './linkedAccounts.service';
+import { ownPictures } from './pictures.service';
 import { LEAGUES, PROMOTE_MIN_XP, PROMOTE_TOP, dayXp, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
 
 /**
@@ -122,7 +123,7 @@ export function toPeople(rows: ProgressRow[], links: Map<string, string>, days: 
 }
 
 /** Everyone's standing for the week that holds `day`, counted up to `day`. */
-async function loadPeople(day: string, extraIds: string[] = []) {
+export async function loadPeople(day: string, extraIds: string[] = []) {
     const links = await allLinks();
     const days = await everyRow<{ user_id: string; day: string; actions: number }>((a, b) => supabase.from('engagement_days').select('user_id, day, actions').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').range(a, b));
     const rows = await everyRow<ProgressRow>((a, b) => supabase.from('user_progress').select(COLS).order('user_id').range(a, b));
@@ -133,9 +134,10 @@ async function loadPeople(day: string, extraIds: string[] = []) {
 }
 
 /** Names, pictures and levels. A linked person is shown as their personal account. */
-async function facesOf(list: Person[]) {
+export async function facesOf(list: Person[]) {
     const ids = Array.from(new Set(list.flatMap((p) => p.accounts)));
-    const users: any[] = [], badges: any[] = [], orgs: any[] = [];
+    const users: any[] = [], badges: any[] = [];
+    const pictures = await ownPictures(ids);
     for (const part of chunks(ids)) {
         const [u, b] = await Promise.all([
             supabase.from('users').select('id, name, first_name, last_name, email, avatar_url, status, organization_id').in('id', part),
@@ -143,21 +145,15 @@ async function facesOf(list: Person[]) {
         ]);
         users.push(...(u.data ?? [])); badges.push(...b);
     }
-    for (const part of chunks(Array.from(new Set(users.map((u) => u.organization_id).filter(Boolean))))) {
-        const { data } = await supabase.from('organizations').select('id, logo_url').in('id', part).eq('is_personal', true);
-        orgs.push(...(data ?? []));
-    }
-    // A personal account's picture is kept on its workspace. A business logo is never shown as a person's picture.
-    const personal = new Map(orgs.map((o) => [o.id, o.logo_url as string | null]));
     const byId = new Map(users.map((u) => [u.id, u]));
     const out = new Map<string, { name: string; avatarUrl: string | null; level: number; active: boolean; test: boolean }>();
     for (const p of list) {
-        const mine = p.accounts.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => Number(personal.has(b.organization_id)) - Number(personal.has(a.organization_id)));
+        const mine = p.accounts.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => Number(!!pictures.get(b.id)?.hasWorkspace) - Number(!!pictures.get(a.id)?.hasWorkspace));
         const lead = mine[0];
         if (!lead) continue;
         const earned = new Map<string, number>();
         for (const b of badges) if (p.accounts.includes(b.user_id)) earned.set(b.badge_id, Number(b.xp) || 0);
-        const picture = mine.map((u) => u.avatar_url ?? personal.get(u.organization_id)).find(Boolean) ?? null;
+        const picture = mine.map((u) => pictures.get(u.id)?.url).find(Boolean) ?? null;
         out.set(p.id, {
             name: boardName(lead), avatarUrl: picture, level: levelFor([...earned.values()].reduce((t, x) => t + x, 0)).level,
             active: mine.some((u) => !u.status || u.status === 'ACTIVE'), test: mine.every((u) => TEST_ACCOUNT.test(String(u.email ?? '').split('@')[0])),
@@ -263,7 +259,7 @@ export const leaderboardService = {
 };
 
 /** A push to the person's phone, or an email when there is no phone to push to (or they asked for email). Follows their notification choices. */
-async function tell(userId: string, msg: { title: string; body: string }): Promise<'push' | 'email' | 'none'> {
+export async function tell(userId: string, msg: { title: string; body: string }, reason = 'You’re getting this because you’re connected with a friend on MoneyWise.'): Promise<'push' | 'email' | 'none'> {
     if ((await filterUserIdsForTopic([userId], 'reminders')).length === 0) return 'none';
     const { data: u } = await supabase.from('users').select('email, name, first_name, organization_id, preferences').eq('id', userId).maybeSingle();
     if (!u) return 'none';
@@ -280,7 +276,7 @@ async function tell(userId: string, msg: { title: string; body: string }): Promi
     const html = personalLayout({
         preheader: msg.body, heading: esc(msg.title), firstName: firstNameOf(u as any), bodyHtml: para(esc(msg.body)),
         cta: { label: 'Open the leaderboard', url: `${getFrontendUrl()}/` },
-        reason: 'You’re getting this because you’re connected with a friend on MoneyWise.', unsubscribeFor: userId,
+        reason, unsubscribeFor: userId,
     });
     const ok = await emailService.sendEmail({ to: (u as any).email, subject, html, headers: unsubscribeHeaders(userId) });
     return ok ? 'email' : 'none';

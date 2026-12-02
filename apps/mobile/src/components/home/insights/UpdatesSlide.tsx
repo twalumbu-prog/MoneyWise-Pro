@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2 } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, ShoppingBag, UserPlus } from 'lucide-react-native';
 import { requisitionService, cashbookService, formatKwacha } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { inflowTitle, type InflowRow } from '../../inflows/inflowUtils';
 import { colors, fonts } from '../../../theme/tokens';
 import { slideStyles, LEAD, TEXT } from './shared';
+import { Opportunities, TINTS } from './Opportunities';
 
 interface Item { id: string; kind: 'in' | 'out'; title: string; amount: number; at: string }
 
@@ -40,11 +41,10 @@ export const UpdatesSlide: React.FC = () => {
 
     if (items.length === 0) {
         return (
-            <View style={slideStyles.centre}>
-                <CheckCircle2 size={26} color={colors.positiveInk} />
-                <Text style={slideStyles.emptyTitle}>You’re all caught up</Text>
-                <Text style={slideStyles.empty}>New money in and payments out will show up here.</Text>
-            </View>
+            <Opportunities lead="You’re all caught up ✅ Something to try:" items={[
+                { title: 'Browse the Marketplace', sub: 'Find offers, or sell something of yours', href: '/marketplace', Icon: ShoppingBag, ...TINTS.violet },
+                { title: 'Add a friend', sub: 'Keep each other on track', href: '/couple', Icon: UserPlus, ...TINTS.blue },
+            ]} />
         );
     }
 

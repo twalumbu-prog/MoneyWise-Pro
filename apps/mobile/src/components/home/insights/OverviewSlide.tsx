@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { PenLine, Wallet } from 'lucide-react-native';
 import { reportService, budgetService, budgetsForRange, formatKwacha } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { extractEmojiAndName } from '../../../utils/emoji';
 import { AccountGlyph } from '../../AccountGlyph';
 import { colors, fonts } from '../../../theme/tokens';
 import { slideStyles, LEAD, TEXT, SUB } from './shared';
+import { Opportunities, TINTS } from './Opportunities';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -60,7 +62,14 @@ export const OverviewSlide: React.FC = () => {
 
     if (isLoading) return <View style={slideStyles.centre}><ActivityIndicator color={colors.blue} /></View>;
     if (isError) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>Couldn’t load your spending. Pull to refresh on Reporting.</Text></View>;
-    if (rows.length === 0) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>No spending recorded in {period.label} yet.</Text></View>;
+    if (rows.length === 0) {
+        return (
+            <Opportunities lead={`No spending recorded in ${period.label} yet`} items={[
+                { title: 'Log your first spend', sub: 'It takes a few seconds', href: '/manual-entry', Icon: PenLine, ...TINTS.blue },
+                { title: 'Set a budget', sub: 'See at a glance if you’re on track', href: '/budgets', Icon: Wallet, ...TINTS.green },
+            ]} />
+        );
+    }
 
     return (
         <View style={slideStyles.body}>

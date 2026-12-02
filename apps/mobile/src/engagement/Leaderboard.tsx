@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, Share } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Clock, Flame, Globe, Lock, Minus, Share2, Shield, UserPlus, Users, Check } from 'lucide-react-native';
 import { LEAGUE_METALS, Medal } from './Medal';
 import { LinkAccounts } from './LinkAccounts';
+import { FriendRequests } from './FriendRequests';
+import { openShareCard } from './shareCard';
 import { engagementService } from 'core';
 import type { Leaderboard as Board, LeaderboardEntry, LeaderboardScope, LeaderboardVisibility } from 'core';
 import { UserAvatar } from '../components/UserAvatar';
@@ -26,9 +28,9 @@ const todayLine = (b: Board) => {
 };
 const MEDALS = ['🥇', '🥈', '🥉'];
 const AUDIENCES: { value: LeaderboardVisibility; label: string; hint: string; Icon: typeof Globe }[] = [
-    { value: 'EVERYONE', label: 'Everyone', hint: 'All MoneyWise users can see your streak.', Icon: Globe },
-    { value: 'FRIENDS', label: 'Friends', hint: 'Only your partners and friends can see your streak.', Icon: Users },
-    { value: 'PRIVATE', label: 'Private', hint: 'Nobody sees your streak. You can still see theirs.', Icon: Lock },
+    { value: 'EVERYONE', label: 'Everyone', hint: 'All MoneyWise users can see your profile and ask to be friends.', Icon: Globe },
+    { value: 'FRIENDS', label: 'Friends', hint: 'Only your partners and friends can see your profile.', Icon: Users },
+    { value: 'PRIVATE', label: 'Private', hint: 'Nobody sees your streak or records. You can still see theirs.', Icon: Lock },
 ];
 
 /** The streak leaderboard: everyone or just friends, who can see you, and a friendly nudge for a friend who hasn't been in today. */
@@ -52,13 +54,8 @@ export function Leaderboard() {
 
     const b = q.data;
     const current = b?.visibility ?? 'EVERYONE';
-    const share = () => {
-        const n = b?.me.streak ?? 0;
-        void Share.share({ message: n > 0 ? `I'm on a ${n}-day money streak on MoneyWise 🔥 Come and start yours: https://moneywise.blueopus.cloud` : 'I’m building a money habit on MoneyWise. Come and start a streak with me: https://moneywise.blueopus.cloud' }).catch(() => setNote('Sharing is not available here.'));
-    };
-
     const Row = (e: LeaderboardEntry) => (
-        <View key={e.userId} style={[s.row, e.me && s.rowMe]}>
+        <Pressable key={e.userId} style={({ pressed }) => [s.row, e.me && s.rowMe, pressed && { opacity: 0.6 }]} onPress={() => router.push(`/people/${e.userId}` as any)} accessibilityRole="button" accessibilityLabel={`See ${e.me ? 'your' : `${e.name}’s`} profile`}>
             <Text style={s.rank}>{e.xp > 0 && e.rank <= 3 ? MEDALS[e.rank - 1] : e.rank}</Text>
             <UserAvatar url={e.avatarUrl} name={e.name} size={40} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -75,7 +72,7 @@ export function Leaderboard() {
                 </Pressable>
             )}
             <View style={s.xp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>XP</Text></View>
-        </View>
+        </Pressable>
     );
 
     const league = b?.league;
@@ -84,6 +81,7 @@ export function Leaderboard() {
 
     return (
         <View style={{ gap: 16 }}>
+            <FriendRequests />
             {league && scope === 'everyone' && (
                 <View style={s.league}>
                     <View style={s.shields}>
@@ -111,7 +109,7 @@ export function Leaderboard() {
                 ))}
             </View>
 
-            <Text style={s.muted}>{scope === 'everyone' ? 'Everyone on MoneyWise in your league, by this week’s XP' : 'You, your partners and friends, by this week’s XP'}</Text>
+            <Text style={s.muted}>{scope === 'everyone' ? 'Everyone on MoneyWise in your league, by this week’s XP' : 'You, your partners and friends, by this week’s XP'}. Tap someone to see their profile.</Text>
 
             {note && <Text style={s.note}>{note}</Text>}
 
@@ -122,7 +120,7 @@ export function Leaderboard() {
                     {!b.chosen && b.visibility === 'EVERYONE' && (
                         <View style={s.notice}>
                             <Text style={s.noticeTitle}>You’re on the leaderboard</Text>
-                            <Text style={s.hint}>Other MoneyWise users can see your first name, last initial, picture, streak and level. Never any money. Change it below at any time.</Text>
+                            <Text style={s.hint}>Other MoneyWise users can see your first name, last initial, picture, streak, level, league, records and awards, and can send you a friend request. Never any money. Change it below at any time.</Text>
                             <Pressable style={s.noticeBtn} onPress={() => visibility.mutate('EVERYONE')}><Text style={s.noticeBtnText}>That’s fine</Text></Pressable>
                         </View>
                     )}
@@ -144,7 +142,7 @@ export function Leaderboard() {
                     </View>
 
                     <View style={s.actions}>
-                        <Pressable style={s.action} onPress={share} accessibilityRole="button"><Share2 size={16} color={colors.blue} /><Text style={s.actionText}>Share my streak</Text></Pressable>
+                        <Pressable style={s.action} onPress={() => openShareCard()} accessibilityRole="button"><Share2 size={16} color={colors.blue} /><Text style={s.actionText}>Share my streak</Text></Pressable>
                         <Pressable style={s.action} onPress={() => router.push('/couple' as any)} accessibilityRole="button"><UserPlus size={16} color={colors.blue} /><Text style={s.actionText}>Add a friend</Text></Pressable>
                     </View>
 
@@ -153,7 +151,7 @@ export function Leaderboard() {
                     <LinkAccounts onChanged={refresh} />
 
                     <View style={s.card}>
-                        <Text style={s.cardTitle}>Who can see your streak</Text>
+                        <Text style={s.cardTitle}>Who can see your profile</Text>
                         <View style={s.chips}>
                             {AUDIENCES.map(({ value, label, Icon }) => (
                                 <Pressable key={value} style={[s.chip, current === value && s.chipOn]} disabled={visibility.isPending} onPress={() => visibility.mutate(value)} accessibilityRole="button" accessibilityState={{ selected: current === value }}>

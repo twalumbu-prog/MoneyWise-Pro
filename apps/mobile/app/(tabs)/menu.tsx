@@ -90,7 +90,7 @@ export default function MenuScreen() {
         <ScrollView style={styles.root} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}>
             <Text style={styles.title}>Menu</Text>
 
-            <View style={styles.profileCard}>
+            <Pressable style={({ pressed }) => [styles.profileCard, pressed && { opacity: 0.7 }]} onPress={() => router.push((isPersonal ? '/settings/general' : '/settings/profile') as any)} accessibilityRole="button" accessibilityLabel="Open my profile">
                 {logoUrl ? (
                     <Image source={{ uri: logoUrl }} style={isPersonal ? styles.avatarPersonalImg : styles.avatarImg} />
                 ) : (
@@ -118,7 +118,7 @@ export default function MenuScreen() {
                         </>
                     )}
                 </View>
-            </View>
+            </Pressable>
 
             <SegmentedToggle
                 value={tab} onChange={setTab}
@@ -149,7 +149,15 @@ export default function MenuScreen() {
 
             <View style={styles.card}>
                 <Text style={styles.cardTitle}>Settings</Text>
-                <Pressable
+                {isPersonal ? (
+                    <TourTarget id="menu-general"><Pressable onPress={() => router.push('/settings/general')} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+                        <User size={18} color={colors.blue} />
+                        <View style={styles.rowMain}>
+                            <Text style={styles.rowLabel}>My Profile</Text>
+                            <Text style={styles.rowSub}>Photo, account details & where you get paid</Text>
+                        </View>
+                    </Pressable></TourTarget>
+                ) : <Pressable
                     onPress={() => router.push('/settings/profile')}
                     style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
                 >
@@ -158,7 +166,7 @@ export default function MenuScreen() {
                         <Text style={styles.rowLabel}>My Profile</Text>
                         <Text style={styles.rowSub}>Your account & disbursement details</Text>
                     </View>
-                </Pressable>
+                </Pressable>}
                 <Pressable
                     onPress={() => router.push('/tap' as any)}
                     style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
@@ -237,16 +245,16 @@ export default function MenuScreen() {
                         <Text style={styles.rowSub}>Save your details once for investment accounts</Text>
                     </View>
                 </Pressable>
-                <TourTarget id="menu-general"><Pressable
+                {!isPersonal && <TourTarget id="menu-general"><Pressable
                     onPress={() => router.push('/settings/general')}
                     style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
                 >
                     <SettingsIcon size={18} color={colors.blue} />
                     <View style={styles.rowMain}>
                         <Text style={styles.rowLabel}>General Settings</Text>
-                        <Text style={styles.rowSub}>{isPersonal ? 'Account settings' : 'Organisation & departments'}</Text>
+                        <Text style={styles.rowSub}>Organisation & departments</Text>
                     </View>
-                </Pressable></TourTarget>
+                </Pressable></TourTarget>}
                 <Pressable
                     onPress={() => router.push('/settings/chart-of-accounts')}
                     style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}

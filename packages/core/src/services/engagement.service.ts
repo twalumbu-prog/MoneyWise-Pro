@@ -107,6 +107,36 @@ export interface PersonalRecords {
     bestLeague: { index: number; name: string };
 }
 
+export interface PublicAward { id: string; name: string; description: string; tier: ProgressTier; family: string }
+
+/** Another person as you may see them: habit figures only, never money. */
+export interface PersonProfile {
+    userId: string; name: string; avatarUrl: string | null; me: boolean; friend: boolean;
+    /** The Friend or Couple page you share with them, if this sign-in is in it. */
+    connectionId: string | null;
+    request: 'SENT' | 'RECEIVED' | null; requestId: string | null; canRequest: boolean;
+    /** Your own unanswered request to them, so you can take it back. */
+    sentRequestId: string | null;
+    canNudge: boolean; nudgedToday: boolean;
+    /** They keep their figures private. */
+    limited: boolean;
+    stats: { level: number; streak: number; best: number; doneToday: boolean; xp: number; league: { index: number; name: string } } | null;
+    records: PersonalRecords | null;
+    /** How often, never how much. */
+    highlights: { days30: number; daysBefore: number; actions30: number; actionsBefore: number; tracked: number; saves: number; week: boolean[]; month: boolean[] } | null;
+    awards: PublicAward[];
+}
+
+export interface FriendRequest { id: string; userId: string; name: string; avatarUrl: string | null; level: number }
+
+/** One person you're connected with. Level and streak are null when they keep them private. */
+export interface Friend {
+    userId: string; connectionId: string | null; kind: 'COUPLE' | 'FRIEND';
+    name: string; avatarUrl: string | null; level: number | null; streak: number | null; doneToday: boolean;
+    canNudge: boolean; nudgedToday: boolean;
+}
+export interface FriendList { friends: Friend[]; invites: { connectionId: string; kind: 'COUPLE' | 'FRIEND'; inviteCode: string }[] }
+
 export interface LinkedAccounts { linked: { userId: string; email: string; name: string }[] }
 
 export interface Leaderboard {
@@ -147,6 +177,28 @@ export const engagementService = {
     },
     pathSeen(steps: number[]): Promise<{ ok: boolean }> {
         return apiJson('/engagement/path/seen', { method: 'POST', body: JSON.stringify({ steps }) });
+    },
+    person(userId: string): Promise<PersonProfile> {
+        return apiJson(`/engagement/people/${encodeURIComponent(userId)}`);
+    },
+    friends(): Promise<FriendList> {
+        return apiJson('/engagement/friends');
+    },
+    friendRequests(): Promise<{ incoming: FriendRequest[]; outgoing: FriendRequest[] }> {
+        return apiJson('/engagement/friends/requests');
+    },
+    cancelFriendRequest(id: string): Promise<{ cancelled: boolean }> {
+        return apiJson(`/engagement/friends/requests/${id}`, { method: 'DELETE' });
+    },
+    /** Send the card the app drew; get back a link that previews as that picture. */
+    createShareLink(imageBase64: string): Promise<{ url: string }> {
+        return apiJson('/engagement/share-card', { method: 'POST', body: JSON.stringify({ imageBase64 }) });
+    },
+    addFriend(userId: string): Promise<{ sent: boolean; friends: boolean }> {
+        return apiJson('/engagement/friends/requests', { method: 'POST', body: JSON.stringify({ userId }) });
+    },
+    answerFriendRequest(id: string, accept: boolean): Promise<{ friends: boolean }> {
+        return apiJson(`/engagement/friends/requests/${id}`, { method: 'POST', body: JSON.stringify({ accept }) });
     },
     records(): Promise<PersonalRecords> {
         return apiJson('/engagement/records');

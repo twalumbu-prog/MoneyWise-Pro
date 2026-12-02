@@ -4,7 +4,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Image, RefreshControl, A
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Plus, CreditCard, UserPlus, Gift, ArrowDownLeft, ArrowUpRight, CalendarDays, Repeat, ExternalLink } from 'lucide-react-native';
+import { ChevronLeft, Plus, CreditCard, UserPlus, Gift, ArrowDownLeft, ArrowUpRight, CalendarDays, Repeat, ExternalLink, Share2 } from 'lucide-react-native';
 import { savingsService, formatKwacha } from 'core';
 import { SavingsBalanceCard, SavingsProgress } from '../../src/components/savings/SavingsUI';
 import { AddMoneySheet, TransferOutSheet } from '../../src/components/savings/SavingsSheets';
@@ -14,6 +14,7 @@ import { AnimatedSegmented } from '../../src/components/AnimatedTabs';
 import { PiggyBankIcon } from '../../src/components/icons/PiggyBankIcon';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
+import { openShareCard } from '../../src/engagement/shareCard';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 const fmtLongDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -108,6 +109,10 @@ export default function SavingsDetailScreen() {
                             {owner && <Btn icon={<CreditCard size={15} color={colors.navy} />} label="Transfer" onPress={() => setTransferOpen(true)} />}
                         </View>
                     </View>
+
+                    <Pressable style={({ pressed }) => [styles.btn, styles.btnGhost, { flex: 0 }, pressed && { opacity: 0.8 }]} onPress={() => openShareCard({ subject: { type: 'goal', id: item.id } })} accessibilityRole="button">
+                        <Share2 size={15} color={colors.navy} /><Text style={styles.btnText}>Share a goal card</Text>
+                    </Pressable>
 
                     {(!!item.description || !!item.targetDate || !!item.frequency || !!item.productUrl) && (
                         <View style={styles.card}>

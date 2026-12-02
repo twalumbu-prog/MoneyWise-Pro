@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import { View, Text, Pressable, ScrollView, StyleSheet, Image, RefreshControl, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus, CreditCard, Share2, Target, Gift, Users } from 'lucide-react-native';
 import { savingsService } from 'core';
 import type { SavingsItem, SavingsKind } from 'core';
@@ -11,28 +11,38 @@ import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/Anim
 import { SavingsBalanceCard, SavingsProgress, MemberAvatars, SectionTitle } from '../../src/components/savings/SavingsUI';
 import { CreateSavingsSheet, AddMoneySheet, TransferOutSheet, JoinGroupSheet } from '../../src/components/savings/SavingsSheets';
 import { InviteModal } from '../../src/components/savings/InviteModal';
+import { SavingsChallenges } from '../../src/components/savings/SavingsChallenges';
+import { PATH_QUERY_KEY } from '../../src/engagement/PathView';
+import { PROGRESS_QUERY_KEY } from '../../src/engagement/CelebrationHost';
 import { PiggyBankIcon } from '../../src/components/icons/PiggyBankIcon';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
 
-type Tab = 'WISHLIST' | 'GOAL' | 'GROUP';
+type Tab = 'WISHLIST' | 'GOAL' | 'GROUP' | 'CHALLENGES';
 const TABS: { id: Tab; label: string; card: string; section: string }[] = [
     { id: 'WISHLIST', label: 'Wishlist', card: 'Wishlist', section: 'My Wishlist' },
     { id: 'GOAL', label: 'Savings', card: 'Savings', section: 'My Savings' },
-    { id: 'GROUP', label: 'Group Savings', card: 'Group savings total', section: 'Group Savings' },
+    { id: 'GROUP', label: 'Groups', card: 'Group savings total', section: 'Group Savings' },
+    { id: 'CHALLENGES', label: 'Challenges', card: '', section: '' },
 ];
+/** `/savings?tab=challenges` (or GOAL, GROUP, WISHLIST) opens on that tab. */
+const tabFrom = (v?: string): Tab | null => TABS.find((t) => t.id === v?.toUpperCase())?.id ?? null;
 
 
 /**
- * Savings: Wishlist (things you're saving up for, with a picture), Savings (open goals) and
- * Group Savings (a shared pot others join and contribute to). Each item is its own wallet and
+ * Savings: Wishlist (things you're saving up for, with a picture), Savings (open goals),
+ * Group Savings (a shared pot others join and contribute to) and the saving challenges. Each item is its own wallet and
  * savings account, so the money is real and shows in Reporting.
  */
 export default function SavingsScreen() {
     const router = useRouter();
     const safeBack = useGoBack('/(tabs)/wallet');
     const insets = useSafeAreaInsets();
-    const [tab, setTab] = useState<Tab>('WISHLIST');
+    const params = useLocalSearchParams<{ tab?: string }>();
+    const qc = useQueryClient();
+    const [tab, setTab] = useState<Tab>(tabFrom(params.tab) ?? 'WISHLIST');
+    useEffect(() => { const next = tabFrom(params.tab); if (next) setTab(next); }, [params.tab]);
+    const challenges = tab === 'CHALLENGES';
     const [createOpen, setCreateOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);
     const [addFor, setAddFor] = useState<SavingsItem | null>(null);
@@ -55,11 +65,13 @@ export default function SavingsScreen() {
                 </Pressable>
                 <Text style={styles.headerTitle}>Savings</Text>
                 <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>
-                    <TourTarget id="savings-create">
-                        <Pressable onPress={() => setCreateOpen(true)} hitSlop={12} accessibilityLabel={`Add ${current.label}`}>
-                            <Plus size={26} color={colors.blue} strokeWidth={2.5} />
-                        </Pressable>
-                    </TourTarget>
+                    {!challenges && (
+                        <TourTarget id="savings-create">
+                            <Pressable onPress={() => setCreateOpen(true)} hitSlop={12} accessibilityLabel={`Add ${current.label}`}>
+                                <Plus size={26} color={colors.blue} strokeWidth={2.5} />
+                            </Pressable>
+                        </TourTarget>
+                    )}
                 </View>
             </View>
 
@@ -79,9 +91,11 @@ export default function SavingsScreen() {
                 // flexGrow lets the white list card stretch down to just above the bottom edge on every tab,
                 // and still scroll when there are more items than fit.
                 contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 12) + 4 }}
-                refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} tintColor={colors.blue} />}
+                refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); void qc.invalidateQueries({ queryKey: PATH_QUERY_KEY }); void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY }); }} tintColor={colors.blue} />}
             >
                 <AnimatedTabContent tabKey={tab} index={TABS.findIndex((t) => t.id === tab)} style={{ flexGrow: 1 }}>
+                    {challenges ? <SavingsChallenges onAddToSavings={() => setTab('GOAL')} /> : (
+                    <>
                     <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
                         <SavingsBalanceCard label={current.card} amount={total} />
                     </View>
@@ -112,10 +126,12 @@ export default function SavingsScreen() {
                         )}
                     </View>
                     </TourTarget>
+                    </>
+                    )}
                 </AnimatedTabContent>
             </ScrollView>
 
-            <CreateSavingsSheet visible={createOpen} kind={tab as SavingsKind} onClose={() => setCreateOpen(false)} onCreated={() => setCreateOpen(false)} />
+            <CreateSavingsSheet visible={createOpen} kind={(challenges ? 'GOAL' : tab) as SavingsKind} onClose={() => setCreateOpen(false)} onCreated={() => setCreateOpen(false)} />
             <JoinGroupSheet visible={joinOpen} onClose={() => setJoinOpen(false)} onJoined={(id) => { setJoinOpen(false); router.push(`/savings/${id}`); }} />
             <AddMoneySheet visible={!!addFor} item={addFor} onClose={() => setAddFor(null)} onDone={() => setAddFor(null)} />
             <InviteModal visible={!!inviteFor} item={inviteFor} onClose={() => setInviteFor(null)} />

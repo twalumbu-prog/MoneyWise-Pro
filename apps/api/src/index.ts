@@ -64,6 +64,7 @@ import investRoutes from './routes/invest.routes';
 import progressRoutes from './routes/progress.routes';
 import savingsRoutes from './routes/savings.routes';
 import coupleRoutes from './routes/couple.routes';
+import shareRoutes from './routes/share.routes';
 import categorizationRoutes from './routes/categorization.routes';
 import engagementRoutes from './routes/engagement.routes';
 import recipientsRoutes from './routes/recipients.routes';
@@ -2051,6 +2052,9 @@ app.use(['/crm/campaigns/send', '/crm/email-designs'], express.json({ limit: '2m
 // Onboarding avatar: a compressed square picture as base64 (≤ 600 KB decoded).
 app.use('/onboarding/personal/avatar', express.json({ limit: '1mb' }));
 
+// A share card: a PNG the app drew, as base64 (≤ 900 KB decoded).
+app.use('/engagement/share-card', express.json({ limit: '2mb' }));
+
 app.use(express.json({
     verify: (req: any, res, buf) => {
         req.rawBody = buf;
@@ -2115,6 +2119,7 @@ app.use('/investments', investRoutes);
 app.use('/progress', progressRoutes);
 app.use('/savings', savingsRoutes);
 app.use('/couple', coupleRoutes);
+app.use('/s', shareRoutes);
 app.use('/categorization', categorizationRoutes);
 app.use('/engagement', engagementRoutes);
 app.use('/recipients', recipientsRoutes);

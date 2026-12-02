@@ -94,7 +94,7 @@ export const PERSONAL_TASKS: WalkthroughTask[] = [
         blurb: 'Make your account yours. It appears on your Menu and on payments you send.',
         achieved: 'added your profile photo',
         why: 'A photo makes your account recognisable to the people you pay and to you.',
-        how: ['Open Menu, then General Settings.', 'Tap Change profile photo and choose a picture.'],
+        how: ['Open Menu, then My Profile.', 'Tap Change profile photo and choose a picture.'],
         cta: 'Add a photo', route: '/settings/general',
     },
 ];
