@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
 import { colors, fonts } from '../../../theme/tokens';
 
@@ -22,3 +23,7 @@ export const slideStyles = StyleSheet.create({
     track: { height: 6, backgroundColor: '#E5E5E5', borderRadius: 12, overflow: 'hidden' },
     fill: { height: 6, backgroundColor: '#3B82F6', borderRadius: 60 },
 });
+
+/** True for the slide the card is showing (and Home is focused). Slides use it to replay an entrance animation each time they come into view. Standalone, always true. */
+export const SlideActiveContext = createContext(true);
+export const useSlideActive = () => useContext(SlideActiveContext);

@@ -63,9 +63,18 @@ async function advanceChallenge(userId: string, kind: ChallengeKind, today: stri
     return { challenge: viewChallenge(updated[0], today), completed: done };
 }
 
-async function weekOf(userId: string, today: string) {
+/**
+ * The last seven days, ticked where the person was active. The streak counter (user_progress) is older than the day log (engagement_days) and is
+ * also moved by other paths, so a day inside the running streak is ticked even when the log has no row for it: the strip can never show fewer
+ * days than the number beside the flame.
+ */
+async function weekOf(userId: string, today: string, run?: { current: number; doneToday: boolean }) {
     const { data } = await supabase.from('engagement_days').select('day').eq('user_id', userId).gte('day', dayMinus(today, 6)).lte('day', today);
     const done = new Set((data ?? []).map((r: any) => String(r.day)));
+    if (run && run.current > 0) {
+        const last = run.doneToday ? 0 : 1;
+        for (let i = last; i < last + run.current && i <= 6; i++) done.add(dayMinus(today, i));
+    }
     return Array.from({ length: 7 }, (_, i) => { const day = dayMinus(today, 6 - i); return { day, done: done.has(day) }; });
 }
 
@@ -77,8 +86,8 @@ export const engagementService = {
     /** The streak as it stands. Reading it does not count as using the app. */
     async getStreak(userId: string): Promise<StreakView> {
         const today = lusakaDay();
-        const [snap, week] = await Promise.all([progress.snapshot(userId, null), weekOf(userId, today)]);
-        return streakView(snap, week);
+        const snap = await progress.snapshot(userId, null);
+        return streakView(snap, await weekOf(userId, today, snap.streak));
     },
 
     /** Something good happened with the person's money. Safe to call many times a day: only the first one moves the streak. */
@@ -98,7 +107,7 @@ export const engagementService = {
         const r = await progress.recordActivity(userId, orgId, kind, challengeCompleted ? [CHALLENGES.TINY_SAVE_7.badge] : []);
         const quest = await advancePath(userId).catch((e) => { console.error('[Path]', e?.message); return null; });
         return {
-            ...streakView(r, await weekOf(userId, today)),
+            ...streakView(r, await weekOf(userId, today, r.streak)),
             ...r.activity,
             milestone: r.activity.extended && EXTRA_MILESTONES.includes(r.streak.current) ? r.streak.current : null,
             xp: r.xp, level: r.level.level, levelUp: r.levelUp, newlyEarned: r.newlyEarned,
@@ -111,9 +120,9 @@ export const engagementService = {
         const today = lusakaDay();
         // If last month is due its discipline XP, add it before the totals are read.
         await ensureScored(userId).catch((e) => console.error('[Discipline]', e?.message));
-        const [snap, week, { data: days }, challenge] = await Promise.all([
-            progress.snapshot(userId, orgId),
-            weekOf(userId, today),
+        const snap = await progress.snapshot(userId, orgId);
+        const [week, { data: days }, challenge] = await Promise.all([
+            weekOf(userId, today, snap.streak),
             supabase.from('engagement_days').select('actions').eq('user_id', userId).gte('day', dayMinus(today, 6)).lte('day', today),
             currentChallenge(userId, 'TINY_SAVE_7', today),
         ]);

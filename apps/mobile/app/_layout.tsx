@@ -147,6 +147,7 @@ export default function RootLayout() {
                         <Stack.Screen name="(auth)" />
                         <Stack.Screen name="onboarding" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="inbox" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="requisition/[id]" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="requisition/new" options={{ animation: 'slide_from_bottom' }} />
                         <Stack.Screen name="requisition/new-loan" options={{ animation: 'slide_from_bottom' }} />

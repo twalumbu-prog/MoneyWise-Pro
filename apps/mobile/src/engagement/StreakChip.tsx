@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Canvas, Group, Skottie, Skia } from '@shopify/react-native-skia';
+import { Easing, cancelAnimation, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -56,6 +58,44 @@ export function StreakChip() {
     );
 }
 
+
+// The Lottie flame (recoloured orange), played with Skia's Skottie: the intro burns up once, then frames 179-299 loop.
+const FLAME_W = 280, FLAME_H = 320, FLAME_FPS = 36, FLAME_LOOP_FROM = 179, FLAME_END = 299;
+let flameAnimation: ReturnType<typeof Skia.Skottie.Make> | null | undefined;
+const getFlame = () => {
+    if (flameAnimation === undefined) {
+        try { flameAnimation = Skia.Skottie.Make(JSON.stringify(require('../../assets/animations/streak-flame.json'))); } catch { flameAnimation = null; }
+    }
+    return flameAnimation;
+};
+
+/** A burning flame. Falls back to the static icon if the animation can't be loaded. */
+function LiveFlame({ width = 64, lit }: { width?: number; lit: boolean }) {
+    const animation = getFlame();
+    const frame = useSharedValue(0);
+    useEffect(() => {
+        const linear = Easing.linear;
+        frame.value = 0;
+        frame.value = withSequence(
+            withTiming(FLAME_LOOP_FROM, { duration: (FLAME_LOOP_FROM / FLAME_FPS) * 1000, easing: linear }),
+            withRepeat(withSequence(
+                withTiming(FLAME_END, { duration: ((FLAME_END - FLAME_LOOP_FROM) / FLAME_FPS) * 1000, easing: linear }),
+                withTiming(FLAME_LOOP_FROM, { duration: 0 }),
+            ), -1),
+        );
+        return () => cancelAnimation(frame);
+    }, [frame]);
+    const scale = width / FLAME_W, height = FLAME_H * scale;
+    if (!animation) return <Flame size={width * 0.5} color="#F97316" fill={lit ? '#F97316' : 'transparent'} />;
+    return (
+        <Canvas style={{ width, height }}>
+            <Group transform={[{ scale }]}>
+                <Skottie animation={animation} frame={frame} />
+            </Group>
+        </Canvas>
+    );
+}
+
 function StreakSheet({ visible, onClose, data }: { visible: boolean; onClose: () => void; data?: StreakView }) {
     const router = useRouter();
     const current = data?.current ?? 0;
@@ -63,11 +103,17 @@ function StreakSheet({ visible, onClose, data }: { visible: boolean; onClose: ()
     const sub = data?.doneToday
         ? 'You have checked in today. Come back tomorrow to keep it going.'
         : current > 0 ? 'Check in today to keep your streak alive.' : 'Do one thing for your money today and your streak begins.';
+    // The running streak always shows as ticked days, even where the day log is missing a row (the log is newer than the counter).
+    const week = (data?.week ?? []).map((d, i, all) => {
+        const back = all.length - 1 - i; // 0 = today
+        const first = data?.doneToday ? 0 : 1;
+        return { ...d, done: d.done || (current > 0 && back >= first && back < first + current) };
+    });
     return (
         <SheetModal visible={visible} onRequestClose={onClose}>
             <View style={s.sheet}>
                 <View style={s.head}>
-                    <View style={s.headIcon}><Flame size={26} color="#F97316" fill={data?.doneToday ? '#F97316' : 'transparent'} /></View>
+                    <View style={s.headIcon}><LiveFlame width={66} lit /></View>
                     <View style={{ flex: 1 }}>
                         <Text style={s.title}>{headline}</Text>
                         <Text style={s.sub}>{sub}</Text>
@@ -75,7 +121,7 @@ function StreakSheet({ visible, onClose, data }: { visible: boolean; onClose: ()
                 </View>
 
                 <View style={s.week}>
-                    {(data?.week ?? []).map((d, i, all) => (
+                    {week.map((d, i, all) => (
                         <View key={d.day} style={s.dayCol}>
                             <View style={[s.dot, d.done && s.dotDone, i === all.length - 1 && !d.done && s.dotToday]}>
                                 {d.done && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
@@ -113,7 +159,7 @@ const s = StyleSheet.create({
     chipPressed: { backgroundColor: '#E4E4E7', transform: [{ scale: 0.95 }] },
     sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 34, gap: 18 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    headIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFF4E8', alignItems: 'center', justifyContent: 'center' },
+    headIcon: { width: 66, height: 75, alignItems: 'center', justifyContent: 'center', marginTop: -8, marginBottom: -8 },
     title: { fontFamily: fonts.bodyBold, fontSize: 20, color: '#000000' },
     sub: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
     week: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -130,6 +176,6 @@ const s = StyleSheet.create({
     cta: { minHeight: 52, borderRadius: 999, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
     ctaText: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#FFFFFF' },
     link: { minHeight: 44, borderRadius: 999, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-    linkText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
+    linkText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
     hint: { fontFamily: fonts.body, fontSize: 11.5, color: colors.textFaint, textAlign: 'center', lineHeight: 16 },
 });

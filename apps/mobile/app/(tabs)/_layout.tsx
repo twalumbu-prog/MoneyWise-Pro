@@ -70,7 +70,6 @@ export default function TabsLayout() {
                     <Icon sf={isPersonal ? { default: 'house', selected: 'house.fill' } : { default: 'paperplane', selected: 'paperplane.fill' }}
                         androidSrc={<VectorIcon family={MaterialIcons} name={isPersonal ? 'home' : 'send'} />} />
                 </NativeTabs.Trigger>
-                <NativeTabs.Trigger name="inbox" hidden />
                 <NativeTabs.Trigger name="wallet" hidden={isRequestor}>
                     <Label>Wallet</Label>
                     <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} androidSrc={<VectorIcon family={MaterialIcons} name="account-balance-wallet" />} />
@@ -113,7 +112,6 @@ export default function TabsLayout() {
                     tabBarIcon: ({ color, size }) => (isPersonal ? <House color={color} size={size} /> : <Navigation color={color} size={size} />),
                 }}
             />
-            <Tabs.Screen name="inbox" options={{ href: null }} />
             <Tabs.Screen
                 name="wallet"
                 options={{

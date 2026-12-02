@@ -8,8 +8,10 @@ import { MOMO_CAPTURES_KEY } from '../lib/momoCapture';
  * A booked transaction that still has no category: money in or out with no account, or parked in Suspense. Balance
  * corrections and opening balances are never "unclassified": they are not income or spending.
  */
-export function isUnclassified(e: Pick<CashbookEntry, 'entry_type' | 'status' | 'account_id' | 'accounts'>): boolean {
+export function isUnclassified(e: Pick<CashbookEntry, 'entry_type' | 'status' | 'account_id' | 'accounts'> & { debit?: number | string | null; credit?: number | string | null }): boolean {
     if (e.entry_type !== 'INFLOW' && e.entry_type !== 'EXPENSE') return false;
+    // Neutralised rows (debit = credit = 0, kept only so the sync does not re-create the duplicate) are not money.
+    if (!Number((e as any).debit) && !Number((e as any).credit)) return false;
     if (e.status === 'UNACCOUNTED') return true;
     if (!e.account_id) return true;
     return e.accounts?.code === 'QB-SUSPENSE';

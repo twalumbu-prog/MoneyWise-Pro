@@ -227,7 +227,7 @@ export function HomeScreen() {
             </AnimatedTabContent>
 
             {/* The + and the bubble menu that grows out of it (Home only, not Grow) */}
-            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 88} />}
+            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 50} />}
             <ReceiveMoneySheet visible={receiveOpen} onClose={() => setReceiveOpen(false)} />
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
             <DailyBrief name={myName} />

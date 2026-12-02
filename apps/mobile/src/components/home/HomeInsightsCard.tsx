@@ -15,6 +15,7 @@ import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
 import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
 import { ChallengeSlide, LeaderboardSlide, ProgressSlide } from './insights/ProgressSlides';
+import { SlideActiveContext } from './insights/shared';
 import { colors } from '../../theme/tokens';
 
 /** How long each slide stays before the card moves on by itself. */
@@ -64,7 +65,7 @@ export const HomeInsightsCard: React.FC = () => {
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
             ...(hasToDo ? [{ key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> }] : []),
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
-            { key: 'upcoming', title: 'Coming up', route: '/schedules', node: <UpcomingSlide /> },
+            { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
             // Always there, so the way to these is on Home.
             { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard', node: <LeaderboardSlide /> },
@@ -151,8 +152,8 @@ export const HomeInsightsCard: React.FC = () => {
                         bounces={false}
                     >
                         {/* Every slide stretches to the tallest one, so the card keeps one height whichever slide is showing. */}
-                        {slides.map((s) => <View key={s.key} style={{ width, paddingHorizontal: 2 }}>{s.node}</View>)}
-                        {looping && <View key="loop" style={{ width, paddingHorizontal: 2 }} pointerEvents="none">{slides[0].node}</View>}
+                        {slides.map((s, i) => <View key={s.key} style={{ width, paddingHorizontal: 2 }}><SlideActiveContext.Provider value={focused && i === active}>{s.node}</SlideActiveContext.Provider></View>)}
+                        {looping && <View key="loop" style={{ width, paddingHorizontal: 2 }} pointerEvents="none"><SlideActiveContext.Provider value={false}>{slides[0].node}</SlideActiveContext.Provider></View>}
                     </Animated.ScrollView>
                 )}
             </View>

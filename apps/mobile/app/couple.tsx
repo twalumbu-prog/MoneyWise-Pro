@@ -12,7 +12,7 @@ import { UserAvatar } from '../src/components/UserAvatar';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { cardShadow } from '../src/components/home/HomeCard';
 
-const say = (message: string) => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(message); else Alert.alert('Partners', message); };
+const say = (message: string) => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(message); else Alert.alert('Friends', message); };
 
 /**
  * Partners and friends: requests waiting for you, then everyone you're connected with. Tapping a person opens their profile
@@ -48,7 +48,7 @@ export default function PartnersScreen() {
             <Stack.Screen options={{ headerShown: false }} />
             <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
                 <Pressable style={styles.iconBtn} onPress={() => goBack()} accessibilityRole="button" accessibilityLabel="Go back"><ChevronLeft size={20} color={colors.textMuted} /></Pressable>
-                <Text style={styles.pageTitle}>Partners</Text>
+                <Text style={styles.pageTitle}>Friends</Text>
             </View>
 
             <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
@@ -56,7 +56,7 @@ export default function PartnersScreen() {
                 <FriendRequests />
 
                 {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : (q.isError || !Array.isArray(q.data?.friends)) ? (
-                    <Pressable onPress={() => { void q.refetch(); }}><Text style={styles.muted}>Couldn’t load your partners. Tap to try again.</Text></Pressable>
+                    <Pressable onPress={() => { void q.refetch(); }}><Text style={styles.muted}>Couldn’t load your friends. Tap to try again.</Text></Pressable>
                 ) : (
                     <>
                         {friends.length === 0 ? (

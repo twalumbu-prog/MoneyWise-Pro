@@ -159,6 +159,8 @@ async function touch(userId: string, kind?: string) {
     if (kind) counts[kind] = num(counts[kind]) + 1;
     if (next.changed || kind) {
         await supabase.from('user_progress').upsert({ user_id: userId, streak: next.streak, best_streak: next.best, active_days: next.days, last_active: today, freezes: next.freezes, counts, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        // Every day that counts is logged, so the week strip ticks it (insert only: the richer row from the engagement service wins).
+        if (next.changed) await supabase.from('engagement_days').upsert({ user_id: userId, day: today, kinds: kind ? [kind] : [], actions: 1 }, { onConflict: 'user_id,day', ignoreDuplicates: true });
         // The same person's other sign-ins share the streak.
         if (next.changed) await shareStreak(userId).catch((e) => console.error('[Progress] shared streak failed:', e?.message));
     }
