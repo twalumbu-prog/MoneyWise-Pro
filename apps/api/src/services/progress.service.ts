@@ -1,3 +1,4 @@
+import { shareStreak } from './linkedAccounts.service';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -157,6 +158,8 @@ async function touch(userId: string, kind?: string) {
     if (kind) counts[kind] = num(counts[kind]) + 1;
     if (next.changed || kind) {
         await supabase.from('user_progress').upsert({ user_id: userId, streak: next.streak, best_streak: next.best, active_days: next.days, last_active: today, freezes: next.freezes, counts, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        // The same person's other sign-ins share the streak.
+        if (next.changed) await shareStreak(userId).catch((e) => console.error('[Progress] shared streak failed:', e?.message));
     }
     return { streak: next.streak, best: next.best, days: next.days, freezes: next.freezes, counts, changed: next.changed, freezeUsed: next.freezeUsed, freezeEarned: next.freezeEarned, restarted: next.restarted };
 }

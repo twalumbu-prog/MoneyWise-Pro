@@ -43,6 +43,18 @@ export interface ActivityResult extends StreakView {
     newlyEarned: NewBadge[];
     challenge: ChallengeView | null;
     challengeCompleted: boolean;
+    /** A challenge path step this action finished. */
+    quest?: StepWin | null;
+}
+
+export interface StepWin { step: number; title: string; xp: number; chest: boolean; quarter: number; quarterName: string; quarterDone: boolean; freeze: boolean }
+export type PathMetric = 'LOG' | 'SAVE' | 'DAYS' | 'ACTIONS' | 'STREAK';
+export interface PathStep { step: number; title: string; metric: PathMetric; need: number; have: number; xp: number; chest: boolean; status: 'DONE' | 'CURRENT' | 'LOCKED' }
+export interface ChallengePath {
+    quarters: { quarter: number; name: string; done: boolean; steps: PathStep[] }[];
+    current: number; finished: boolean; bonusXp: number;
+    /** Wins the app hasn't shown yet. */
+    unseen: StepWin[];
 }
 
 export interface BadgeProgress {
@@ -70,6 +82,46 @@ export interface ProgressView {
     challenge: ChallengeView | null;
 }
 
+export type LeaderboardVisibility = 'EVERYONE' | 'FRIENDS' | 'PRIVATE';
+export type LeaderboardScope = 'everyone' | 'friends';
+
+export interface LeaderboardEntry {
+    userId: string; name: string; avatarUrl: string | null; level: number;
+    streak: number; best: number; doneToday: boolean;
+    me: boolean; friend: boolean; canNudge: boolean; nudgedToday: boolean;
+    rank: number;
+    /** Weekly XP: what the ranking is by. */
+    xp: number;
+    /** Places gained (+) or lost (-) today. */
+    moved: number;
+    zone: 'UP' | 'DOWN' | 'STAY';
+}
+
+export interface LeagueInfo { index: number; name: string; all: string[]; size: number; endsAt: string; promoteTop: number; promoteMinXp: number }
+
+/** The most a person has ever done. */
+export interface PersonalRecords {
+    longestStreak: number; activeDays: number; awards: number;
+    bestDay: { day: string; actions: number } | null;
+    bestWeek: { week: string; xp: number } | null;
+    bestLeague: { index: number; name: string };
+}
+
+export interface LinkedAccounts { linked: { userId: string; email: string; name: string }[] }
+
+export interface Leaderboard {
+    scope: LeaderboardScope;
+    /** Who can see you. */
+    visibility: LeaderboardVisibility;
+    /** You have picked (or accepted) it. */
+    chosen: boolean;
+    friendCount: number;
+    entries: LeaderboardEntry[];
+    /** You, with your rank: null when you're hidden from this list. */
+    me: Omit<LeaderboardEntry, 'rank'> & { rank: number | null };
+    league: LeagueInfo;
+}
+
 /** Daily check-in streaks and progress. A day counts when the person logs, confirms, saves, or taps Check in. */
 export const engagementService = {
     streak(): Promise<StreakView> {
@@ -80,6 +132,36 @@ export const engagementService = {
     },
     progress(): Promise<ProgressView> {
         return apiJson('/engagement/progress');
+    },
+    leaderboard(scope: LeaderboardScope): Promise<Leaderboard> {
+        return apiJson(`/engagement/leaderboard?scope=${scope}`);
+    },
+    setLeaderboardVisibility(visibility: LeaderboardVisibility): Promise<{ visibility: LeaderboardVisibility }> {
+        return apiJson('/engagement/leaderboard/visibility', { method: 'PUT', body: JSON.stringify({ visibility }) });
+    },
+    nudge(userId: string): Promise<{ sent: boolean; delivered: 'push' | 'email' | 'none' }> {
+        return apiJson('/engagement/leaderboard/nudge', { method: 'POST', body: JSON.stringify({ userId }) });
+    },
+    path(): Promise<ChallengePath> {
+        return apiJson('/engagement/path');
+    },
+    pathSeen(steps: number[]): Promise<{ ok: boolean }> {
+        return apiJson('/engagement/path/seen', { method: 'POST', body: JSON.stringify({ steps }) });
+    },
+    records(): Promise<PersonalRecords> {
+        return apiJson('/engagement/records');
+    },
+    linkedAccounts(): Promise<LinkedAccounts> {
+        return apiJson('/engagement/links');
+    },
+    createLinkCode(): Promise<{ code: string; expiresAt: string }> {
+        return apiJson('/engagement/links/code', { method: 'POST', body: JSON.stringify({}) });
+    },
+    redeemLinkCode(code: string): Promise<LinkedAccounts> {
+        return apiJson('/engagement/links', { method: 'POST', body: JSON.stringify({ code }) });
+    },
+    unlinkAccount(): Promise<LinkedAccounts> {
+        return apiJson('/engagement/links', { method: 'DELETE' });
     },
     startChallenge(): Promise<ChallengeView> {
         return apiJson('/engagement/challenge', { method: 'POST', body: JSON.stringify({ kind: 'TINY_SAVE_7' }) });

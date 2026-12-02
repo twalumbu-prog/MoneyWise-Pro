@@ -20,6 +20,8 @@ import {
     partnerNudges,
     categorizationSweep,
     streakReminder,
+    friendStreaks,
+    leagueRollover,
 } from '../controllers/cron.controller';
 
 const router = Router();
@@ -45,5 +47,7 @@ router.post('/inflow-digest', inflowDigest);
 router.post('/partner-nudges', partnerNudges);
 router.post('/categorization-sweep', categorizationSweep);
 router.post('/streak-reminder', streakReminder);
+router.post('/friend-streaks', friendStreaks);
+router.post('/league-rollover', leagueRollover);
 
 export default router;

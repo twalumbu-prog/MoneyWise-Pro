@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { pushService } from './push.service';
 import * as progress from './progress.service';
+import { advancePath, ensureQuest } from './path.service';
 
 /**
  * The mobile "keep coming back" layer, built ON the existing progress system (progress.service.ts), which owns the streak, XP, levels,
@@ -91,13 +92,16 @@ export const engagementService = {
         if (kind === 'SAVE') { const adv = await advanceChallenge(userId, 'TINY_SAVE_7', today); challenge = adv.challenge; challengeCompleted = adv.completed; }
         else challenge = await currentChallenge(userId, 'TINY_SAVE_7', today);
 
+        // The path must have its starting point before this action is counted, so the action counts.
+        await ensureQuest(userId).catch(() => null);
         const r = await progress.recordActivity(userId, orgId, kind, challengeCompleted ? [CHALLENGES.TINY_SAVE_7.badge] : []);
+        const quest = await advancePath(userId).catch((e) => { console.error('[Path]', e?.message); return null; });
         return {
             ...streakView(r, await weekOf(userId, today)),
             ...r.activity,
             milestone: r.activity.extended && EXTRA_MILESTONES.includes(r.streak.current) ? r.streak.current : null,
             xp: r.xp, level: r.level.level, levelUp: r.levelUp, newlyEarned: r.newlyEarned,
-            challenge, challengeCompleted,
+            challenge, challengeCompleted, quest,
         };
     },
 

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Animated, Platform, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Check, Flame, Snowflake } from 'lucide-react-native';
+import { Check, Flame, Share2, Snowflake } from 'lucide-react-native';
+import { engagementService } from 'core';
+import { useAuth } from '../context/AuthContext';
 import { ConfettiOverlay } from '../components/onboarding/ConfettiOverlay';
 import { colors, fonts } from '../theme/tokens';
 import { subscribeCelebrations, type CelebrationEvent } from './celebrate';
-import type { ActivityResult } from 'core';
+import type { ActivityResult, StepWin } from 'core';
 
 export const STREAK_QUERY_KEY = ['streak'];
 export const PROGRESS_QUERY_KEY = ['progress'];
@@ -15,25 +17,45 @@ const TOAST_MS = 2600;
 
 interface ToastState { id: number; tier: 'tick' | 'burst'; title: string; detail?: string; streak?: number; note?: string }
 /** A big moment that gets a full card: a streak milestone, a level, a badge, a finished challenge. */
-interface Moment { emoji: string; title: string; sub: string; extra?: string }
+interface Moment { emoji: string; title: string; sub: string; extra?: string; /** What "Share my progress" sends. */ share: string }
+
+const APP_LINK = 'https://moneywise.blueopus.cloud';
+const shareLine = (what: string) => `${what} on MoneyWise. Come and build your money habit: ${APP_LINK}`;
+
+/** A finished step on the challenge path. */
+function stepMoment(w: StepWin): Moment {
+    return {
+        emoji: w.quarterDone ? '🏁' : w.chest ? '🎁' : '✅',
+        title: w.quarterDone ? `Quarter ${w.quarter} complete!` : w.chest ? 'Chest opened!' : 'Step complete!',
+        sub: `${w.title}. ${w.quarterDone ? 'The next quarter is open.' : 'On to the next step.'}`,
+        extra: w.freeze ? `+${w.xp} bonus XP and a streak freeze` : `+${w.xp} bonus XP`,
+        share: shareLine(w.quarterDone ? `I finished quarter ${w.quarter} (${w.quarterName})` : `I just completed a challenge: ${w.title.toLowerCase()}`),
+    };
+}
 
 const TIER_EMOJI: Record<string, string> = { BRONZE: '🥉', SILVER: '🥈', GOLD: '🥇', PLATINUM: '💎' };
 
 /** The moments a result earns, in the order they are shown. */
 function momentsOf(r: ActivityResult): Moment[] {
     const out: Moment[] = [];
+    // The first thing done today: the day's goal is hit.
+    if (r.extended && !r.milestone) {
+        out.push({ emoji: '🎯', title: 'Today’s goal hit!', sub: r.current > 1 ? `That is ${r.current} days in a row.` : 'Your streak has started. Come back tomorrow to grow it.', share: shareLine(`I hit today’s money goal, day ${r.current} of my streak,`) });
+    }
     if (r.extended && r.milestone) {
         out.push({
             emoji: '🔥', title: `${r.milestone}-day streak!`,
             sub: `You have looked after your money ${r.milestone} days in a row. That is a real habit now.`,
             extra: r.freezeEarned ? 'You earned a streak freeze' : undefined,
+            share: shareLine(`I’m on a ${r.milestone}-day money streak 🔥`),
         });
     }
-    if (r.challengeCompleted) out.push({ emoji: '🚀', title: 'Challenge complete!', sub: 'You saved on 7 different days. This is how it starts.', extra: '+100 XP' });
-    if (r.levelUp) out.push({ emoji: '⭐', title: `Level ${r.level}`, sub: 'You moved up a level. Keep it up.' });
+    if (r.quest) out.push(stepMoment(r.quest));
+    if (r.challengeCompleted) out.push({ emoji: '🚀', title: 'Challenge complete!', sub: 'You saved on 7 different days. This is how it starts.', extra: '+100 XP', share: shareLine('I saved on 7 different days') });
+    if (r.levelUp) out.push({ emoji: '⭐', title: `Level ${r.level}`, sub: 'You moved up a level. Keep it up.', share: shareLine(`I reached level ${r.level}`) });
     for (const b of r.newlyEarned ?? []) {
         if (r.challengeCompleted && b.id === 'tiny_start') continue; // the challenge card already says it
-        out.push({ emoji: TIER_EMOJI[b.tier] ?? '🏅', title: 'Badge unlocked', sub: `${b.name} · +${b.xp} XP`, extra: b.gift > 0 ? `+${b.gift} points gifted` : undefined });
+        out.push({ emoji: TIER_EMOJI[b.tier] ?? '🏅', title: 'Award unlocked', sub: `${b.name} · +${b.xp} XP`, extra: b.gift > 0 ? `+${b.gift} points gifted` : undefined, share: shareLine(`I earned the ${b.name} award`) });
     }
     return out;
 }
@@ -100,6 +122,9 @@ export function CelebrationHost() {
         const r = e.result;
         qc.setQueryData(STREAK_QUERY_KEY, { current: r.current, longest: r.longest, totalDays: r.totalDays, freezes: r.freezes, doneToday: r.doneToday, atRisk: r.atRisk, week: r.week });
         void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY });
+        void qc.invalidateQueries({ queryKey: ['challenge-path'] });
+        void qc.invalidateQueries({ queryKey: ['leaderboard'] });
+        if (r.quest) void engagementService.pathSeen([r.quest.step]).catch(() => undefined);
         const big = momentsOf(r);
         if (big.length > 0) {
             setMoments((m) => { const wasEmpty = m.length === 0; if (wasEmpty) setTimeout(showCard, 0); return [...m, ...big]; });
@@ -111,6 +136,22 @@ export function CelebrationHost() {
         } : t));
         arm();
     }), [arm, drop, pop, qc, rain, showCard]);
+
+    // Wins not yet shown (earned on another device, or the app closed first): the first thing seen on opening the app.
+    const { organizationId } = useAuth();
+    useEffect(() => {
+        if (!organizationId) return;
+        let gone = false;
+        const t = setTimeout(() => {
+            engagementService.path().then((p) => {
+                if (gone || p.unseen.length === 0) return;
+                const wins = p.unseen.slice(-3);
+                setMoments((m) => { if (m.length === 0) setTimeout(showCard, 0); return [...m, ...wins.map(stepMoment)]; });
+                void engagementService.pathSeen(p.unseen.map((w) => w.step)).catch(() => undefined);
+            }).catch(() => undefined);
+        }, 1500);
+        return () => { gone = true; clearTimeout(t); };
+    }, [organizationId, showCard]);
 
     useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current); if (confettiTimer.current) clearTimeout(confettiTimer.current); }, []);
 
@@ -155,7 +196,8 @@ export function CelebrationHost() {
                         {!!moment.extra && (
                             <View style={s.earned}>{moment.extra.includes('freeze') && <Snowflake size={14} color={colors.blue} />}<Text style={s.earnedText}>{moment.extra}</Text></View>
                         )}
-                        <Pressable style={s.cta} onPress={nextMoment} accessibilityRole="button"><Text style={s.ctaText}>{moments.length > 1 ? 'Next' : 'Keep going'}</Text></Pressable>
+                        <Pressable style={s.share} onPress={() => { void Share.share({ message: moment.share }).catch(() => undefined); }} accessibilityRole="button"><Share2 size={16} color={colors.blue} /><Text style={s.shareText}>Share my progress</Text></Pressable>
+                        <Pressable style={s.cta} onPress={nextMoment} accessibilityRole="button"><Text style={s.ctaText}>Continue</Text></Pressable>
                     </Animated.View>
                 </View>
             )}
@@ -185,6 +227,8 @@ const s = StyleSheet.create({
     sub: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
     earned: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EAF1FF', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginTop: 4 },
     earnedText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
-    cta: { alignSelf: 'stretch', marginTop: 10, minHeight: 50, borderRadius: 999, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
+    cta: { alignSelf: 'stretch', marginTop: 2, minHeight: 50, borderRadius: 999, backgroundColor: colors.blue, alignItems: 'center', justifyContent: 'center' },
+    share: { alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: 10, minHeight: 46, borderRadius: 999, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+    shareText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
     ctaText: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#FFFFFF' },
 });

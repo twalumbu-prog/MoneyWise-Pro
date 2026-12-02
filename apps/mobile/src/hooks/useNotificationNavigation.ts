@@ -41,6 +41,9 @@ export function useNotificationNavigation() {
                 case 'streak':
                     router.navigate('/(tabs)' as any);
                     break;
+                case 'leaderboard':
+                    router.push('/progress?tab=leaderboard' as any);
+                    break;
                 case 'partner_answer':
                 case 'partner_goal':
                     router.push('/couple' as any);

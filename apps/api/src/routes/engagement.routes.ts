@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
+import { leaderboardService, LeaderboardError } from '../services/leaderboard.service';
+import { linkedAccountsService, LinkError } from '../services/linkedAccounts.service';
+import { personalRecords } from '../services/records.service';
+import { pathService } from '../services/path.service';
 import { ACTIVITY_KINDS, CHALLENGES, engagementService, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
 
 /** Daily check-in streaks. See engagement.service.ts. */
@@ -33,5 +37,38 @@ router.post('/challenge', async (req: any, res: any) => {
         res.json(await engagementService.startChallenge(req.user.id, kind));
     } catch (e: any) { console.error('[Engagement]', e?.message); res.status(500).json({ error: 'Could not start that' }); }
 });
+
+// The streak leaderboard: everyone, or just partners and friends.
+const board = (fn: (req: any) => Promise<unknown>) => async (req: any, res: any) => {
+    try { res.json(await fn(req)); }
+    catch (e: any) {
+        if (e instanceof LeaderboardError) return res.status(e.httpStatus).json({ error: e.message });
+        console.error('[Leaderboard]', e?.message);
+        res.status(500).json({ error: 'Something went wrong with the leaderboard' });
+    }
+};
+router.get('/leaderboard', board((req) => leaderboardService.board(req.user.id, req.query.scope === 'friends' ? 'friends' : 'everyone')));
+router.put('/leaderboard/visibility', board((req) => leaderboardService.setVisibility(req.user.id, req.body?.visibility)));
+router.post('/leaderboard/nudge', board((req) => leaderboardService.nudge(req.user.id, req.body?.userId)));
+
+router.get('/records', board((req) => personalRecords(req.user.id)));
+
+// Linking a second sign-in of the same person: make a code on one account, enter it on the other.
+const link = (fn: (req: any) => Promise<unknown>) => async (req: any, res: any) => {
+    try { res.json(await fn(req)); }
+    catch (e: any) {
+        if (e instanceof LinkError) return res.status(e.httpStatus).json({ error: e.message });
+        console.error('[Linked]', e?.message);
+        res.status(500).json({ error: 'Something went wrong with linking' });
+    }
+};
+router.get('/links', link((req) => linkedAccountsService.list(req.user.id)));
+router.post('/links/code', link((req) => linkedAccountsService.createCode(req.user.id)));
+router.post('/links', link((req) => linkedAccountsService.redeem(req.user.id, req.body?.code)));
+router.delete('/links', link((req) => linkedAccountsService.unlink(req.user.id)));
+
+// The challenge path.
+router.get('/path', board((req) => pathService.get(req.user.id)));
+router.post('/path/seen', board((req) => pathService.seen(req.user.id, req.body?.steps)));
 
 export default router;

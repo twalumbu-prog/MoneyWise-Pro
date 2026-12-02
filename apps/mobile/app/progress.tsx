@@ -1,21 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Alert, Platform } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronLeft, Check, Flame, Lock } from 'lucide-react-native';
+import { ChevronLeft, Check, Flame } from 'lucide-react-native';
+import { Medal, awardArt } from '../src/engagement/Medal';
+import { Records, RECORDS_QUERY_KEY } from '../src/engagement/Records';
+import { PathView, PATH_QUERY_KEY } from '../src/engagement/PathView';
 import { engagementService, formatKwacha } from 'core';
 import type { ProgressView, BadgeProgress } from 'core';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { cardShadow } from '../src/components/home/HomeCard';
 import { PROGRESS_QUERY_KEY } from '../src/engagement/CelebrationHost';
+import { Leaderboard, LEADERBOARD_QUERY_KEY } from '../src/engagement/Leaderboard';
+import { AnimatedSegmented } from '../src/components/AnimatedTabs';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const letterOf = (day: string) => DAY_LETTERS[new Date(`${day}T12:00:00Z`).getUTCDay()];
-const TIER_EMOJI: Record<string, string> = { BRONZE: '🥉', SILVER: '🥈', GOLD: '🥇', PLATINUM: '💎' };
-const TIER_BG: Record<string, string> = { BRONZE: '#FDF0E6', SILVER: '#EEF1F5', GOLD: '#FFF6D9', PLATINUM: '#E8F1FF' };
 
 /** A weekly saving, grown at an example rate: the future value of `weekly` paid every week for `years`. An illustration, not a promise. */
 const EXAMPLE_RATE = 0.10;
@@ -36,6 +39,10 @@ export default function ProgressScreen() {
     const goBack = useGoBack();
     const qc = useQueryClient();
     const [weekly, setWeekly] = useState(10);
+    const params = useLocalSearchParams<{ tab?: string }>();
+    const [tab, setTab] = useState(params.tab === 'leaderboard' || params.tab === 'path' ? params.tab : 'progress');
+    // A notification can point at the leaderboard while this screen is already open.
+    useEffect(() => { if (params.tab === 'leaderboard') setTab('leaderboard'); }, [params.tab]);
 
     const q = useQuery<ProgressView>({ queryKey: PROGRESS_QUERY_KEY, queryFn: () => engagementService.progress(), staleTime: 30_000, retry: false });
     const refresh = () => { void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY }); };
@@ -62,10 +69,7 @@ export default function ProgressScreen() {
 
     const BadgeCell = (b: BadgeProgress) => (
         <View key={b.id} style={s.badge}>
-            <View style={[s.badgeCircle, { backgroundColor: b.earned ? TIER_BG[b.tier] : '#F1F3F4' }]}>
-                <Text style={[s.badgeEmoji, !b.earned && { opacity: 0.25 }]}>{TIER_EMOJI[b.tier]}</Text>
-                {!b.earned && <View style={s.lock}><Lock size={10} color="#FFFFFF" /></View>}
-            </View>
+            <Medal {...awardArt(b)} size={62} locked={!b.earned} />
             <Text style={[s.badgeTitle, !b.earned && { color: colors.textFaint }]} numberOfLines={2}>{b.name}</Text>
         </View>
     );
@@ -78,9 +82,20 @@ export default function ProgressScreen() {
                 <Text style={s.title}>Progress</Text>
             </View>
 
+            <View style={s.tabsWrap}>
+                <AnimatedSegmented
+                    value={tab}
+                    onChange={setTab}
+                    trackStyle={s.tabs}
+                    indicatorStyle={s.tabIndicator}
+                    itemStyle={s.tab}
+                    items={([['progress', 'Progress'], ['path', 'Challenges'], ['leaderboard', 'Leaderboard']] as const).map(([v, label]) => ({ value: v, content: <Text style={[s.tabText, tab === v && s.tabTextOn]}>{label}</Text> }))}
+                />
+            </View>
+
             <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
-                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} tintColor={colors.blue} />}>
-                {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : q.isError || !p ? (
+                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: LEADERBOARD_QUERY_KEY }); void qc.invalidateQueries({ queryKey: RECORDS_QUERY_KEY }); void qc.invalidateQueries({ queryKey: PATH_QUERY_KEY }); }} tintColor={colors.blue} />}>
+                {tab === 'leaderboard' ? <Leaderboard /> : tab === 'path' ? <PathView /> : q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : q.isError || !p ? (
                     <Text style={s.muted}>Couldn’t load your progress. Pull down to try again.</Text>
                 ) : (
                     <>
@@ -172,14 +187,16 @@ export default function ProgressScreen() {
                             <Text style={s.fine}>An example at 10% a year, for illustration only. Real returns vary and can be lower, or negative.</Text>
                         </View>
 
-                        {/* Badges */}
+                        <Records />
+
+                        {/* Awards */}
                         <View style={s.card}>
-                            <View style={s.cardHead}><Text style={s.cardTitle}>Badges</Text><Text style={s.aside}>{earned.length} of {p.badges.length}</Text></View>
-                            {earned.length > 0 ? <View style={s.grid}>{earned.map(BadgeCell)}</View> : <Text style={s.body}>Log a transaction, confirm one or save, and your first badge is yours.</Text>}
+                            <View style={s.cardHead}><Text style={s.cardTitle}>Awards</Text><Text style={s.aside}>{earned.length} of {p.badges.length}</Text></View>
+                            {earned.length > 0 ? <View style={s.grid}>{earned.map(BadgeCell)}</View> : <Text style={s.body}>Log a transaction, confirm one or save, and your first award is yours.</Text>}
                             {(next.length > 0 || todo.length > 0) && <Text style={s.sub}>Next up</Text>}
                             {[...next, ...todo].map((b) => (
                                 <View key={b.id} style={s.nextRow}>
-                                    <Text style={s.nextEmoji}>{TIER_EMOJI[b.tier]}</Text>
+                                    <Medal {...awardArt(b)} size={44} />
                                     <View style={{ flex: 1, gap: 4 }}>
                                         <View style={s.nextHead}><Text style={s.nextName} numberOfLines={1}>{b.name}</Text><Text style={s.nextCount}>{b.progress!.have} / {b.progress!.need}</Text></View>
                                         <View style={s.nextBar}><View style={[s.nextFill, { width: `${Math.round((b.progress!.have / b.progress!.need) * 100)}%` }]} /></View>
@@ -200,6 +217,12 @@ const s = StyleSheet.create({
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12, marginBottom: 4 },
     title: { flex: 1, fontFamily: fonts.advercase, fontSize: 30, color: '#000000' },
     iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+    tabsWrap: { paddingHorizontal: 20, paddingBottom: 12 },
+    tabs: { flexDirection: 'row', padding: 4, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill },
+    tabIndicator: { borderRadius: radius.pill, backgroundColor: colors.surface },
+    tab: { flex: 1, paddingVertical: 9, borderRadius: radius.pill, alignItems: 'center' },
+    tabText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
+    tabTextOn: { color: colors.text },
     page: { paddingHorizontal: 20, paddingTop: 4, gap: 16 },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 12 },
     level: { borderRadius: 24, padding: 22, gap: 6 },
@@ -244,12 +267,8 @@ const s = StyleSheet.create({
     chipTextOn: { color: '#FFFFFF' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
     badge: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
-    badgeCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-    badgeEmoji: { fontSize: 26 },
-    lock: { position: 'absolute', bottom: -2, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#9CA3AF', alignItems: 'center', justifyContent: 'center' },
     badgeTitle: { fontFamily: fonts.bodyBold, fontSize: 10.5, color: '#000000', textAlign: 'center', lineHeight: 13 },
     nextRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-    nextEmoji: { fontSize: 24 },
     nextHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
     nextName: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
     nextCount: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted },
