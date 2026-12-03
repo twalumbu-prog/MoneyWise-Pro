@@ -149,6 +149,18 @@ export interface DisciplineView {
     gifts: { good: number; great: number; goodPoints: number; greatPoints: number };
 }
 
+/** One income or expense category before and after what was just classified. */
+export interface CategoryChange { accountId: string; name: string; type: 'EXPENSE' | 'INCOME'; before: number; added: number; after: number }
+export interface ClassifyImpact {
+    /** The period the figures cover. */
+    from: string; to: string;
+    categories: CategoryChange[];
+    /** Transactions of yours still with no category. */
+    stillWaiting: number;
+}
+/** A friend with transactions still to classify (never what or how much). */
+export interface WaitingFriend { userId: string; name: string; reminded: boolean }
+
 export interface LinkedAccounts { linked: { userId: string; email: string; name: string }[] }
 
 export interface Leaderboard {
@@ -183,6 +195,15 @@ export const engagementService = {
     },
     nudge(userId: string): Promise<{ sent: boolean; delivered: 'push' | 'email' | 'none' }> {
         return apiJson('/engagement/leaderboard/nudge', { method: 'POST', body: JSON.stringify({ userId }) });
+    },
+    classifyImpact(done: { captureIds?: string[]; entryIds?: string[] }): Promise<ClassifyImpact> {
+        return apiJson('/engagement/classify-impact', { method: 'POST', body: JSON.stringify(done) });
+    },
+    waitingFriends(): Promise<{ friends: WaitingFriend[] }> {
+        return apiJson('/engagement/leaderboard/waiting');
+    },
+    remind(userId: string): Promise<{ sent: boolean; delivered: 'push' | 'email' | 'none' }> {
+        return apiJson('/engagement/leaderboard/remind', { method: 'POST', body: JSON.stringify({ userId }) });
     },
     path(): Promise<ChallengePath> {
         return apiJson('/engagement/path');

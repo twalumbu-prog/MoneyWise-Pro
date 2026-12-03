@@ -57,7 +57,8 @@ export function useNotificationNavigation() {
                     break;
                 case 'momo_confirm':
                     // Captures waiting for a category: the full-page, one-after-another confirm screen.
-                    router.push('/momo-confirm' as any);
+                    // `source=entries`: what is waiting is booked transactions with no category (a friend's reminder says which).
+                    router.push((data.source === 'entries' ? '/momo-confirm?source=entries' : '/momo-confirm') as any);
                     break;
                 case 'insights':
                     router.push('/grow');

@@ -7,6 +7,7 @@ import { friendsService } from '../services/friends.service';
 import { createShareLink, ShareError } from '../services/shareCard.service';
 import { disciplineView } from '../services/discipline.service';
 import { pathService } from '../services/path.service';
+import { classifyRewardService } from '../services/classifyReward.service';
 import { ACTIVITY_KINDS, CHALLENGES, engagementService, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
 
 /** Daily check-in streaks. See engagement.service.ts. */
@@ -53,6 +54,11 @@ const board = (fn: (req: any) => Promise<unknown>) => async (req: any, res: any)
 router.get('/leaderboard', board((req) => leaderboardService.board(req.user.id, req.query.scope === 'friends' ? 'friends' : 'everyone')));
 router.put('/leaderboard/visibility', board((req) => leaderboardService.setVisibility(req.user.id, req.body?.visibility)));
 router.post('/leaderboard/nudge', board((req) => leaderboardService.nudge(req.user.id, req.body?.userId)));
+
+// After classifying: what it changed, which friends still have transactions waiting, and a reminder to one of them.
+router.post('/classify-impact', board((req) => classifyRewardService.impact(req.user.id, req.user.organization_id, req.body ?? {})));
+router.get('/leaderboard/waiting', board((req) => classifyRewardService.waitingFriends(req.user.id)));
+router.post('/leaderboard/remind', board((req) => classifyRewardService.remind(req.user.id, req.body?.userId)));
 
 router.get('/records', board((req) => personalRecords(req.user.id)));
 

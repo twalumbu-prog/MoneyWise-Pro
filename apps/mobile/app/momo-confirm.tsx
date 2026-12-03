@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react-native';
 import { momoCaptureService, engagementService, cashbookService, accountService, apiJson, MOMO_CAPTURE_KINDS } from 'core';
 import type { CashbookEntry } from 'core';
 import { isUnclassified } from '../src/hooks/useUnclassified';
+import type { Boards } from '../src/components/momo/RewardLeaderboard';
 import { useAuth } from '../src/context/AuthContext';
 import type { MomoCapture, ActivityResult, ProgressView, Account } from 'core';
 import { MomoReviewForm, type MomoReviewChoice } from '../src/components/momo/MomoReviewForm';
@@ -92,6 +93,11 @@ export default function MomoConfirmScreen() {
     const [after, setAfter] = useState<ProgressView | null>(null);
     const [results, setResults] = useState<ActivityResult[]>([]);
     useEffect(() => { engagementService.progress().then(setBefore).catch(() => undefined); }, []);
+    const [beforeBoards, setBeforeBoards] = useState<Boards | null>(null);
+    useEffect(() => {
+        Promise.all([engagementService.leaderboard('friends'), engagementService.leaderboard('everyone')])
+            .then(([friends, everyone]) => setBeforeBoards({ friends, everyone })).catch(() => undefined);
+    }, []);
 
     // ---- bookings run in the background; these track which went through and are still going.
     const ok = useRef<Map<string, Done>>(new Map());
@@ -228,8 +234,7 @@ export default function MomoConfirmScreen() {
         }
         return {
             confirmed: all.length,
-            inflow: all.filter((d) => d.direction === 'IN').reduce((t, d) => t + d.amount, 0),
-            outflow: all.filter((d) => d.direction === 'OUT').reduce((t, d) => t + d.amount, 0),
+            done: entriesMode ? { entryIds: [...ok.current.keys()] } : { captureIds: [...ok.current.keys()] },
             learned,
         };
     }, [phase]);
@@ -244,7 +249,9 @@ export default function MomoConfirmScreen() {
                     <ChevronLeft size={20} color={colors.textMuted} />
                 </Pressable>
                 {/* The app's ordinary page-header text (as ScreenHeader), not a display title: this page's content is the star. */}
-                <Text style={styles.pageTitle} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your transaction'}</Text>
+                <Text style={[styles.pageTitle, phase === 'reward' && { textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your transaction'}</Text>
+                {/* Balances the back button so "All done" sits in the middle of the bar. */}
+                {phase === 'reward' && <View style={styles.iconSpacer} />}
             </View>
 
             {phase === 'counting' ? (
@@ -259,9 +266,9 @@ export default function MomoConfirmScreen() {
                     before={before}
                     after={after}
                     results={results}
-                    inflow={summary.inflow}
-                    outflow={summary.outflow}
                     learned={summary.learned}
+                    done={summary.done}
+                    beforeBoards={beforeBoards}
                     onDone={goBack}
                 />
             ) : items === null ? (
@@ -336,6 +343,7 @@ const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: '#FFFFFF' },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12, marginBottom: 4 },
     iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+    iconSpacer: { width: 40 },
     pageTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 17, color: colors.text },
     navRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 4 },
     arrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
