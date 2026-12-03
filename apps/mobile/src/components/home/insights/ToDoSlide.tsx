@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, AppState } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { momoCaptureService } from 'core';
+import { momoCaptureService, captureService, isPersonalOrgName } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -44,7 +44,14 @@ function usePhoneTick() {
  * The captures use the same query keys as the Captured transactions page, so booking there updates this straight away.
  */
 export function useToDo() {
-    const { organizationId } = useAuth();
+    const { organizationId, organizationName } = useAuth();
+    // A business workspace: payments captured from WhatsApp (and receipts, email) waiting to be approved.
+    const business = !!organizationId && !isPersonalOrgName(organizationName);
+    const toApprove = useQuery({
+        queryKey: ['captures', 'count', organizationId],
+        queryFn: () => captureService.count(),
+        enabled: business, retry: false, staleTime: 30_000,
+    });
     const tick = usePhoneTick();
     const pending = useQuery({
         queryKey: [...MOMO_CAPTURES_KEY, 'PENDING'],
@@ -115,6 +122,13 @@ export function useToDo() {
             ...(n > AUTO_CATEGORIZE_FROM
                 ? { action: 'Auto-file', sub: `You have ${n} pending. MoneyWise can file most of them for you.`, href: '/momo-auto-categorize' }
                 : { action: 'Get Started', sub: `You have ${n} transaction${n === 1 ? '' : 's'} pending`, href: '/momo-confirm' }),
+        });
+    }
+    const approvals = business ? Number(toApprove.data?.needsReview ?? 0) : 0;
+    if (approvals > 0) {
+        tasks.push({
+            key: 'approve-captures', tone: 'money', title: `Approve ${approvals} payment${approvals === 1 ? '' : 's'}`, action: 'Review',
+            sub: 'Proofs of payment from WhatsApp and receipts, ready to book.', href: '/captures',
         });
     }
     if (balanceChecks > 0) {

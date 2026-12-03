@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { waitUntil } from '@vercel/functions';
 import { requireAuth, requireRole } from '../middleware/auth';
 import * as capture from '../services/capture/capture.service';
-import { getCaptureSettings, isCapturePlanEligible, updateCaptureSettings } from '../services/capture/capture.settings';
+import { getCaptureSettings, isCapturePlanEligible, updateCaptureSettings, BUSINESS_ONLY_MESSAGE } from '../services/capture/capture.settings';
 import { drainCaptureJobs } from '../services/capture/capture.worker';
 import { emailCaptureStatus, sendTestEmail } from '../services/capture/capture.email';
 import { draftReply, sendReply } from '../services/capture/capture.replies';
@@ -31,7 +31,7 @@ const handle = (label: string, fn: (req: any) => Promise<any>) => async (req: an
 const org = (req: any): string => req.user.organization_id;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Open to every plan: the app needs these to show an upgrade message and a zero badge.
+// Open to every workspace: the app needs these to explain that capture is for business, and a zero badge.
 router.get('/settings', handle('settings', async (req) => ({
     ...(await getCaptureSettings(org(req))),
     planEligible: await isCapturePlanEligible(org(req)),
@@ -48,10 +48,11 @@ router.get('/by-customer/:customerId', handle('by-customer', async (req) => {
     return capture.byCustomer(org(req), req.params.customerId);
 }));
 
-// Capture is free on every plan; this only turns away a request with no workspace.
+// Capture is free on every plan, for business workspaces only.
 router.use(async (req: any, res: any, next: any) => {
     if (await isCapturePlanEligible(req.user?.organization_id)) return next();
-    res.status(400).json({ error: 'Choose a workspace first.' });
+    if (!req.user?.organization_id) return res.status(400).json({ error: 'Choose a workspace first.' });
+    res.status(403).json({ error: BUSINESS_ONLY_MESSAGE, code: 'BUSINESS_ONLY' });
 });
 
 router.put('/settings', requireRole(SETTINGS_ROLES), handle('settings', async (req) => ({

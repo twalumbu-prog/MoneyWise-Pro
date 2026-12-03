@@ -48,6 +48,13 @@ export function useNotificationNavigation() {
                 case 'partner_goal':
                     router.push('/couple' as any);
                     break;
+                case 'capture':
+                    // A customer's proof of payment (WhatsApp, email): straight to it, to approve.
+                    router.push((data.id ? `/captures/${data.id}` : '/captures') as any);
+                    break;
+                case 'capture_digest':
+                    router.push('/captures' as any);
+                    break;
                 case 'momo_confirm':
                     // Captures waiting for a category: the full-page, one-after-another confirm screen.
                     router.push('/momo-confirm' as any);

@@ -99,8 +99,8 @@ export const CapturedInbox: React.FC<Props> = ({ canReview, onCountChange }) => 
         return (
             <div className="bg-gray-50/60 rounded-2xl p-16 text-center">
                 <Inbox className="h-10 w-10 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-bold text-brand-navy">Transaction capture is a Premium feature</h3>
-                <p className="text-sm text-gray-500 mt-2 max-w-sm mx-auto">An active Premium plan turns receipts and mobile money messages into ready-to-approve entries.</p>
+                <h3 className="text-lg font-bold text-brand-navy">Transaction capture is for business workspaces</h3>
+                <p className="text-sm text-gray-500 mt-2 max-w-sm mx-auto">In your business workspace, payment screenshots from WhatsApp, receipts and emails become ready-to-approve entries.</p>
                 <button onClick={() => navigate('/settings?tab=billing')} className="mt-5 px-4 py-2 rounded-xl text-sm font-semibold bg-[#006AFF] text-white">View plans</button>
             </div>
         );

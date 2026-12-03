@@ -44,7 +44,7 @@ export const CaptureSettingsIntegration: React.FC<{ onBack: () => void; canEdit:
             {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
             {s && !s.planEligible && (
                 <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-                    Transaction capture needs an active Premium plan. Manage your plan under Subscription &amp; Billing.
+                    Transaction capture is for business workspaces. Switch to your business workspace to set it up.
                 </div>
             )}
             {!canEdit && <p className="text-xs text-gray-500">Only an owner or admin can change these settings.</p>}

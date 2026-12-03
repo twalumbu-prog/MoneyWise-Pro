@@ -1,14 +1,23 @@
 import { supabase } from '../../lib/supabase';
 import { capturePlanEligible, CAPTURE_CHANNELS, type ChannelRule } from './capture.logic';
+import { orgIsPersonal } from '../userPreferences.service';
 
 export interface CaptureSettings { enabled: boolean; autoPostEnabled: boolean; autoPostLimit: number; dailyAiBudget: number; repliesEnabled: boolean; channels: Record<string, ChannelRule> }
 
 const DEFAULTS: CaptureSettings = { enabled: false, autoPostEnabled: false, autoPostLimit: 2000, dailyAiBudget: 500, repliesEnabled: false, channels: {} };
 
-/** Every workspace, on every plan: capture is free. No plan lookup, so a slow billing check can never switch it off. */
+/**
+ * Business workspaces only, on every plan (capture is free): WhatsApp, Facebook, Instagram, email and receipt capture
+ * are MoneyWise for business. A personal workspace has MoMo capture instead. A lookup that fails counts as personal, so
+ * the check fails closed like the rest of the kill switch.
+ */
 export async function isCapturePlanEligible(orgId: string): Promise<boolean> {
-    return !!orgId && capturePlanEligible();
+    if (!orgId || !capturePlanEligible()) return false;
+    try { return !(await orgIsPersonal(orgId)); } catch { return false; }
 }
+
+/** What to tell someone in a personal workspace. */
+export const BUSINESS_ONLY_MESSAGE = 'Capturing payments from WhatsApp, receipts and email is for MoneyWise business workspaces. Switch to your business workspace to use it.';
 
 /**
  * `enabled` is the effective state: the org's own switch (capture is free on every plan), so every path that checks it

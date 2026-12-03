@@ -7,6 +7,7 @@
  * already reached a Lenco wallet is enriched, never booked again.
  */
 import crypto from 'crypto';
+import { pushService } from '../push.service';
 import { supabase } from '../../lib/supabase';
 import { ocrService, normalizeCurrency, type ReceiptOcrData } from '../ai/ocr.service';
 import { memoryService } from '../ai/memory.service';
@@ -333,6 +334,7 @@ export async function matchAndRoute(cap: any, settings: CaptureSettings, opts: {
         });
         update.status = 'NEEDS_REVIEW';
         await supabase.from('transaction_captures').update(update).eq('id', cap.id).eq('organization_id', orgId);
+        if (!(auto.autoPost && cap.created_by)) await notifyPaymentToReview(cap);
         if (auto.autoPost && cap.created_by) {
             const locked = await lockCapture(orgId, cap.id, ['NEEDS_REVIEW']);
             if (locked) {
@@ -352,6 +354,27 @@ export async function matchAndRoute(cap: any, settings: CaptureSettings, opts: {
     }
     if (cap.status === 'NEW') update.status = 'NEEDS_REVIEW';
     await supabase.from('transaction_captures').update(update).eq('id', cap.id).eq('organization_id', orgId);
+}
+
+/** Messages from customers (WhatsApp, Facebook, Instagram, email): the business hears about each payment, like MoMo capture. */
+const MESSAGE_SOURCES = new Set(['WHATSAPP', 'FACEBOOK', 'INSTAGRAM', 'EMAIL']);
+const REVIEWERS = ['OWNER', 'ADMIN', 'ACCOUNTANT'];
+
+/**
+ * One push to the people who approve captures, when a payment from a customer's message is ready to review. Only for
+ * money in with an amount: chatter and unreadable screenshots wait for the daily digest instead. The name shown is what
+ * the screenshot or message said (data, shortened), never the message itself. Never blocks or fails the capture.
+ */
+async function notifyPaymentToReview(cap: any) {
+    if (!MESSAGE_SOURCES.has(String(cap.source)) || cap.direction !== 'IN' || !(Number(cap.zmw_amount) > 0)) return;
+    const who = String(cap.counterparty_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const where = cap.source === 'WHATSAPP' ? 'WhatsApp' : cap.source === 'EMAIL' ? 'email' : cap.source === 'FACEBOOK' ? 'Facebook' : 'Instagram';
+    const amount = `K${Number(cap.zmw_amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    await pushService.sendToRoles(cap.organization_id, REVIEWERS, {
+        title: 'Payment to review',
+        body: `${who ? `${who} paid` : 'A customer paid'} ${amount} (proof on ${where}). Tap to approve.`,
+        orgId: cap.organization_id, data: { type: 'capture', id: cap.id },
+    }).catch((e: any) => console.error('[Capture] payment push failed:', e?.message));
 }
 
 /** Category (org memory → rules → AI via decisionRouter) and the external wallet the payment method implies. */

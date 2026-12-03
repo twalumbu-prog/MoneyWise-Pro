@@ -6,12 +6,12 @@ import {
     signConnectState, verifyConnectState, connectWhatsApp, connectPages, subscribePage, unsubscribeApp, parseSignedRequest, MetaGraphError,
 } from '../services/meta.service';
 import { deleteMetaUserData, deletionStatus } from '../services/meta.deletion';
-import { isCapturePlanEligible } from '../services/capture/capture.settings';
+import { isCapturePlanEligible, BUSINESS_ONLY_MESSAGE } from '../services/capture/capture.settings';
 import { classifyMessage } from '../services/messageIntent.service';
 import { isComposioConfigured, disconnectComposioConnection } from '../services/composio.service';
 
 const RECONNECT_WINDOW_MS = 7 * 86400_000;
-const PLAN_MESSAGE = 'Connecting messaging needs an active Premium plan. Manage your plan under Settings → Subscription & Billing.';
+const PLAN_MESSAGE = BUSINESS_ONLY_MESSAGE;
 
 async function audit(orgId: string, userId: string, connectionId: string, action: string, changes: Record<string, any> = {}) {
     await supabase.from('audit_logs').insert({

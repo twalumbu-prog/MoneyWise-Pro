@@ -94,8 +94,8 @@ export default function CapturesScreen() {
             <View style={styles.root}>
                 <Stack.Screen options={{ headerShown: false }} />
                 <ScreenHeader title="Captured" />
-                <Text style={styles.emptyTitle}>Transaction capture is a Premium feature</Text>
-                <Text style={styles.empty}>An active Premium plan turns receipts and mobile money messages into ready-to-approve entries.</Text>
+                <Text style={styles.emptyTitle}>Transaction capture is for business workspaces</Text>
+                <Text style={styles.empty}>In your business workspace, payment screenshots from WhatsApp, receipts and emails become ready-to-approve entries.</Text>
             </View>
         );
     }
