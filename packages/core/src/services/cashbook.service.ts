@@ -242,6 +242,11 @@ export const cashbookService = {
         return apiJson(`/cashbook/${entryId}/classify`, { method: 'POST', body: JSON.stringify({}) });
     },
 
+    /** Money that only passes through: not income or spending, and no longer waiting to be classified. */
+    markPassThrough(entryId: string): Promise<{ success: boolean }> {
+        return apiJson(`/cashbook/${entryId}/pass-through`, { method: 'POST', body: JSON.stringify({}) });
+    },
+
     async updateAccount(entryId: string, accountId: string) {
         const response = await apiFetch(`/cashbook/${entryId}/account`, {
             method: 'PATCH',

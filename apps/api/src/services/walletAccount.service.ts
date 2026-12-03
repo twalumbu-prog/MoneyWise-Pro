@@ -72,3 +72,24 @@ export async function ensureTransferClearingAccount(orgId: string): Promise<stri
     if (!again) throw new Error('Could not create the transfers account');
     return again;
 }
+
+export const CODE_PASS_THROUGH = 'SYS-PASS-THROUGH';
+
+/**
+ * Money that only passes through: received for someone and paid on, or paid out and given back. It is neither income nor
+ * spending, so it sits on the balance sheet. A balance left here is what is still held for (or owed by) someone.
+ * A liability, so money held for others counts against net worth.
+ */
+export async function ensurePassThroughAccount(orgId: string): Promise<string> {
+    const find = async () => (await supabase.from('accounts').select('id').eq('organization_id', orgId).eq('code', CODE_PASS_THROUGH).maybeSingle()).data?.id as string | undefined;
+    const existing = await find();
+    if (existing) return existing;
+    const { data } = await supabase.from('accounts').insert({
+        organization_id: orgId, code: CODE_PASS_THROUGH, name: 'Money passing through', type: 'LIABILITY', subtype: 'Other Current Liability', is_active: true,
+        description: 'Money received for someone and paid on (or the reverse). Not income or spending. Whatever balance is left is still held or owed.',
+    }).select('id').single();
+    if (data) return data.id as string;
+    const again = await find();
+    if (!again) throw new Error('Could not create the pass-through account');
+    return again;
+}

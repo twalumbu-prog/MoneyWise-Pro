@@ -902,6 +902,18 @@ const CashLedger: React.FC = () => {
         }
     };
 
+    const handlePassThrough = async (entryId: string) => {
+        setSavingAccountKey(entryId);
+        try {
+            await cashbookService.markPassThrough(entryId);
+            await loadData();
+        } catch (error: any) {
+            alert('Failed to mark as passing through: ' + error.message);
+        } finally {
+            setSavingAccountKey(null);
+        }
+    };
+
     const handleAccountAndNarrate = async (entryId: string, description: string, accountId?: string) => {
         setSavingAccountKey(entryId);
         try {
@@ -3011,6 +3023,17 @@ Status: VERIFIED`;
                                                 placeholder={entry.entry_type === 'INFLOW' ? 'Select Credit Account…' : 'Select Debit Account…'}
                                                 isSaving={savingAccountKey === entry.id}
                                             />
+                                            {(entry.entry_type === 'INFLOW' || entry.entry_type === 'EXPENSE') && !entry.requisition_id && entry.status !== 'PENDING' && (
+                                                entry.accounts?.code === 'SYS-PASS-THROUGH' ? (
+                                                    <p className="mt-2 text-[10px] text-[#80868B]">Passing through: not counted as income or spending.</p>
+                                                ) : (
+                                                    <button type="button" disabled={savingAccountKey === entry.id} onClick={() => handlePassThrough(entry.id)}
+                                                        title="Money that just came in and went out again. Not income or spending."
+                                                        className="mt-2 w-full rounded-lg border border-[#C4C7C5] bg-white px-3 py-2 text-[11px] font-bold text-[#1F1F1F] hover:bg-[#F0F4F9] disabled:opacity-50">
+                                                        Just passing through (not income or spending)
+                                                    </button>
+                                                )
+                                            )}
                                             {entry.entry_type === 'INFLOW' && isReceivableAccount(accounts.find(a => a.id === entry.account_id)) && (
                                                 <ReceivableAllocationPanel
                                                     entry={entry}

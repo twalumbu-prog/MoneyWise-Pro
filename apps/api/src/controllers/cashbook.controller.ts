@@ -12,7 +12,7 @@ import { ledgerService } from '../services/ledger.service';
 import { releaseAllocationsIfNotReceivable } from '../services/customerInvoice.service';
 import { calculatePlatformFee } from '../utils/platformFee';
 import { liveLencoStatus, applyLiveBalance } from '../services/liveWalletBalance.service';
-import { ensureWalletAssetAccount } from '../services/walletAccount.service';
+import { ensureWalletAssetAccount, ensurePassThroughAccount } from '../services/walletAccount.service';
 
 /**
  * Get all cashbook entries with optional filters
@@ -617,6 +617,34 @@ export const updateEntryAccount = async (req: any, res: any): Promise<any> => {
     } catch (error: any) {
         console.error('Error updating entry account:', error);
         res.status(500).json({ error: 'Failed to update entry account', details: error.message });
+    }
+};
+
+/** Marks money in or out as only passing through: not income or spending, and no longer waiting to be classified. */
+export const markPassThrough = async (req: any, res: any): Promise<any> => {
+    try {
+        const organizationId = req.user?.organization_id;
+        if (!organizationId) return res.status(400).json({ error: 'User organization context missing' });
+        const { data: entry } = await supabase.from('cashbook_entries').select('id, entry_type, status, requisition_id')
+            .eq('id', req.params.entryId).eq('organization_id', organizationId).maybeSingle();
+        if (!entry) return res.status(404).json({ error: 'Entry not found' });
+        if (!['INFLOW', 'EXPENSE'].includes(entry.entry_type) || entry.requisition_id) {
+            return res.status(400).json({ error: 'Only money received or paid on its own can be marked as passing through' });
+        }
+        if (entry.status === 'PENDING') return res.status(400).json({ error: 'This payment has not completed yet' });
+
+        const accountId = await ensurePassThroughAccount(organizationId);
+        const { data, error } = await supabase.from('cashbook_entries').update({ account_id: accountId, status: 'ACCOUNTED' })
+            .eq('id', entry.id).eq('organization_id', organizationId).select();
+        if (error) throw error;
+        await releaseAllocationsIfNotReceivable(organizationId, entry.id, accountId)
+            .catch(err => console.error(`[Invoices] release after pass-through failed for ${entry.id}:`, err?.message));
+        await ledgerService.repostForCashbookEntry(entry.id)
+            .catch(err => console.error(`[Ledger] repost after pass-through failed for ${entry.id}:`, err?.message));
+        res.json({ success: true, data: sanitizeEntry(data?.[0]) });
+    } catch (error: any) {
+        console.error('Error marking entry as passing through:', error);
+        res.status(500).json({ error: 'Failed to mark this as passing through', details: error.message });
     }
 };
 

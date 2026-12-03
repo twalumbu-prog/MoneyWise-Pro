@@ -16,6 +16,7 @@ import {
     postEntryToQuickBooks,
     createQbAccount,
     updateEntryAccount,
+    markPassThrough,
     recordManualEntry,
     logWalletDepositIntent,
     narrateEntry,
@@ -136,6 +137,7 @@ router.post('/:entryId/classify', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']
     }
 });
 router.patch('/:entryId/account', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), updateEntryAccount);
+router.post('/:entryId/pass-through', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), markPassThrough);
 
 // Narrate entry (Cashier, Accountant, Admin)
 router.patch('/:entryId/narrate', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), narrateEntry);
