@@ -51,7 +51,9 @@ export const ConnectMetaButton: React.FC<{ platform: 'WHATSAPP' | 'FACEBOOK'; la
             const code = await new Promise<string>((resolve, reject) => {
                 FB.login((r: any) => (r?.authResponse?.code ? resolve(r.authResponse.code) : reject(new Error('Sign-up was closed before it finished. Nothing was connected.'))), {
                     config_id: cfg.configId, response_type: 'code', override_default_response_type: true,
-                    ...(platform === 'WHATSAPP' ? { extras: { setup: {}, sessionInfoVersion: '3' } } : {}),
+                    // featureType: coexistence — the business connects the number it already uses in the
+                    // WhatsApp Business app and keeps using that app; MoneyWise just receives the messages.
+                    ...(platform === 'WHATSAPP' ? { extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } } : {}),
                 });
             });
             let extra = {};
