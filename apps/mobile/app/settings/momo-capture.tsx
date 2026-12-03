@@ -12,6 +12,16 @@ import {
     importRecentMessages, importFirstTime, firstImportDone, requestSmsPermission, RECENT_IMPORT_COUNT, FIRST_IMPORT_COUNT, MOMO_SETTINGS_KEY, MOMO_CAPTURES_KEY,
 } from '../../src/lib/momoCapture';
 
+/** What the iPhone did with the last thing the Shortcuts automation handed it. */
+const IOS_RUN_RESULT = {
+    sent: 'sent to MoneyWise',
+    saved: 'saved on this iPhone, not sent yet',
+    nokey: 'saved on this iPhone because capture isn’t connected',
+    off: 'not kept because capture is turned off',
+    filtered: 'kept on your phone as not a money message',
+    empty: 'it was handed no text',
+} as const;
+
 const SOURCE_LABEL: Record<string, string> = {
     ANDROID_SMS: 'SMS', ANDROID_NOTIFICATION: 'notification', IOS_SHORTCUT: 'Shortcut', PASTE: 'pasted message',
 };
@@ -185,6 +195,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                     return (
                         <>
                             {!!ios.queued && <Text style={styles.hint}>{ios.queued} message{ios.queued === 1 ? '' : 's'} saved on this iPhone, waiting for a connection. They send by themselves.</Text>}
+                            {!!ios.lastRunAt && !!ios.lastRunResult && <Text style={styles.hint}>Automation last ran {ago(new Date(ios.lastRunAt).toISOString())}: {IOS_RUN_RESULT[ios.lastRunResult]}{ios.lastRunResult === 'filtered' ? ` (${ios.lastRunLength ?? 0} characters)` : ''}.</Text>}
                             {!ios.hasToken && iosEverSet && <Text style={[styles.hint, { color: colors.warn }]}>This iPhone’s capture key was turned off. Open Shortcuts automation to set it up again. Saved messages wait until then.</Text>}
                             {!!ios.lastError && !!ios.queued && <Text style={[styles.hint, { color: colors.warn }]}>Last try: {ios.lastError}</Text>}
                             {!!ios.filteredCount && <Text style={styles.hint}>{ios.filteredCount} other message{ios.filteredCount === 1 ? '' : 's'} checked and kept on your phone (not money messages).</Text>}

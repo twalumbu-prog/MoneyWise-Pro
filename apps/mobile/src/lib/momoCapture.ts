@@ -60,6 +60,10 @@ export interface IosCaptureStatus {
     hasToken: boolean; queued: number; lastSentAt: number | null; lastError: string | null; intentAvailable: boolean;
     /** Messages the automation handed over that the phone's filter kept off the server (personal texts). 0.7.0+. */
     filteredCount?: number;
+    /** The last time the automation ran the action, and what the phone did with what it was handed. Newer binaries only. */
+    lastRunAt?: number | null;
+    lastRunResult?: 'sent' | 'saved' | 'nokey' | 'off' | 'filtered' | 'empty' | null;
+    lastRunLength?: number;
 }
 interface DeviceRules { amount: string; money: string; allow?: string }
 interface MomoCaptureIosNative {
@@ -127,6 +131,8 @@ export async function connectIphone(): Promise<void> {
     if (!iosNative) throw new Error('Update MoneyWise to set up capture on this iPhone.');
     const { token } = await momoCaptureService.rotateToken(await deviceInfo());
     iosNative.configure({ apiUrl: API_URL, token });
+    // Anything kept while this iPhone had no key goes out now.
+    void iosNative.flush().catch(() => undefined);
     // The "captured: K2.00 received…" notification after each message. Declining is fine: capture still works.
     try { await iosNative.requestNotificationPermission?.(); } catch { /* ignore */ }
     await refreshIosRules();
