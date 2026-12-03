@@ -510,6 +510,9 @@ export const cashbookService = {
         // time-boxed) so it isn't cut off when a serverless handler returns; business orgs are untouched.
         if (!opts.account_id) {
             try {
+                // Paid from their own phone (the message is already captured)? Then it is a transfer, not money earned.
+                const { autoLinkDeposit } = await import('./ownTransfer.service');
+                await autoLinkDeposit(organizationId, intentId);
                 const { classifyPersonalInflow, classifySavingsEntry } = await import('./inflowClassifier.service');
                 // A deposit into a savings pot is deterministic (known destination) — no AI involved.
                 if (await classifySavingsEntry(organizationId, fresh || updated)) {

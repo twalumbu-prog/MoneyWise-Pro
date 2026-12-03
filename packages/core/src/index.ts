@@ -122,7 +122,7 @@ export { lipilaService, matchLipilaBank } from './services/lipila.service';
 export { tapService, parseTapCode } from './services/tap.service';
 export type { TapMode, TapRequest, TapRequestView, TapRequestStatus } from './services/tap.service';
 export type { LipilaBankOption, LipilaCardStart, LipilaCardOutcome, LipilaWalletSummary, LipilaCardPayment, LipilaSettingsView } from './services/lipila.service';
-export type { ManualEntryResult } from './services/cashbook.service';
+export type { ManualEntryResult, TransferOptions } from './services/cashbook.service';
 export type { CashbookEntry, CashbookSummary } from './services/cashbook.service';
 
 export { PL_SECTIONS, onboardingService, personalOnboardingService, PersonalStepError } from './services/onboarding.service';

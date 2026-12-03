@@ -21,7 +21,8 @@
         "test:sales": "tsc && node dist/scripts/test_public_sales.js",
         "test:transfers": "tsc && node dist/scripts/test_deposit_transfer.js",
         "test:subref": "tsc && node dist/scripts/test_subscription_ref.js",
-        "test:onus": "tsc && node dist/scripts/test_onus_pairing.js"
+        "test:onus": "tsc && node dist/scripts/test_onus_pairing.js",
+        "test:own-transfers": "tsc && node dist/scripts/test_own_transfer_rules.js"
     },
     "dependencies": {
         "@composio/core": "0.18.0",

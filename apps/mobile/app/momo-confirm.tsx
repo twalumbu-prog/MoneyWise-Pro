@@ -142,6 +142,10 @@ export default function MomoConfirmScreen() {
             await apiJson('/debts/tag', { method: 'POST', body: JSON.stringify({ entryId: id, tag, counterpartyName: choice.counterpartyName }) });
             return;
         }
+        if (choice.transferWalletId) {
+            await cashbookService.markTransfer(id, choice.transferWalletId);
+            return;
+        }
         let accountId = choice.accountId ?? null;
         if (!accountId) {
             // Salary, Gift, Savings, Investment: the person's own account of that name.
@@ -161,10 +165,10 @@ export default function MomoConfirmScreen() {
         const accountName = choice.accountId ? (qc.getQueryData<Account[]>(['accounts']) ?? []).find((a) => a.id === choice.accountId)?.name ?? null : null;
         const who = choice.counterpartyName || (item.counterparty || '').replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim() || null;
         const detail = accountName ? accountName.replace(/^[^\p{L}\p{N}]+/u, '').trim() : choice.counterpartyName || null;
-        const done: Done = { direction: item.direction, amount: Number(item.amount), who, accountName, label: kindLabel(choice.kind) };
+        const done: Done = { direction: item.direction, amount: Number(item.amount), who, accountName, label: choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind) };
         const nextBooked = [...booked, id];
         setBooked(nextBooked);
-        setSavedAs((m) => ({ ...m, [id]: `${kindLabel(choice.kind)}${detail ? ` · ${detail}` : ''}` }));
+        setSavedAs((m) => ({ ...m, [id]: `${choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind)}${detail ? ` · ${detail}` : ''}` }));
         ok.current.set(id, done);
         hapticSuccess();
         setBump((n) => n + 1);
@@ -172,7 +176,7 @@ export default function MomoConfirmScreen() {
         // Booking runs in the background while the next one is already on screen. A failure puts it back to waiting.
         const send = entriesMode ? bookEntry(id, item.direction, choice) : momoCaptureService.post(id, {
             accountId: choice.accountId ?? undefined, description: choice.description ?? undefined, walletId: choice.walletId ?? undefined,
-            kind: choice.kind ?? undefined, counterpartyName: choice.counterpartyName ?? undefined,
+            kind: choice.kind ?? undefined, counterpartyName: choice.counterpartyName ?? undefined, transferWalletId: choice.transferWalletId ?? undefined,
         });
         const p: Promise<unknown> = send.then(async () => {
             void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY });

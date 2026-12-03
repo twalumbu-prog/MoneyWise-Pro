@@ -12,7 +12,8 @@ import { ledgerService } from '../services/ledger.service';
 import { releaseAllocationsIfNotReceivable } from '../services/customerInvoice.service';
 import { calculatePlatformFee } from '../utils/platformFee';
 import { liveLencoStatus, applyLiveBalance } from '../services/liveWalletBalance.service';
-import { ensureWalletAssetAccount, ensurePassThroughAccount } from '../services/walletAccount.service';
+import { ensureWalletAssetAccount, ensurePassThroughAccount, ensureTransferClearingAccount } from '../services/walletAccount.service';
+import { OwnTransferError, markAsTransfer, unlinkTransfer, transferOptions, transferOf, ownAccountForLedgerAccount } from '../services/ownTransfer.service';
 
 /**
  * Get all cashbook entries with optional filters
@@ -587,6 +588,18 @@ export const updateEntryAccount = async (req: any, res: any): Promise<any> => {
             return res.status(404).json({ error: 'Account not found' });
         }
 
+        // Another of their own accounts chosen as the "category" is a transfer: book it as one.
+        const target = await ownAccountForLedgerAccount(organizationId, accountId);
+        if (target) {
+            const result = await markAsTransfer(organizationId, req.user.id, entryId, target.id);
+            const { data: fresh } = await supabase.from('cashbook_entries').select().eq('id', entryId).eq('organization_id', organizationId).maybeSingle();
+            return res.json({ success: true, transfer: result.status, data: fresh ? sanitizeEntry(fresh) : null });
+        }
+        // Re-categorising one side of a transfer takes the transfer apart first.
+        if ((await transferOf(entryId)) && accountId !== await ensureTransferClearingAccount(organizationId)) {
+            await unlinkTransfer(organizationId, entryId);
+        }
+
         console.log(`[Ledger] Updating account for Entry ${entryId} to ${accountId}...`);
         const { data, error } = await supabase
             .from('cashbook_entries')
@@ -615,9 +628,36 @@ export const updateEntryAccount = async (req: any, res: any): Promise<any> => {
 
         res.json({ success: true, data: sanitizeEntry(data?.[0]) });
     } catch (error: any) {
+        if (error instanceof OwnTransferError) return res.status(error.httpStatus).json({ error: error.message });
         console.error('Error updating entry account:', error);
         res.status(500).json({ error: 'Failed to update entry account', details: error.message });
     }
+};
+
+const transferFailed = (res: any, error: any) => {
+    if (error instanceof OwnTransferError) return res.status(error.httpStatus).json({ error: error.message });
+    console.error('[Cashbook] transfer', error);
+    return res.status(500).json({ error: 'Could not record this as a transfer' });
+};
+
+/** The accounts an entry could be a transfer to or from, with the records that look like the other side. */
+export const getTransferOptions = async (req: any, res: any): Promise<any> => {
+    try { res.json(await transferOptions(req.user.organization_id, req.params.entryId)); }
+    catch (error: any) { transferFailed(res, error); }
+};
+
+/** This money moved between two of the organisation's own accounts. */
+export const markEntryTransfer = async (req: any, res: any): Promise<any> => {
+    try {
+        const { walletId, counterpartEntryId } = req.body ?? {};
+        if (typeof walletId !== 'string' || !walletId) return res.status(400).json({ error: 'walletId is required' });
+        res.json(await markAsTransfer(req.user.organization_id, req.user.id, req.params.entryId, walletId, typeof counterpartEntryId === 'string' ? counterpartEntryId : null));
+    } catch (error: any) { transferFailed(res, error); }
+};
+
+export const undoEntryTransfer = async (req: any, res: any): Promise<any> => {
+    try { res.json(await unlinkTransfer(req.user.organization_id, req.params.entryId)); }
+    catch (error: any) { transferFailed(res, error); }
 };
 
 /** Marks money in or out as only passing through: not income or spending, and no longer waiting to be classified. */
@@ -633,6 +673,7 @@ export const markPassThrough = async (req: any, res: any): Promise<any> => {
         }
         if (entry.status === 'PENDING') return res.status(400).json({ error: 'This payment has not completed yet' });
 
+        await unlinkTransfer(organizationId, entry.id);
         const accountId = await ensurePassThroughAccount(organizationId);
         const { data, error } = await supabase.from('cashbook_entries').update({ account_id: accountId, status: 'ACCOUNTED' })
             .eq('id', entry.id).eq('organization_id', organizationId).select();
@@ -675,6 +716,16 @@ export const narrateEntry = async (req: any, res: any): Promise<any> => {
         const organizationId = req.user?.organization_id;
         if (accountId && !(await accountBelongsToOrg(accountId, organizationId))) {
             return res.status(404).json({ error: 'Account not found' });
+        }
+
+        // Same rule as choosing the account directly: one of their own accounts means a transfer.
+        const target = accountId ? await ownAccountForLedgerAccount(organizationId, accountId) : null;
+        if (target) {
+            await markAsTransfer(organizationId, req.user.id, entryId, target.id);
+            delete updateData.account_id;
+            delete updateData.status;
+        } else if (accountId && (await transferOf(entryId))) {
+            await unlinkTransfer(organizationId, entryId);
         }
 
         const { data, error } = await supabase

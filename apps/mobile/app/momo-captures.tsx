@@ -68,8 +68,8 @@ export default function MomoCapturesScreen() {
     });
 
     const act = useMutation({
-        mutationFn: ({ id, action, accountId, description, walletId, kind, counterpartyName }: { id: string; action: 'post' | 'dismiss' } & Partial<MomoReviewChoice>) =>
-            action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined, kind: kind ?? undefined, counterpartyName: counterpartyName ?? undefined }) : momoCaptureService.dismiss(id),
+        mutationFn: ({ id, action, accountId, description, walletId, kind, counterpartyName, transferWalletId }: { id: string; action: 'post' | 'dismiss' } & Partial<MomoReviewChoice>) =>
+            action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined, kind: kind ?? undefined, counterpartyName: counterpartyName ?? undefined, transferWalletId: transferWalletId ?? undefined }) : momoCaptureService.dismiss(id),
         onSuccess: (_d, v) => {
             refresh();
             if (v.action === 'post') { celebrate({ tier: 'tick', title: 'Confirmed', activity: 'CONFIRM' }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); }

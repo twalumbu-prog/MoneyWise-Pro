@@ -17,6 +17,9 @@ import {
     createQbAccount,
     updateEntryAccount,
     markPassThrough,
+    getTransferOptions,
+    markEntryTransfer,
+    undoEntryTransfer,
     recordManualEntry,
     logWalletDepositIntent,
     narrateEntry,
@@ -138,6 +141,10 @@ router.post('/:entryId/classify', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']
 });
 router.patch('/:entryId/account', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), updateEntryAccount);
 router.post('/:entryId/pass-through', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), markPassThrough);
+// Money moved between the organisation's own accounts
+router.get('/:entryId/transfer-options', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), getTransferOptions);
+router.post('/:entryId/transfer', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), markEntryTransfer);
+router.delete('/:entryId/transfer', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), undoEntryTransfer);
 
 // Narrate entry (Cashier, Accountant, Admin)
 router.patch('/:entryId/narrate', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), narrateEntry);

@@ -26,6 +26,8 @@ import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalance
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
+import { autoLinkCapture, markAsTransfer, ownAccountForLedgerAccount } from '../ownTransfer.service';
+import { isLencoCollectionMessage } from '../ownTransferRules';
 import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
 import { planAutoCategorize, needsLookup, BUSINESS_CATEGORY_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
 
@@ -185,7 +187,16 @@ async function findLencoTwin(orgId: string, p: ParsedMomoMessage, occurredAt: st
         .gte('created_at', new Date(t - LENCO_MATCH_WINDOW_MS).toISOString())
         .lte('created_at', new Date(t + LENCO_MATCH_WINDOW_MS).toISOString())
         .limit(1);
-    return data?.[0]?.id ?? null;
+    if (data?.[0]) return data[0].id;
+    // The other side of a transfer the person already pointed out: it was written into the receiving account then, so
+    // booking this message as well would count the money twice.
+    const { data: made } = await supabase.from('cashbook_entries').select('id')
+        .eq('organization_id', orgId).like('external_reference', 'XFER-CP-%')
+        .eq(p.direction === 'IN' ? 'debit' : 'credit', p.amount)
+        .gte('created_at', new Date(t - LENCO_MATCH_WINDOW_MS).toISOString())
+        .lte('created_at', new Date(t + LENCO_MATCH_WINDOW_MS).toISOString())
+        .limit(1);
+    return made?.[0]?.id ?? null;
 }
 
 export interface IngestInput {
@@ -313,7 +324,14 @@ export async function ingest(input: IngestInput) {
         // everything that happened. With auto-record ON the category is chosen as before (learnt, then suggested); with
         // it OFF the movement sits in Suspense until the person classifies it. Only a message whose account can't be
         // told (no provider named, no default set) stays waiting, because nothing can be booked without an account.
-        try { return { accepted: true as const, capture: await post(input.userId, input.orgId, row.id, settings.auto_post ? {} : { suspense: true }, { autoPosted: true }) }; }
+        try {
+            // A payment into Lenco is never categorised by guesswork: it is very often a deposit into their own wallet, and a
+            // guessed category would then stand in the way of joining the two.
+            const capture = await post(input.userId, input.orgId, row.id, settings.auto_post && !isLencoCollectionMessage(text) ? {} : { suspense: true }, { autoPosted: true });
+            // A payment that is really a deposit into one of their own wallets is joined to it, not left as spending.
+            await autoLinkCapture(input.orgId, row.id);
+            return { accepted: true as const, capture };
+        }
         catch (e: any) { console.error('[MoMo capture] booking on arrival failed, left waiting:', e.message); }
     }
     // The message is saved. Nothing after this may fail the request: the phone would retry, be told "duplicate",
@@ -434,7 +452,7 @@ export async function categorySuggestions(userId: string, orgId: string) {
     const accountOf = new Map<string, string>();
     for (let i = 0; i < ids.length; i += 200) {
         const { data: entries } = await supabase.from('cashbook_entries').select('id, account_id')
-            .eq('organization_id', orgId).in('id', ids.slice(i, i + 200)).not('account_id', 'is', null);
+            .eq('organization_id', orgId).in('id', ids.slice(i, i + 200)).not('account_id', 'is', null).neq('entry_type', 'ADJUSTMENT');
         for (const e of entries ?? []) accountOf.set((e as any).id, (e as any).account_id);
     }
     // Most-used categories come from everything in the books, not just mobile money: someone new to capture still gets
@@ -640,7 +658,7 @@ function loanCounterparty(typed: unknown, counterparty: string | null | undefine
  * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
  * can't book it twice; a failed booking puts it back to PENDING.
  */
-export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown; suspense?: boolean } = {}, mirror: { autoPosted?: boolean } = {}) {
+export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown; suspense?: boolean; transferWalletId?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
     const { data: claimed } = await supabase.from('momo_captures').update({ status: 'POSTED', updated_at: new Date().toISOString() })
         .eq('id', id).eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED']).select('*').maybeSingle();
     if (!claimed) throw new MomoCaptureError('This message was already handled or no longer exists', 409);
@@ -679,10 +697,17 @@ export async function post(userId: string, orgId: string, id: string, overrides:
             if (KIND[kind].direction !== direction) throw new MomoCaptureError(direction === 'IN' ? 'That choice is for money that went out; this came in.' : 'That choice is for money that came in; this went out.', 400);
             accountId = await accountForKind(orgId, kind, accountId, { userId, counterparty: claimed.counterparty, text: description, amount, typedNote });
         }
+        // A MoneyWise wallet chosen as the other side is a transfer into it, not a category (and its rows only ever come
+        // from real payments, so none is invented here).
+        const picked = typeof overrides.transferWalletId === 'string' && overrides.transferWalletId ? overrides.transferWalletId : null;
+        const toWallet = picked ? { id: picked, name: 'the chosen account' }
+            : accountId ? await ownAccountForLedgerAccount(orgId, accountId).then((a) => (a?.kind === 'WALLET' ? a : null)) : null;
+        if (toWallet) accountId = null;
         // Booked on arrival (see bookOnArrival): in the wallet at once, with no category chosen on the person's behalf. The
         // ledger parks the other side in Suspense until they classify it, so a guess is never booked as if it were confirmed.
-        const parkInSuspense = overrides.suspense === true && !accountId;
-        if (!accountId && !typedNote && !parkInSuspense) {
+        const parkInSuspense = (overrides.suspense === true || !!toWallet) && !accountId;
+        // Paying into Lenco is often a deposit into their own wallet: what it was last time says nothing about this time.
+        if (!accountId && !typedNote && !parkInSuspense && !/broadpay/i.test(String(claimed.counterparty ?? ''))) {
             const key = contactKey(direction, claimed.counterparty);
             if (key) accountId = (await categorySuggestions(userId, orgId).catch(() => null))?.byContact.get(key) ?? null;
         }
@@ -709,6 +734,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         if (debtTag && loanWith && entry.entryId) {
             await tagEntry(orgId, userId, { entryId: entry.entryId, tag: debtTag, counterpartyName: loanWith })
                 .catch((e: any) => console.error(`[MoMo capture] linking ${id} to a debt with ${loanWith} failed:`, e?.message));
+        }
+        if (toWallet && entry.entryId) {
+            await markAsTransfer(orgId, userId, entry.entryId, toWallet.id)
+                .catch((e: any) => console.error(`[MoMo capture] marking ${id} as a transfer to ${toWallet.name} failed:`, e?.message));
         }
         // The operator's charge leaves the same wallet, so it's booked beside the movement it belongs to.
         if (fee > 0) {

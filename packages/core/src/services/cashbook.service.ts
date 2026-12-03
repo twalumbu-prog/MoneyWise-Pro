@@ -78,6 +78,14 @@ export interface ManualEntryResult {
     category: { id: string; code: string; name: string; emoji: string | null; source: 'USER' | 'AI'; reasoning: string | null; confidence: number | null } | null;
 }
 
+export interface TransferOptions {
+    direction: 'IN' | 'OUT';
+    linked: boolean;
+    /** Marked as a transfer, the other side not in yet. */
+    waiting: boolean;
+    accounts: { id: string; name: string; kind: 'WALLET' | 'EXTERNAL'; matches: { id: string; date: string; description: string; amount: number }[] }[];
+}
+
 export const cashbookService = {
     async getEntries(filters?: {
         startDate?: string;
@@ -243,6 +251,20 @@ export const cashbookService = {
     },
 
     /** Money that only passes through: not income or spending, and no longer waiting to be classified. */
+    /** The person's other accounts, each with the records that look like the other side of this entry. */
+    transferOptions(entryId: string): Promise<TransferOptions> {
+        return apiJson(`/cashbook/${entryId}/transfer-options`);
+    },
+
+    /** This money moved between two of their own accounts. */
+    markTransfer(entryId: string, walletId: string, counterpartEntryId?: string): Promise<{ status: 'LINKED' | 'CREATED' | 'WAITING'; fee: number }> {
+        return apiJson(`/cashbook/${entryId}/transfer`, { method: 'POST', body: JSON.stringify({ walletId, counterpartEntryId }) });
+    },
+
+    undoTransfer(entryId: string): Promise<{ unlinked: boolean }> {
+        return apiJson(`/cashbook/${entryId}/transfer`, { method: 'DELETE' });
+    },
+
     markPassThrough(entryId: string): Promise<{ success: boolean }> {
         return apiJson(`/cashbook/${entryId}/pass-through`, { method: 'POST', body: JSON.stringify({}) });
     },
