@@ -21,7 +21,8 @@ import { cashbookService } from '../cashbook.service';
 import { moveEntryToWallet, logCorrection } from '../ledgerCorrections/ledgerCorrections.service';
 import { ledgerService } from '../ledger.service';
 import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, BALANCE_CORRECTION_TEXT, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
-import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
+import { planChain } from './chain';
+import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
@@ -225,7 +226,9 @@ export async function ingest(input: IngestInput) {
     const text = typeof input.text === 'string' ? input.text.replace(/\u0000/g, '').trim() : '';
     if (!text) throw new MomoCaptureError('Message text is required');
     const sender = typeof input.sender === 'string' ? input.sender.slice(0, 60) : null;
-    const when = typeof input.occurredAt === 'string' || typeof input.occurredAt === 'number' ? new Date(input.occurredAt) : new Date();
+    // The time printed in the message is when the money moved; the phone's time is only when it passed the message on.
+    const stated = messageTime(text);
+    const when = stated ? new Date(stated) : typeof input.occurredAt === 'string' || typeof input.occurredAt === 'number' ? new Date(input.occurredAt) : new Date();
     // A device clock can be off; anything implausible is stamped with the time it reached us.
     const occurredAt = (Number.isNaN(when.getTime()) || when.getTime() > Date.now() + 10 * 60 * 1000 || when.getTime() < Date.now() - 400 * 24 * 3600 * 1000)
         ? new Date().toISOString() : when.toISOString();
@@ -273,6 +276,16 @@ export async function ingest(input: IngestInput) {
             .lte('occurred_at', new Date(t + SAME_MESSAGE_WINDOW_MS).toISOString()).limit(1);
         if (near?.length) { await logIgnored(input.deviceId ?? null, input.userId, input.orgId, source, text, sender, 'Already captured — the same message arrived again (from this or another phone)'); return { accepted: true as const, duplicate: true }; }
         key = `${key}:${Math.floor(t / 60000)}`;
+    }
+    // One payment can arrive as two differently worded messages (a wallet debit and a "you sent" receipt). The same
+    // transaction id, direction and amount is the same movement, whichever provider each was read as.
+    if (parsed.reference) {
+        const { data: same } = await supabase.from('momo_captures').select('id').eq('organization_id', input.orgId)
+            .eq('provider_reference', parsed.reference).eq('direction', parsed.direction).eq('amount', parsed.amount).limit(1);
+        if (same?.length) {
+            await logIgnored(input.deviceId ?? null, input.userId, input.orgId, source, text, sender, 'Already captured — the same message arrived again (from this or another phone)');
+            return { accepted: true as const, duplicate: true };
+        }
     }
     const insert = (dedupe_key: string) => supabase.from('momo_captures').insert({
         organization_id: input.orgId, user_id: input.userId, device_id: input.deviceId ?? null, source, provider: parsed.provider, sender,
@@ -677,11 +690,14 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         // Another of your own accounts on the other side = a transfer: both wallets get an entry, joined by the transfers account.
         const otherWallet = await transferWalletFor(orgId, accountId, wallet);
         const clearingId = otherWallet ? await ensureTransferClearingAccount(orgId) : null;
-        const entry = await recordManualEntry({ orgId, userId, direction, amount, description, date, externalWalletId: wallet.id, accountId: clearingId ?? accountId, context: claimed.note ?? null, anyAccount: true, ...(parkInSuspense ? { autoCategorize: false } : {}) });
+        // Stamped with the time the money moved, so the account lists (and runs its balance) in the order things happened.
+        const movedAt = lusakaDate(claimed.occurred_at) === date ? new Date(claimed.occurred_at).getTime() : null;
+        const stamp = (offset: number) => (movedAt === null ? {} : { transactionAt: new Date(movedAt + offset).toISOString() });
+        const entry = await recordManualEntry({ orgId, userId, direction, amount, description, date, ...stamp(0), externalWalletId: wallet.id, accountId: clearingId ?? accountId, context: claimed.note ?? null, anyAccount: true, ...(parkInSuspense ? { autoCategorize: false } : {}) });
         if (otherWallet) {
             await ensureWalletAssetAccount(orgId, otherWallet);
             await recordManualEntry({
-                orgId, userId, direction: direction === 'IN' ? 'OUT' : 'IN', amount, date, externalWalletId: otherWallet.id, accountId: clearingId, anyAccount: true,
+                orgId, userId, direction: direction === 'IN' ? 'OUT' : 'IN', amount, date, ...stamp(0), externalWalletId: otherWallet.id, accountId: clearingId, anyAccount: true,
                 description: direction === 'IN' ? `Transfer to ${wallet.name}` : `Transfer from ${wallet.name}`,
             });
         }
@@ -704,7 +720,7 @@ export async function post(userId: string, orgId: string, id: string, overrides:
                 // The operator's charge is always a charge: on arrival it goes to Transaction charges, not to Suspense.
                 const feeAccountId = typeof overrides.feeAccountId === 'string' && overrides.feeAccountId ? overrides.feeAccountId
                     : parkInSuspense ? await cashbookService.getOrCreateTransactionChargesAccount(orgId) : null;
-                await recordManualEntry({ orgId, userId, direction: 'OUT', amount: fee, description: `${description} · fee`, date, externalWalletId: feeWallet.id, accountId: feeAccountId, anyAccount: true });
+                await recordManualEntry({ orgId, userId, direction: 'OUT', amount: fee, description: `${description} · fee`, date, ...stamp(1), externalWalletId: feeWallet.id, accountId: feeAccountId, anyAccount: true });
             } catch (e: any) {
                 console.error(`[MoMo capture] fee of ${fee} for capture ${id} was not booked:`, e.message);
             }
@@ -753,68 +769,95 @@ export function latestBalanceTarget(rows: RecordedCapture[]): { balance: number;
 }
 
 /**
- * After a capture is recorded: brings the provider account to latestBalanceTarget with one ADJUSTMENT entry (not
- * income or spending, so Grow and the reports never count it). Runs only from recording — a message that is merely
- * captured, waiting or dismissed never moves a balance. Not for captures booked to Cash.
+ * After a capture is recorded: makes the provider account's running balance agree with every message that states one
+ * (see chain.ts). A small shortfall on a payment becomes the provider's transaction charge; anything else is shown as
+ * its own "difference" line where it happened. Each fix has a fixed reference per message, so re-running only ever
+ * updates it: a message that arrives late takes over what an earlier difference line was standing in for.
+ * Not for captures booked to Cash.
  */
 export async function syncToLatestBalance(orgId: string, userId: string, provider: MomoProvider, destination: string) {
     if (destination === 'CASH' || provider === 'OTHER') return null;
     const wallet = await walletFor(orgId, provider, 'PROVIDER');
-    // One correction row per account, found by a fixed reference: the database allows only one row per reference in a
-    // workspace, so bookings racing each other (a batch filed three at a time, a queue booking in the background) can
-    // never add the same correction twice. Each sync sets that row to whatever closes the gap, worked out from the sum
-    // of the account's other entries (not the stored running balance, which a racing booking may not have updated
-    // yet), then checks again; a booking that slipped in between is picked up on the next pass.
-    const ref = balanceSyncRef(wallet.id);
-    let result: { balance: number; adjustedBy: number } | null = null;
-    for (let pass = 0; pass < 3; pass++) {
-        const target = latestBalanceTarget(await balanceAnchors(orgId, provider));
-        if (!target) return result;
-        const { data: rows } = await supabase.from('cashbook_entries').select('id, entry_type, description, debit, credit, reference_number, date, created_at')
-            .eq('organization_id', orgId).eq('account_type', wallet.id).neq('status', 'PENDING').range(0, 9999);
-        const own = (rows ?? []).find((r: any) => r.reference_number === ref) as any;
-        // An account has ONE correction row. Earlier versions added a new one on every sync, so an account can carry
-        // a pile of old ones; their net is folded into the single row (the old ones are emptied, not deleted, so the
-        // history is kept and nothing is re-created).
-        const stale = (rows ?? []).filter((r: any) => r !== own && r.reference_number !== ref && r.entry_type === 'ADJUSTMENT'
-            && BALANCE_CORRECTION_TEXT.test(String(r.description ?? '')) && (Number(r.debit) || Number(r.credit))) as any[];
-        if (stale.length) await foldOldCorrections(orgId, wallet.id, stale);
-        const staleIds = new Set(stale.map((r) => r.id));
-        const others = round2((rows ?? []).filter((r: any) => r !== own && !staleIds.has(r.id)).reduce((sum: number, r: any) => sum + Number(r.debit || 0) - Number(r.credit || 0), 0));
-        const want = round2(target.balance - others);
-        const has = own ? round2(Number(own.debit || 0) - Number(own.credit || 0)) : 0;
-        if (Math.abs(want - has) < EPS) return result;
-        const when = new Date(target.asOf).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
-        const fields = {
-            description: `${PROVIDER_WALLET[provider]} · Difference from your balance message (K${target.balance.toFixed(2)}, ${when})`,
-            debit: want > 0 ? want : 0,
-            credit: want < 0 ? -want : 0,
-        };
-        if (own) {
-            await supabase.from('cashbook_entries').update({ ...fields, date: lusakaDate(new Date().toISOString()) }).eq('id', own.id);
-            await cashbookService.recalculateBalancesFrom(orgId, own.date, own.created_at, wallet.id);
-            await ledgerService.repostForCashbookEntry(own.id);
-        } else {
-            try {
-                await cashbookService.createEntry(orgId, { entry_type: 'ADJUSTMENT', ...fields, reference_number: ref, date: lusakaDate(new Date().toISOString()), created_by: userId, account_type: wallet.id } as any);
-            } catch (e: any) {
-                // Another booking made the row at the same moment: go round again and update it instead.
-                if (!/duplicate|unique/i.test(String(e?.message))) throw e;
-            }
-        }
-        result = { balance: target.balance, adjustedBy: round2(want - has) };
-    }
-    return result;
-}
+    const [{ data: entryRows, error }, { data: caps, error: capError }, { data: checks }] = await Promise.all([
+        supabase.from('cashbook_entries').select('id, entry_type, description, debit, credit, reference_number, date, created_at')
+            .eq('organization_id', orgId).eq('account_type', wallet.id).neq('status', 'PENDING').range(0, 9999),
+        supabase.from('momo_captures').select('id, direction, amount, balance_after, occurred_at, cashbook_entry_id')
+            .eq('organization_id', orgId).eq('provider', provider).eq('status', 'POSTED').not('cashbook_entry_id', 'is', null).not('balance_after', 'is', null).limit(1000),
+        supabase.from('momo_balance_checks').select('id, balance, observed_at').eq('organization_id', orgId).eq('provider', provider).eq('status', 'ADJUSTED').limit(100),
+    ]);
+    if (error || capError) throw new Error((error || capError)!.message);
+    const rows = (entryRows ?? []) as any[];
+    const isFix = (r: any) => /^(CHG|GAP)-/.test(String(r.reference_number ?? ''));
+    const isOldCorrection = (r: any) => !isFix(r) && r.entry_type === 'ADJUSTMENT' && BALANCE_CORRECTION_TEXT.test(String(r.description ?? ''));
+    const own = rows.filter((r) => !isFix(r) && !isOldCorrection(r));
+    const here = new Set(own.map((r) => r.id));
+    const anchors = [
+        ...(caps ?? []).filter((c: any) => here.has(c.cashbook_entry_id)).map((c: any) => ({
+            id: c.id as string, date: lusakaDate(c.occurred_at), at: new Date(c.occurred_at).getTime(), balance: Number(c.balance_after), direction: c.direction as 'IN' | 'OUT', amount: Number(c.amount) })),
+        ...(checks ?? []).map((c: any) => ({ id: c.id as string, date: lusakaDate(c.observed_at), at: new Date(c.observed_at).getTime(), balance: Number(c.balance), direction: 'NONE' as const, amount: 0 })),
+    ];
+    if (!anchors.length) return null;
+    const fixes = planChain(own.map((r) => ({ date: r.date, at: new Date(r.created_at).getTime(), delta: round2(Number(r.debit || 0) - Number(r.credit || 0)) })), anchors);
 
-/** Empties old balance-correction rows (see syncToLatestBalance): amounts to zero, the row kept, the ledger and running balances redone. */
-async function foldOldCorrections(orgId: string, walletId: string, stale: { id: string; description: string; date: string; created_at: string }[]) {
-    for (const r of stale) {
-        await supabase.from('cashbook_entries').update({ debit: 0, credit: 0, description: `${r.description} [folded into the account's single balance correction]` }).eq('id', r.id);
-        await ledgerService.repostForCashbookEntry(r.id).catch((e: any) => console.error('[MoMo capture] repost of a folded correction failed:', e?.message));
+    const refOf = (kind: string, id: string) => `${kind === 'CHARGE' ? 'CHG' : 'GAP'}-${id.replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+    const byRef = new Map(rows.filter(isFix).map((r) => [r.reference_number as string, r]));
+    const touched: string[] = [];
+    let earliest: { date: string; created_at: string } | null = null;
+    const mark = (date: string, created_at: string) => { if (!earliest || (date + created_at) < (earliest.date + earliest.created_at)) earliest = { date, created_at }; };
+    let adjustedBy = 0;
+    const wanted = new Set<string>();
+    let chargesAccount: string | null = null;
+    for (const f of fixes) {
+        const ref = refOf(f.kind, f.anchorId);
+        wanted.add(ref);
+        const at = new Date(f.at).toISOString();
+        const when = new Date(f.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
+        const fields = {
+            entry_type: f.kind === 'CHARGE' ? 'EXPENSE' : 'ADJUSTMENT',
+            description: f.kind === 'CHARGE' ? `${wallet.name} · Transaction charge`
+                : f.first ? `${wallet.name} · Difference from your balance message (balance before ${when})`
+                : `${wallet.name} · Difference from your balance message (not in any message, before ${when})`,
+            debit: f.delta > 0 ? f.delta : 0,
+            credit: f.delta < 0 ? -f.delta : 0,
+            date: f.date,
+        };
+        const have = byRef.get(ref);
+        if (have) {
+            if (Math.abs(Number(have.debit) - fields.debit) < EPS && Math.abs(Number(have.credit) - fields.credit) < EPS) continue;
+            adjustedBy += f.delta - (Number(have.debit) - Number(have.credit));
+            await supabase.from('cashbook_entries').update(fields).eq('id', have.id);
+            touched.push(have.id);
+            mark(have.date, have.created_at);
+            continue;
+        }
+        if (f.kind === 'CHARGE') chargesAccount ??= await cashbookService.getOrCreateTransactionChargesAccount(orgId);
+        try {
+            const made: any = await cashbookService.createEntry(orgId, {
+                ...fields, reference_number: ref, created_by: userId, account_type: wallet.id,
+                ...(f.kind === 'CHARGE' ? { account_id: chargesAccount, status: 'ACCOUNTED' } : {}), transaction_at: at,
+            } as any);
+            adjustedBy += f.delta;
+            if (made?.id) touched.push(made.id);
+            mark(f.date, at);
+        } catch (e: any) {
+            // Another booking made the same fix at the same moment: it is already there.
+            if (!/duplicate|unique/i.test(String(e?.message))) throw e;
+        }
     }
-    const first = [...stale].sort((a, b) => (a.date + a.created_at).localeCompare(b.date + b.created_at))[0];
-    await cashbookService.recalculateBalancesFrom(orgId, first.date, first.created_at, walletId);
+    // Fixes no longer needed (the missing message arrived) and the old single correction rows are emptied, not deleted.
+    const stale = rows.filter((r) => ((isFix(r) && !wanted.has(r.reference_number)) || isOldCorrection(r)) && (Number(r.debit) || Number(r.credit)));
+    for (const r of stale) {
+        adjustedBy -= Number(r.debit || 0) - Number(r.credit || 0);
+        // An emptied row is never listed (see cashbookService.getEntries).
+        await supabase.from('cashbook_entries').update({ debit: 0, credit: 0, entry_type: 'ADJUSTMENT' }).eq('id', r.id);
+        touched.push(r.id);
+        mark(r.date, r.created_at);
+    }
+    const from = earliest as { date: string; created_at: string } | null;
+    if (from) await cashbookService.recalculateBalancesFrom(orgId, from.date, from.created_at, wallet.id);
+    for (const id of touched) await ledgerService.repostForCashbookEntry(id).catch((e: any) => console.error('[MoMo capture] repost of a balance fix failed:', e?.message));
+    const target = latestBalanceTarget(await balanceAnchors(orgId, provider));
+    return target ? { balance: target.balance, adjustedBy: round2(adjustedBy) } : null;
 }
 
 /** The fixed reference of an account's one balance-correction row (see syncToLatestBalance). */

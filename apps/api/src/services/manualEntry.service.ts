@@ -82,6 +82,8 @@ export interface ManualEntryInput {
     autoCategorize?: boolean;
     /** true = the chosen account may be any active account in the chart (a manual double entry), not only an income/expense category. */
     anyAccount?: boolean;
+    /** When the money actually moved: orders the entry among the day's others (and so its running balance). */
+    transactionAt?: string;
     /** Caller-supplied idempotency reference (transaction capture); defaults to a fresh MANUAL-… reference. */
     externalReference?: string;
     /** The person's own note about this transaction. Sent to the AI categoriser with the description, and kept on the entry. */
@@ -147,6 +149,7 @@ export async function recordManualEntry(p: ManualEntryInput) {
         account_id: chosen?.id ?? null,
         status: chosen ? 'ACCOUNTED' : 'COMPLETED',
         external_reference: reference,
+        ...(p.transactionAt ? { transaction_at: p.transactionAt } : {}),
     } as any);
 
     return {

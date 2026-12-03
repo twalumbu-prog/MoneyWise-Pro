@@ -142,6 +142,22 @@ function parseCardReceipt(full: string, sender?: string | null): ParsedMomoMessa
     return { provider: detectProvider(full, sender), direction: 'OUT', amount: Math.round(amount * 100) / 100, fee: null, balanceAfter: null, counterparty: clean(m[1]).slice(0, 80) || null, reference: null };
 }
 
+/**
+ * When the money actually moved, as the message itself says (Zambian time), or null. A phone can deliver a message
+ * hours or days late, so this beats the time it reached us. Airtel's transaction id carries it
+ * ("MP261127.0657.…" = 27 Nov 2026 06:57); Zamtel writes it out ("on 25-11-2026 14:51:14").
+ */
+export function messageTime(rawText: string): string | null {
+    const text = rawText || '';
+    const tid = /\b(?:CI|CO|MP|PP)(\d{2})(\d{2})(\d{2})\.(\d{2})(\d{2})\./.exec(text);
+    const written = /\bon (\d{2})-(\d{2})-(\d{4})(?: at)? (\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
+    const parts = tid ? { y: 2000 + Number(tid[1]), mo: Number(tid[2]), d: Number(tid[3]), h: Number(tid[4]), mi: Number(tid[5]), s: 0 }
+        : written ? { y: Number(written[3]), mo: Number(written[2]), d: Number(written[1]), h: Number(written[4]), mi: Number(written[5]), s: Number(written[6] ?? 0) }
+        : null;
+    if (!parts || parts.mo < 1 || parts.mo > 12 || parts.d < 1 || parts.d > 31 || parts.h > 23 || parts.mi > 59) return null;
+    return new Date(Date.UTC(parts.y, parts.mo - 1, parts.d, parts.h - 2, parts.mi, parts.s)).toISOString();
+}
+
 export function parseMomoMessage(rawText: string, sender?: string | null): ParsedMomoMessage | null {
     const full = clean(rawText || '');
     if (full.length > 1200) return null;
