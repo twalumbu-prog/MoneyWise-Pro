@@ -73,7 +73,7 @@ const IN_WORDS = /\b(you have received|you received|received|has sent you|sent y
 // from", "X has transferred ZMW 50 to your account").
 const STRONG_IN = /\b(has sent you|sent you|received from|payment received|money received|paid you|been (paid|credited)|credited (to|with)|(in)?to your (account|wallet|number|mobile money))\b/i;
 const YOU_DID_IT = /\byou(?: have)? (sent|paid|withdrawn|withdrew|transferred|bought|purchased)\b/i;
-const OUT_WORDS = /\b(success:?[^.]{0,80}\bcard\b|\bat [^.]{2,60}\bcard\s*\*?\d{4}|you have sent|you sent|sent|paid|payment (of|to)|you have paid|withdr[ae]wn?|withdrawal|debited|cash[- ]?out|transferred|transfer of|purchase[ds]?|bought|airtime)\b/i;
+const OUT_WORDS = /\b(success:?[^.]{0,80}\bcard\b|\bat [^.]{2,60}\bcard\s*\*?\d{4}|you have sent|you sent|sent|paid|payment (of|to)|you have paid|withdr[ae]wn?|withdrawal|debited|cash[- ]?out|transferred|transfer of|purchase[ds]?|bought|airtime|transaction of)\b|\b(?:ZMW|ZK)\s?[0-9][0-9,]*(?:\.[0-9]+)?\s+to\s+[*0-9]{5,}/i;
 
 const NUM = '([0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]{1,4})?|[0-9]+(?:\\.[0-9]{1,4})?)';
 // "ZMW 1,250.00", "ZMW1250", "K 50", "K50.00", "ZK 20" — and "Amt: 100.00" / "amount 100" without a currency.
@@ -111,7 +111,7 @@ function counterpartyAfter(text: string, word: 'from' | 'to'): string | null {
     return name.slice(0, 80);
 }
 
-const REFERENCE = /\b(financial transaction id|transaction id|trans(?:action)?\.?\s*id|txn\.?\s*id|txn|tid|ref(?:erence)?(?:\s*no)?\.?)\s*[:#.]?\s*([A-Z0-9][A-Z0-9.\-]{5,})/gi;
+const REFERENCE = /\b(financial transaction id|transaction id|trans(?:action)?\.?\s*id|txn\.?\s*id|txn|tid|ref(?:erence)?\.?(?:\s*no)?\.?)\s*[:#.]?\s*([A-Z0-9][A-Z0-9.\-]{5,})/gi;
 /**
  * A transaction id normally carries a digit; "Ref: School fees" is a note, and using it would make every later message
  * with the same note look like a duplicate. The exception is an id introduced by an explicit transaction-id label and
@@ -128,9 +128,25 @@ function findReference(text: string): string | null {
 }
 const TILL_NAME = /\btill (?:number|no\.?)\s+(.{2,80}?)(?=[.,;]\s|[.,;]$|$)/i;
 
+/**
+ * "Payment ReceiptSALE APPROVED at CHOPPIES SUPERMARKETS LIMITED CHONGWEAmount: K1,168.70 at November 29, 2026 ..." — a
+ * card receipt: money that left, with no transaction id (only a link to the receipt), so it is read on its own before
+ * the usual rules (which drop the link's sentence and then require an id). The shop name runs straight into "Amount".
+ */
+const CARD_RECEIPT = new RegExp(`SALE APPROVED at\\s+(.+?)\\s*Amount\\s*[:.]?\\s*(?:ZMW|ZK|K)\\s?${NUM}`, 'i');
+function parseCardReceipt(full: string, sender?: string | null): ParsedMomoMessage | null {
+    const m = CARD_RECEIPT.exec(full);
+    if (!m) return null;
+    const amount = Number(m[2].replace(/,/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return { provider: detectProvider(full, sender), direction: 'OUT', amount: Math.round(amount * 100) / 100, fee: null, balanceAfter: null, counterparty: clean(m[1]).slice(0, 80) || null, reference: null };
+}
+
 export function parseMomoMessage(rawText: string, sender?: string | null): ParsedMomoMessage | null {
     const full = clean(rawText || '');
     if (full.length > 1200) return null;
+    const receipt = parseCardReceipt(full, sender);
+    if (receipt) return receipt;
     const text = withoutPromo(full.replace(SENDER_NOTE, ''));
     if (text.length < 12) return null;
     // Receipts often end "Dial *115# to check balance". That's a footer, not an approval prompt, so it must not

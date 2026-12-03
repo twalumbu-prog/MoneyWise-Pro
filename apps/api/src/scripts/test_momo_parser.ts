@@ -25,6 +25,16 @@ const cases: { text: string; sender?: string; expect: Expect }[] = [
         text: 'Dear Stephen Kapambwe, you have received ZMW 3.00 from CLIVE NGANDU - 770676303 on 25-11-2026 14:51:14 under Txn ID: FLPFCKRP. Your account balance is now ZMW 7.74. Manage your money smarter download the MyZamtel App today!',
         expect: { provider: 'ZAMTEL', direction: 'IN', amount: 3, balanceAfter: 7.74, reference: 'FLPFCKRP' },
     },
+    // Bank transfers over NFS name no direction verb, only "ZMW <amount> to <account>": money out. Their reference is "Ref. No".
+    { text: 'NFS TRANSACTION SUCCESSFUL ZMW5029.39 to 0971234567 made on Wed 02 Dec 10:43:21 2026 Ref. No: 120240799421', expect: { direction: 'OUT', amount: 5029.39, reference: '120240799421' } },
+    { text: 'Zanaco ZMW9934.00 to *********0164 made on Fri 27 Nov 09:46:22 2026 Ref. No: 2633103035182000', expect: { direction: 'OUT', amount: 9934, reference: '2633103035182000' } },
+    // Zamtel paying for a service: "your transaction of ZMW 5.00 for ZAMTEL USSD", with an empty fee.
+    {
+        text: 'Dear Stephen Kapambwe, your transaction of ZMW 5.00 for ZAMTEL USSD with Fee: ZMW .00 was processed successfully on 26-11-2026 at 16:38:26 under Txn ID: YZRLPNWN. Your account balance is now ZMW 2.74. \n#MakeLifeHappen with Zamtel',
+        expect: { provider: 'ZAMTEL', direction: 'OUT', amount: 5, balanceAfter: 2.74, reference: 'YZRLPNWN' },
+    },
+    // A card receipt has no transaction id, only the shop and the amount: still money that left.
+    { text: 'Payment ReceiptSALE APPROVED at CHOPPIES SUPERMARKETS LIMITED CHONGWEAmount: K1,168.70 at November 29, 2026 at 12:53 PM GMT 2https://tinyurl.com/yc2xx4bx', expect: { direction: 'OUT', amount: 1168.7, counterparty: 'CHOPPIES SUPERMARKETS LIMITED CHONGWE' } },
     {
         text: 'You have received ZMW 250.00 from JOHN BANDA (260971234567) on 27/10/2026 14:02. Financial Transaction Id: 12345678901. New balance: ZMW 1,320.50.',
         sender: 'MoMo',

@@ -67,8 +67,10 @@ export function madeByMistake<W extends WalletLike>(all: W[]): W[] {
 export interface EntryLike { id: string; date: string; debit: number; credit: number; description?: string | null; entry_type?: string | null }
 
 /** A "Balance set to K… from the … message" correction: not a transaction, never a double. */
+/** The wording of an account's balance-correction row: today's, and the older "Balance set to K…" that earlier versions wrote. */
+export const BALANCE_CORRECTION_TEXT = /· (Balance set to K|Difference from your balance message)/;
 export const isBalanceAdjustment = (e: EntryLike) =>
-    String(e.entry_type ?? '').toUpperCase() === 'ADJUSTMENT' || /· Balance set to K/.test(String(e.description ?? ''));
+    String(e.entry_type ?? '').toUpperCase() === 'ADJUSTMENT' || BALANCE_CORRECTION_TEXT.test(String(e.description ?? ''));
 
 /**
  * Entries in `from` that look like a transaction already recorded in `into`: same direction, same amount (to the

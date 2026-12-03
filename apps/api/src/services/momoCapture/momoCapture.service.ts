@@ -20,7 +20,7 @@ import { recordManualEntry, ensureCashWallet, listExternalWallets, categoriesFor
 import { cashbookService } from '../cashbook.service';
 import { moveEntryToWallet, logCorrection } from '../ledgerCorrections/ledgerCorrections.service';
 import { ledgerService } from '../ledger.service';
-import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
+import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, BALANCE_CORRECTION_TEXT, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
 import { looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
@@ -296,10 +296,12 @@ export async function ingest(input: IngestInput) {
 
     if (!twin) {
         const settings = await settingsRow(input.userId, input.orgId);
-        if (settings.auto_post) {
-            try { return { accepted: true as const, capture: await post(input.userId, input.orgId, row.id, {}, { autoPosted: true }) }; }
-            catch (e: any) { console.error('[MoMo capture] auto-post failed, left for review:', e.message); }
-        }
+        // Every captured movement goes into its provider's account the moment it arrives, so the account always shows
+        // everything that happened. With auto-record ON the category is chosen as before (learnt, then suggested); with
+        // it OFF the movement sits in Suspense until the person classifies it. Only a message whose account can't be
+        // told (no provider named, no default set) stays waiting, because nothing can be booked without an account.
+        try { return { accepted: true as const, capture: await post(input.userId, input.orgId, row.id, settings.auto_post ? {} : { suspense: true }, { autoPosted: true }) }; }
+        catch (e: any) { console.error('[MoMo capture] booking on arrival failed, left waiting:', e.message); }
     }
     // The message is saved. Nothing after this may fail the request: the phone would retry, be told "duplicate",
     // and never show its prompt.
@@ -625,7 +627,7 @@ function loanCounterparty(typed: unknown, counterparty: string | null | undefine
  * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
  * can't book it twice; a failed booking puts it back to PENDING.
  */
-export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
+export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown; suspense?: boolean } = {}, mirror: { autoPosted?: boolean } = {}) {
     const { data: claimed } = await supabase.from('momo_captures').update({ status: 'POSTED', updated_at: new Date().toISOString() })
         .eq('id', id).eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED']).select('*').maybeSingle();
     if (!claimed) throw new MomoCaptureError('This message was already handled or no longer exists', 409);
@@ -664,7 +666,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
             if (KIND[kind].direction !== direction) throw new MomoCaptureError(direction === 'IN' ? 'That choice is for money that went out; this came in.' : 'That choice is for money that came in; this went out.', 400);
             accountId = await accountForKind(orgId, kind, accountId, { userId, counterparty: claimed.counterparty, text: description, amount, typedNote });
         }
-        if (!accountId && !typedNote) {
+        // Booked on arrival (see bookOnArrival): in the wallet at once, with no category chosen on the person's behalf. The
+        // ledger parks the other side in Suspense until they classify it, so a guess is never booked as if it were confirmed.
+        const parkInSuspense = overrides.suspense === true && !accountId;
+        if (!accountId && !typedNote && !parkInSuspense) {
             const key = contactKey(direction, claimed.counterparty);
             if (key) accountId = (await categorySuggestions(userId, orgId).catch(() => null))?.byContact.get(key) ?? null;
         }
@@ -672,7 +677,7 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         // Another of your own accounts on the other side = a transfer: both wallets get an entry, joined by the transfers account.
         const otherWallet = await transferWalletFor(orgId, accountId, wallet);
         const clearingId = otherWallet ? await ensureTransferClearingAccount(orgId) : null;
-        const entry = await recordManualEntry({ orgId, userId, direction, amount, description, date, externalWalletId: wallet.id, accountId: clearingId ?? accountId, context: claimed.note ?? null, anyAccount: true });
+        const entry = await recordManualEntry({ orgId, userId, direction, amount, description, date, externalWalletId: wallet.id, accountId: clearingId ?? accountId, context: claimed.note ?? null, anyAccount: true, ...(parkInSuspense ? { autoCategorize: false } : {}) });
         if (otherWallet) {
             await ensureWalletAssetAccount(orgId, otherWallet);
             await recordManualEntry({
@@ -696,7 +701,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
                 const feeWalletId = typeof overrides.feeWalletId === 'string' && overrides.feeWalletId ? overrides.feeWalletId : wallet.id;
                 const feeWallet = feeWalletId === wallet.id ? wallet : ((await listExternalWallets(orgId)).find((w) => w.id === feeWalletId) ?? wallet);
                 if (feeWallet.id !== wallet.id) await ensureWalletAssetAccount(orgId, feeWallet);
-                await recordManualEntry({ orgId, userId, direction: 'OUT', amount: fee, description: `${description} · fee`, date, externalWalletId: feeWallet.id, accountId: typeof overrides.feeAccountId === 'string' && overrides.feeAccountId ? overrides.feeAccountId : null, anyAccount: true });
+                // The operator's charge is always a charge: on arrival it goes to Transaction charges, not to Suspense.
+                const feeAccountId = typeof overrides.feeAccountId === 'string' && overrides.feeAccountId ? overrides.feeAccountId
+                    : parkInSuspense ? await cashbookService.getOrCreateTransactionChargesAccount(orgId) : null;
+                await recordManualEntry({ orgId, userId, direction: 'OUT', amount: fee, description: `${description} · fee`, date, externalWalletId: feeWallet.id, accountId: feeAccountId, anyAccount: true });
             } catch (e: any) {
                 console.error(`[MoMo capture] fee of ${fee} for capture ${id} was not booked:`, e.message);
             }
@@ -749,7 +757,7 @@ export function latestBalanceTarget(rows: RecordedCapture[]): { balance: number;
  * income or spending, so Grow and the reports never count it). Runs only from recording — a message that is merely
  * captured, waiting or dismissed never moves a balance. Not for captures booked to Cash.
  */
-async function syncToLatestBalance(orgId: string, userId: string, provider: MomoProvider, destination: string) {
+export async function syncToLatestBalance(orgId: string, userId: string, provider: MomoProvider, destination: string) {
     if (destination === 'CASH' || provider === 'OTHER') return null;
     const wallet = await walletFor(orgId, provider, 'PROVIDER');
     // One correction row per account, found by a fixed reference: the database allows only one row per reference in a
@@ -762,16 +770,23 @@ async function syncToLatestBalance(orgId: string, userId: string, provider: Momo
     for (let pass = 0; pass < 3; pass++) {
         const target = latestBalanceTarget(await balanceAnchors(orgId, provider));
         if (!target) return result;
-        const { data: rows } = await supabase.from('cashbook_entries').select('id, debit, credit, reference_number, date, created_at')
+        const { data: rows } = await supabase.from('cashbook_entries').select('id, entry_type, description, debit, credit, reference_number, date, created_at')
             .eq('organization_id', orgId).eq('account_type', wallet.id).neq('status', 'PENDING').range(0, 9999);
         const own = (rows ?? []).find((r: any) => r.reference_number === ref) as any;
-        const others = round2((rows ?? []).filter((r: any) => r !== own).reduce((sum: number, r: any) => sum + Number(r.debit || 0) - Number(r.credit || 0), 0));
+        // An account has ONE correction row. Earlier versions added a new one on every sync, so an account can carry
+        // a pile of old ones; their net is folded into the single row (the old ones are emptied, not deleted, so the
+        // history is kept and nothing is re-created).
+        const stale = (rows ?? []).filter((r: any) => r !== own && r.reference_number !== ref && r.entry_type === 'ADJUSTMENT'
+            && BALANCE_CORRECTION_TEXT.test(String(r.description ?? '')) && (Number(r.debit) || Number(r.credit))) as any[];
+        if (stale.length) await foldOldCorrections(orgId, wallet.id, stale);
+        const staleIds = new Set(stale.map((r) => r.id));
+        const others = round2((rows ?? []).filter((r: any) => r !== own && !staleIds.has(r.id)).reduce((sum: number, r: any) => sum + Number(r.debit || 0) - Number(r.credit || 0), 0));
         const want = round2(target.balance - others);
         const has = own ? round2(Number(own.debit || 0) - Number(own.credit || 0)) : 0;
         if (Math.abs(want - has) < EPS) return result;
         const when = new Date(target.asOf).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
         const fields = {
-            description: `${PROVIDER_WALLET[provider]} · Balance set to K${target.balance.toFixed(2)} from the ${when} message`,
+            description: `${PROVIDER_WALLET[provider]} · Difference from your balance message (K${target.balance.toFixed(2)}, ${when})`,
             debit: want > 0 ? want : 0,
             credit: want < 0 ? -want : 0,
         };
@@ -790,6 +805,16 @@ async function syncToLatestBalance(orgId: string, userId: string, provider: Momo
         result = { balance: target.balance, adjustedBy: round2(want - has) };
     }
     return result;
+}
+
+/** Empties old balance-correction rows (see syncToLatestBalance): amounts to zero, the row kept, the ledger and running balances redone. */
+async function foldOldCorrections(orgId: string, walletId: string, stale: { id: string; description: string; date: string; created_at: string }[]) {
+    for (const r of stale) {
+        await supabase.from('cashbook_entries').update({ debit: 0, credit: 0, description: `${r.description} [folded into the account's single balance correction]` }).eq('id', r.id);
+        await ledgerService.repostForCashbookEntry(r.id).catch((e: any) => console.error('[MoMo capture] repost of a folded correction failed:', e?.message));
+    }
+    const first = [...stale].sort((a, b) => (a.date + a.created_at).localeCompare(b.date + b.created_at))[0];
+    await cashbookService.recalculateBalancesFrom(orgId, first.date, first.created_at, walletId);
 }
 
 /** The fixed reference of an account's one balance-correction row (see syncToLatestBalance). */

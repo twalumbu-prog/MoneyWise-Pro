@@ -840,6 +840,8 @@ export const cashbookService = {
                 users!created_by(name)
             `)
             .eq('organization_id', organizationId)
+            // A balance correction that has been emptied (or settled to zero) is not a transaction: never listed.
+            .or('entry_type.neq.ADJUSTMENT,debit.gt.0,credit.gt.0')
             .order('date', { ascending: false })
             .order('created_at', { ascending: false });
 
