@@ -5,6 +5,7 @@ import { isPlatformSweepDebit, findUnclaimedMerchantRow } from '../services/ledg
 import { recordSyncFailure, claimDebitBooking, releaseDebitClaim, runGuardianCycle, guardianMode, runOrgGuardian } from '../services/ledgerGuardian/guardian.service';
 import { Request, Response } from 'express';
 import { LencoService, classifyLencoFailureReason } from '../services/lenco.service';
+import { BLOCKED_MESSAGE, blockSeenSince, lencoGate } from '../services/lencoBlock';
 import { trackFlow, failureTypeFromCode } from '../lib/moneyFlowTracking';
 import { isLencoAccountId, ensureValidLencoAccountId } from '../services/lencoAccountLink.service';
 import { emailService } from '../services/email.service';
@@ -748,10 +749,17 @@ let banksCache: { at: number; list: any[] } | null = null;
 export const getBanks = async (req: Request, res: Response) => {
     if (banksCache && Date.now() - banksCache.at < 6 * 3_600_000) return res.json(banksCache.list);
     try {
+        // While Lenco is blocking us, don't send it a request for every screen that opens.
+        if (!(await lencoGate(() => LencoService.getBanks())).open) {
+            if (banksCache) return res.json(banksCache.list);
+            return res.status(503).json({ error: BLOCKED_MESSAGE });
+        }
+        const asked = Date.now();
         let banks: any[];
         try {
             banks = await LencoService.getBanks();
         } catch (platformErr: any) {
+            if (blockSeenSince(asked)) throw platformErr; // another key would be blocked too
             // The platform key was refused (or isn't set on this server): ask with the business's own connected Lenco key instead.
             const orgId = (req as any).user?.organization_id;
             const { data: org } = orgId ? await supabase.from('organizations').select('lenco_secret_key').eq('id', orgId).maybeSingle() : { data: null as any };
@@ -2668,6 +2676,13 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             }
         }
 
+        // Blocked by Lenco's protection: don't try every organisation. One test every 15 minutes finds out when it lifts.
+        const gate = await lencoGate(() => LencoService.getBanks());
+        if (!gate.open) {
+            console.warn(`[Lenco Sync] Skipped: Lenco has been blocking this server since ${gate.since}.`);
+            return res.json({ success: true, blocked: true, since: gate.since, processed: 0, results: scopeOrgId ? [{ orgId: scopeOrgId, success: false, error: BLOCKED_MESSAGE }] : [] });
+        }
+
         console.log(`[Lenco Sync] Found ${orgs.length} organizations to process.`);
         const syncResults: any[] = [];
 
@@ -2774,6 +2789,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             } catch (err: any) {
                 console.error(`[Lenco Sync] Failed to fetch Lenco transactions for org ${org.name}:`, err.message);
                 syncResults.push({ orgId, orgName: org.name, success: false, error: err.message });
+                if (blockSeenSince(SYNC_START_MS)) break; // every other organisation would be turned away too
                 continue;
             }
 
@@ -2917,7 +2933,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
                     for (let attempt = 1; ; attempt++) {
                         try { collectionsResp = await LencoService.getCollections({ page: colPage }, secretKey); break; }
                         catch (pageErr: any) {
-                            if (attempt >= 3) throw pageErr;
+                            if (attempt >= 3 || blockSeenSince(SYNC_START_MS)) throw pageErr;
                             console.warn(`[Lenco Sync] collections page ${colPage} failed (attempt ${attempt}/3) for org ${org.name}: ${pageErr.message}. Retrying.`);
                             await new Promise((r) => setTimeout(r, 400 * attempt));
                         }
@@ -2949,6 +2965,11 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             } catch (err: any) {
                 // Non-fatal: we can still sync, just with less deduplication accuracy
                 console.warn(`[Lenco Sync] Could not fetch collections for org ${org.name}: ${err.message}. Proceeding without settlement map.`);
+            }
+            // Blocked part-way: booking without the settlement map risks logging money twice, so stop here and do it next time.
+            if (blockSeenSince(SYNC_START_MS)) {
+                syncResults.push({ orgId, orgName: org.name, success: false, error: BLOCKED_MESSAGE });
+                break;
             }
 
             let newEntriesCount = 0;
@@ -3666,7 +3687,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
         // ── Ledger Guardian: re-verify what this cycle touched, repair what is provably safe, record health ──
         // Runs AFTER the booking loop and inside its own time box, so it can never starve the sync. See ledgerGuardian/.
         let guardianSummary: any = undefined;
-        if (guardianMode() !== 'off') {
+        if (guardianMode() !== 'off' && !blockSeenSince(SYNC_START_MS)) {
             try {
                 const touched = syncResults.filter(r => r.success && r.orgId).map(r => r.orgId as string);
                 const results = await runGuardianCycle(touched, SYNC_START_MS + 38_000);   // never start work that could outlive the function's hard limit

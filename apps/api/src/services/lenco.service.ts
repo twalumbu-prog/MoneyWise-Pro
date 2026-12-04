@@ -1,4 +1,5 @@
 import axios from 'axios';
+import './lencoBlock'; // watches for Cloudflare block pages on every Lenco call
 
 export interface LencoAccountResolution {
     accountName: string;
@@ -104,7 +105,8 @@ export class LencoService {
             console.error('Lenco mobile money resolution failed:', error.response?.data || error.message);
             const resolveError: any = new Error(error.response?.data?.message || 'Failed to resolve mobile money account');
             // 4xx from Lenco = the number itself was rejected (not an outage); callers can map it to a 400.
-            resolveError.upstreamStatus = error.response?.status;
+            // A block page says nothing about the number, so it counts as an outage.
+            resolveError.upstreamStatus = error.response?.data?.errorCode === 'CLOUDFLARE_BLOCK' ? 503 : error.response?.status;
             throw resolveError;
         }
     }
