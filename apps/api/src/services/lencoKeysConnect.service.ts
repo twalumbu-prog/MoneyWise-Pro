@@ -24,6 +24,7 @@ async function lencoGet(path: string, key: string): Promise<any> {
         return r.data?.data ?? r.data;
     } catch (e: any) {
         const s = e?.response?.status;
+        if (e?.response?.data?.errorCode === 'LENCO_IP') throw new ConnectError(e.response.data.message, 502, 'IP_NOT_APPROVED');
         if (s === 401 || s === 403) throw new ConnectError('Lenco did not accept this secret key. Check that it is the live secret key from your Lenco dashboard (not the public key, and not a test key).', 400, 'BAD_KEY');
         if (s === 404) throw new ConnectError('Lenco has no account with that ID for this key. Check the Account ID.', 400, 'NO_ACCOUNT');
         if (e?.response) throw new ConnectError(e.response.data?.message || `Lenco answered ${s}.`, 502, 'UPSTREAM');

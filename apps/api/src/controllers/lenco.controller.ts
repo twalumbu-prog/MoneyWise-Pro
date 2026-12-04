@@ -5,7 +5,7 @@ import { isPlatformSweepDebit, findUnclaimedMerchantRow } from '../services/ledg
 import { recordSyncFailure, claimDebitBooking, releaseDebitClaim, runGuardianCycle, guardianMode, runOrgGuardian } from '../services/ledgerGuardian/guardian.service';
 import { Request, Response } from 'express';
 import { LencoService, classifyLencoFailureReason } from '../services/lenco.service';
-import { BLOCKED_MESSAGE, blockSeenSince, lencoGate } from '../services/lencoBlock';
+import { BLOCKED_MESSAGE, IP_MESSAGE, blockSeenSince, lencoGate, syncEveryMin } from '../services/lencoBlock';
 import { trackFlow, failureTypeFromCode } from '../lib/moneyFlowTracking';
 import { isLencoAccountId, ensureValidLencoAccountId } from '../services/lencoAccountLink.service';
 import { emailService } from '../services/email.service';
@@ -2607,6 +2607,9 @@ async function writeSyncMarker(orgId: string, throughMs: number, fullAtMs: numbe
     }
 }
 
+const IP_WAIT = 'lenco_ip_wait:';
+const IP_RETRY_MS = 60 * 60_000;
+
 const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) => {
     console.log(`[Lenco Sync] ${scopeOrgId ? `On-demand synchronization for org ${scopeOrgId.slice(0, 8)}` : 'Background synchronization triggered'}`);
 
@@ -2647,6 +2650,9 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
     // pass is the one slow case — see the deferral below, which keeps it near the front of a run.
     const SYNC_TIME_BUDGET_MS = 32_000;
 
+    const everyMin = scopeOrgId ? null : syncEveryMin();
+    if (everyMin === 0) return res.json({ success: true, paused: true, processed: 0, results: [] });
+
     try {
         // 1. Fetch all organizations with a linked Lenco subaccount, oldest-synced first
         let orgsQuery = supabase
@@ -2676,6 +2682,10 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             }
         }
 
+        // On a metered fixed-IP proxy, each organisation is visited only when it is due (a minute's slack for cron jitter).
+        const due = everyMin ? orgs.filter((o: any) => !o.last_lenco_synced_at || Date.now() - Date.parse(o.last_lenco_synced_at) >= (everyMin - 1) * 60_000) : orgs;
+        if (due.length === 0) return res.json({ success: true, processed: 0, results: [] });
+
         // Blocked by Lenco's protection: don't try every organisation. One test every 15 minutes finds out when it lifts.
         const gate = await lencoGate(() => LencoService.getBanks());
         if (!gate.open) {
@@ -2686,9 +2696,14 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
         console.log(`[Lenco Sync] Found ${orgs.length} organizations to process.`);
         const syncResults: any[] = [];
 
-        for (const org of orgs) {
+        // Accounts that haven't approved our address yet are asked again hourly, not every five minutes. Someone pressing refresh asks at once.
+        const { data: waits } = scopeOrgId ? { data: [] as any[] } : await supabase.from('app_settings').select('key, value').like('key', `${IP_WAIT}%`);
+        const waiting = new Set((waits ?? []).filter((w: any) => Date.now() - Date.parse(w.value?.at ?? '') < IP_RETRY_MS).map((w: any) => String(w.key).slice(IP_WAIT.length)));
+
+        for (const org of due) {
+            if (waiting.has(org.id)) continue;
             if (Date.now() - SYNC_START_MS > SYNC_TIME_BUDGET_MS) {
-                console.warn(`[Lenco Sync] Time budget exceeded — deferring remaining ${orgs.length - syncResults.length} org(s) to the next cycle.`);
+                console.warn(`[Lenco Sync] Time budget exceeded — deferring remaining ${due.length - syncResults.length} org(s) to the next cycle.`);
                 break;
             }
 
@@ -2789,6 +2804,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             } catch (err: any) {
                 console.error(`[Lenco Sync] Failed to fetch Lenco transactions for org ${org.name}:`, err.message);
                 syncResults.push({ orgId, orgName: org.name, success: false, error: err.message });
+                if (err.message === IP_MESSAGE) await supabase.from('app_settings').upsert({ key: IP_WAIT + orgId, value: { at: new Date().toISOString() } }, { onConflict: 'key' });
                 if (blockSeenSince(SYNC_START_MS)) break; // every other organisation would be turned away too
                 continue;
             }

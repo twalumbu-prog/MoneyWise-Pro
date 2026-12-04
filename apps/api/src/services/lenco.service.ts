@@ -106,7 +106,7 @@ export class LencoService {
             const resolveError: any = new Error(error.response?.data?.message || 'Failed to resolve mobile money account');
             // 4xx from Lenco = the number itself was rejected (not an outage); callers can map it to a 400.
             // A block page says nothing about the number, so it counts as an outage.
-            resolveError.upstreamStatus = error.response?.data?.errorCode === 'CLOUDFLARE_BLOCK' ? 503 : error.response?.status;
+            resolveError.upstreamStatus = ['CLOUDFLARE_BLOCK', 'LENCO_IP'].includes(error.response?.data?.errorCode) ? 503 : error.response?.status;
             throw resolveError;
         }
     }

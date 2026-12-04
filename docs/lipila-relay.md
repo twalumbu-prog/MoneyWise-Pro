@@ -67,6 +67,12 @@ curl https://203-0-113-5.sslip.io/health      # {"ok":true}
 ```
 Caddy gets the certificate by itself.
 
+## Lenco through the same relay
+Lenco also refuses addresses it hasn't approved ("No IP Address has been whitelisted"). The same relay forwards Lenco calls:
+copy the current `relay/lipila-relay.mjs` to the server and `sudo systemctl restart lipila-relay`, then set `LENCO_RELAY_URL`
+(the https address of the relay) and `LENCO_RELAY_SECRET` (its RELAY_SECRET) on the API in Vercel and redeploy. Ask Lenco to
+approve the server's reserved IP for the platform account **and** for every business that connected its own Lenco keys.
+
 ## 5. Whitelist and connect
 1. In Lipila: Wallets > the wallet > Security > IP Whitelisting > add the reserved IP.
 2. In Vercel (the API project), set:
@@ -77,3 +83,11 @@ Caddy gets the certificate by itself.
 
 ## Rotating the secret
 Change `RELAY_SECRET` in the service file, `sudo systemctl restart lipila-relay`, and update `LIPILA_RELAY_SECRET` in Vercel.
+
+## Lenco through Fixie instead
+
+A fixed-IP proxy can be used in place of the relay for Lenco. In Vercel (money-wise-pro-api) set `FIXIE_URL` to the proxy URL, and ask
+Lenco to approve both of Fixie's outbound addresses. Leave `LENCO_RELAY_URL` unset, as the relay wins if both are set.
+
+Fixie counts requests, so with `FIXIE_URL` set the background sync visits each organisation hourly. `LENCO_SYNC_EVERY_MIN` changes
+that; `0` pauses the background sync, which is what to use while trying it on the free plan (500 requests a month).

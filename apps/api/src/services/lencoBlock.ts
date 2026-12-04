@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -11,11 +12,54 @@ import { supabase } from '../lib/supabase';
  * The state is a row in app_settings, so every server instance sees it. If it can't be read, nothing is held back.
  */
 const KEY = 'lenco_block';
+
+/**
+ * How often the background sync may visit each organisation, in minutes. A fixed-IP proxy plan counts every request, so with FIXIE_URL
+ * it is hourly; LENCO_SYNC_EVERY_MIN overrides that, and 0 pauses background syncing (people can still refresh).
+ * null means no limit beyond the cron's own timing.
+ */
+export function syncEveryMin(env: NodeJS.ProcessEnv = process.env): number | null {
+    const set = env.LENCO_SYNC_EVERY_MIN?.trim();
+    if (set && Number(set) >= 0) return Number(set);
+    return env.FIXIE_URL && !env.LENCO_RELAY_URL ? 60 : null;
+}
 const HOST = 'api.lenco.co';
 export const PROBE_EVERY_MS = 15 * 60_000;
 export const BLOCKED_MESSAGE = 'Lenco is blocking our connection right now. We’ll keep checking and reconnect automatically.';
 
 export interface Block { since: string; lastTriedAt: string }
+
+export const IP_MESSAGE = 'Lenco is not accepting requests from MoneyWise for this account yet: our server address needs to be approved with Lenco.';
+
+/** Lenco itself refusing us because the server's address isn't on the account's approved list. */
+export function isIpRefusal(status: unknown, body: any): boolean {
+    return [401, 403].includes(Number(status)) && /ip address.*whitelist|whitelist.*ip/i.test(String(body?.message ?? ''));
+}
+
+let agent: { url: string; value: HttpsProxyAgent<string> } | null = null;
+function proxyAgent(url: string) {
+    if (agent?.url !== url) agent = { url, value: new HttpsProxyAgent(url) };
+    return agent.value;
+}
+
+/**
+ * Lenco approves callers by IP address, and Vercel's addresses change, so Lenco requests are sent from a fixed address that can be
+ * approved. Either our own relay (LENCO_RELAY_URL and LENCO_RELAY_SECRET; relay/lipila-relay.mjs) or a fixed-IP proxy such as Fixie
+ * (FIXIE_URL). Through the proxy the connection stays encrypted all the way to Lenco. The relay wins if both are set.
+ */
+export function viaRelay<T extends { url?: string; headers: any; lenco?: boolean }>(config: T): T {
+    if (!toLenco(config.url)) return config;
+    config.lenco = true;
+    const relay = process.env.LENCO_RELAY_URL, secret = process.env.LENCO_RELAY_SECRET;
+    if (relay && secret) {
+        config.url = String(config.url).replace(`https://${HOST}`, relay.replace(/\/$/, ''));
+        config.headers['x-relay-secret'] = secret;
+    } else if (process.env.FIXIE_URL) {
+        // axios's own `proxy` option doesn't tunnel https properly, so the agent does it.
+        Object.assign(config, { httpsAgent: proxyAgent(process.env.FIXIE_URL.trim()), proxy: false });
+    }
+    return config;
+}
 
 /** A Cloudflare block or browser check, as opposed to a refusal from Lenco itself (which is JSON). */
 export function isCloudflarePage(status: unknown, body: unknown): boolean {
@@ -72,16 +116,18 @@ export async function lencoGate(test: () => Promise<unknown>, now = new Date()):
 }
 
 let lastAnswered = 0;
-const toLenco = (url: unknown) => String(url ?? '').includes(HOST);
+const toLenco = (url: unknown) => String(url ?? '').startsWith(`https://${HOST}`);
+const wasLenco = (config: any) => !!config?.lenco || toLenco(config?.url);
 
 // Watches every request this server makes to Lenco, wherever in the code it comes from.
+axios.interceptors.request.use((config) => viaRelay(config as any));
 axios.interceptors.response.use(
     async (response) => {
-        if (toLenco(response.config?.url)) { lastAnswered = Date.now(); if (believed) await clearBlock(); }
+        if (wasLenco(response.config)) { lastAnswered = Date.now(); if (believed) await clearBlock(); }
         return response;
     },
     async (error) => {
-        if (toLenco(error?.config?.url) && error.response) {
+        if (wasLenco(error?.config) && error.response) {
             if (isCloudflarePage(error.response.status, error.response.data)) {
                 await noteBlock().catch((e) => console.error('[LencoBlock]', e?.message));
                 // The page itself is long HTML: callers and logs get a sentence instead.
@@ -89,6 +135,7 @@ axios.interceptors.response.use(
             } else {
                 lastAnswered = Date.now();
                 if (believed) await clearBlock().catch(() => undefined);
+                if (isIpRefusal(error.response.status, error.response.data)) error.response.data = { message: IP_MESSAGE, errorCode: 'LENCO_IP' };
             }
         }
         return Promise.reject(error);
