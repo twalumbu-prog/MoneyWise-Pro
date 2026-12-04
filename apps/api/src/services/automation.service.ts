@@ -495,8 +495,9 @@ async function settleRun(automation: Automation, run: RunRow): Promise<boolean> 
     const investor = await investorContextForRun(automation, run);
     if (investor) {
         // What reached the company's bank is less than the investor paid; the difference is the investor's charge.
+        // `forwarded_amount` is what was actually sent. The disbursement's total includes Lenco's fee, so using it books nothing.
         try {
-            await investmentService.bookForwardingCharge(investor.reference, Number(disbursement.total_prepared));
+            if (Number(run.forwarded_amount) > 0) await investmentService.bookForwardingCharge(investor.reference, Number(run.forwarded_amount));
         } catch (err: any) {
             console.error('[Automations] Could not book the investment transfer charge:', err.message);
         }

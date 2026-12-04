@@ -421,6 +421,8 @@ async function payoutContextForDeposit(
  * the transfer charge is taken out of the amount. The asset must only carry what really reached the
  * company's bank, and the difference is the investor's expense. Non-cash, so it is a journal reclass
  * (Dr Investment fees / Cr Investment asset) keyed on the investment id: safe to call repeatedly.
+ * The investment's amount_received is set to what arrived too (amount_paid keeps what the investor sent), so
+ * holdings, valuations and the portal order book all work from the figure the company credits.
  */
 async function bookForwardingCharge(reference: string, delivered: number): Promise<number> {
     const { data: inv } = await supabase.from('investments')
@@ -432,7 +434,12 @@ async function bookForwardingCharge(reference: string, delivered: number): Promi
 
     const { data: done } = await supabase.from('journal_entries').select('id')
         .eq('organization_id', inv.investor_organization_id).eq('source_type', 'RECLASS').eq('source_id', inv.id).maybeSingle();
-    if (done) return 0;
+    // Already journalled but the investment still shows the gross amount: only bring the amount in line.
+    const net = { amount_received: round2(Number(delivered)) };
+    if (done) {
+        await supabase.from('investments').update(net).eq('id', inv.id);
+        return 0;
+    }
 
     const target = await loadTarget(inv.investment_target_id);
     if (!target) return 0;
@@ -459,7 +466,8 @@ async function bookForwardingCharge(reference: string, delivered: number): Promi
         await supabase.from('journal_entries').delete().eq('id', je.id);
         throw new Error(`Could not book the investment charge lines: ${lineErr.message}`);
     }
-    await supabase.from('investments').update({ fee_amount: round2(Number(inv.fee_amount) + charge) }).eq('id', inv.id);
+    const { error: upErr } = await supabase.from('investments').update({ ...net, fee_amount: round2(Number(inv.fee_amount) + charge) }).eq('id', inv.id);
+    if (upErr) throw new Error(`Booked the investment charge but could not update the investment: ${upErr.message}`);
     return charge;
 }
 
