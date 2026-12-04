@@ -2868,7 +2868,9 @@ export const pollProcessingDisbursements = async (req: any, res: any): Promise<a
             try {
                 // A Card Wallet payout lives at Lipila: ask Lipila, and never revert on "not found".
                 if (lipila.isCardPayoutRef(ref)) {
+                    if (!(await lipila.payoutCheckDue(ref))) { results.push({ requisitionId: reqId, action: 'waiting', provider: 'lipila' }); continue; }
                     const o = await settleCardPayout(ref);
+                    if (o.state === 'successful' || o.state === 'failed') await lipila.forgetPayoutCheck(ref);
                     results.push({ requisitionId: reqId, action: o.state === 'successful' ? 'finalized' : o.state === 'failed' ? 'reverted' : 'skipped', provider: 'lipila', state: o.state });
                     continue;
                 }

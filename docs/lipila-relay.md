@@ -91,3 +91,10 @@ Lenco to approve both of Fixie's outbound addresses. Leave `LENCO_RELAY_URL` uns
 
 Fixie counts requests, so with `FIXIE_URL` set the background sync visits each organisation hourly. `LENCO_SYNC_EVERY_MIN` changes
 that; `0` pauses the background sync, which is what to use while trying it on the free plan (500 requests a month).
+
+## Lipila payouts through Fixie
+
+With `FIXIE_URL` set (and no `LIPILA_RELAY_URL`), Card Wallet payouts and their status checks leave through Fixie too. In the Lipila
+dashboard, add both Fixie addresses under each paying wallet's Security settings, IP Whitelisting. The poller then asks about an unsettled
+payout every minute for ten minutes, every ten minutes for the first hour, hourly for a day, and every six hours after that.
+

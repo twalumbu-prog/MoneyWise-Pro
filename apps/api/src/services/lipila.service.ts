@@ -6,6 +6,8 @@
  * key of the business that took the payment) is the source of truth. Recording the payment is idempotent, so a webhook, a polling
  * browser and a retry can all arrive together and the books still show the payment once.
  */
+import axios from 'axios';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import crypto from 'crypto';
 import { supabase } from '../lib/supabase';
 import { cashbookService } from './cashbook.service';
@@ -402,13 +404,68 @@ export async function createBankPayout(input: { orgId: string; reference: string
 }
 
 /**
- * Lipila only processes payouts from IP addresses whitelisted on the wallet, and Vercel's change. When LIPILA_RELAY_URL and LIPILA_RELAY_SECRET
- * are set, payout calls (sending, and asking where one stands) go through the small relay on the fixed-IP server (relay/lipila-relay.mjs),
- * which forwards them to Lipila unchanged. With neither set, calls go straight to Lipila as before.
+ * Lipila only processes payouts from IP addresses whitelisted on the wallet, and Vercel's change. So payout calls (sending, and asking where
+ * one stands) can leave from a fixed address: through our own relay (LIPILA_RELAY_URL and LIPILA_RELAY_SECRET; relay/lipila-relay.mjs), or
+ * through a fixed-IP proxy (FIXIE_URL), which keeps the connection encrypted all the way to Lipila. The relay wins if both are set. With
+ * neither, calls go straight to Lipila as before.
  */
 export const relayConfigured = (): boolean => !!(process.env.LIPILA_RELAY_URL && process.env.LIPILA_RELAY_SECRET);
+export const payoutsUseProxy = (): boolean => !!process.env.FIXIE_URL && !relayConfigured();
+
+/** The proxy itself turned us away (wrong login, plan used up): the connection to Lipila was never opened, so nothing reached it. */
+export class ProxyRefusedError extends Error { constructor(status: number) { super(`The fixed-address service refused the connection (${status}), so nothing reached Lipila.`); } }
+
+/** `fetch`, through the fixed-IP proxy. Node's own fetch can't take an https proxy agent, so axios makes the call. */
+async function proxiedFetch(url: string, init: RequestInit): Promise<Response> {
+    const agent = new HttpsProxyAgent(String(process.env.FIXIE_URL).trim());
+    let refused = 0;
+    agent.on('proxyConnect', (c: { statusCode: number }) => { if (c.statusCode !== 200) refused = c.statusCode; });
+    let res;
+    try {
+        res = await axios.request({
+            url, method: init.method ?? 'GET', headers: init.headers as Record<string, string>, data: init.body ?? undefined, signal: init.signal ?? undefined,
+            httpsAgent: agent, proxy: false, responseType: 'text', transformResponse: [(d) => d], validateStatus: () => true, maxRedirects: 0,
+        });
+    } catch (e: any) {
+        if (refused) throw new ProxyRefusedError(refused);
+        if (init.signal?.aborted) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+        throw e;
+    }
+    // The proxy's own refusal arrives looking like an answer from Lipila: it must never be read as one.
+    if (refused) throw new ProxyRefusedError(refused);
+    return new Response([204, 205, 304].includes(res.status) ? null : String(res.data ?? ''), { status: res.status });
+}
+
+/**
+ * How often the poller asks about a Card Wallet payout when every question is counted by the proxy plan: each minute while it is fresh,
+ * then less often the longer it stays unsettled. The verify button and Lipila's callback are never held back.
+ */
+export function payoutCheckEveryMs(ageMs: number): number {
+    const min = 60_000;
+    if (ageMs < 10 * min) return 0;
+    if (ageMs < 60 * min) return 10 * min;
+    if (ageMs < 24 * 60 * min) return 60 * min;
+    return 6 * 60 * min;
+}
+
+const CHECK_KEY = 'lipila_check:';
+/** Is the poller's next question about this payout due? Claims it if so. When the record can't be read, it asks. */
+export async function payoutCheckDue(reference: string, now = Date.now()): Promise<boolean> {
+    if (!payoutsUseProxy()) return true;
+    const { data, error } = await supabase.from('app_settings').select('value').eq('key', CHECK_KEY + reference).maybeSingle();
+    if (error) return true;
+    const v: any = data?.value;
+    const first = Date.parse(v?.first ?? '') || now, last = Date.parse(v?.last ?? '') || 0;
+    // Half a minute's slack for cron jitter.
+    if (last && now - last < payoutCheckEveryMs(now - first) - 30_000) return false;
+    await supabase.from('app_settings').upsert({ key: CHECK_KEY + reference, value: { first: new Date(first).toISOString(), last: new Date(now).toISOString() } }, { onConflict: 'key' });
+    return true;
+}
+export async function forgetPayoutCheck(reference: string): Promise<void> {
+    if (payoutsUseProxy()) await supabase.from('app_settings').delete().eq('key', CHECK_KEY + reference);
+}
 function payoutFetch(env: string, path: string, init: RequestInit): Promise<Response> {
-    if (!relayConfigured()) return fetch(`${baseUrl(env)}${path}`, init);
+    if (!relayConfigured()) return payoutsUseProxy() ? proxiedFetch(`${baseUrl(env)}${path}`, init) : fetch(`${baseUrl(env)}${path}`, init);
     const headers = { ...(init.headers as Record<string, string> | undefined), 'x-relay-secret': String(process.env.LIPILA_RELAY_SECRET), 'x-lipila-env': env === 'production' ? 'production' : 'sandbox' };
     return fetch(`${String(process.env.LIPILA_RELAY_URL).replace(/\/$/, '')}${path}`, { ...init, headers });
 }
@@ -423,7 +480,10 @@ async function sendPayout(orgId: string, reference: string, rail: 'mobile-money'
             method: 'POST', headers: { 'Content-Type': 'application/json', accept: 'application/json', 'x-api-key': creds.apiKey },
             body: JSON.stringify(body), signal: AbortSignal.timeout(20_000),
         });
-    } catch (e: any) { throw new PayoutUnknownError(`Lipila didn’t answer (${e?.name === 'TimeoutError' ? 'timed out' : e?.message ?? e}).`); }
+    } catch (e: any) {
+        if (e instanceof ProxyRefusedError) throw new LipilaError(`${e.message} Check the Fixie plan and settings.`, 502, 'PROXY');
+        throw new PayoutUnknownError(`Lipila didn’t answer (${e?.name === 'TimeoutError' ? 'timed out' : e?.message ?? e}).`);
+    }
     const data: any = await res.json().catch(() => null);
     if (res.status >= 500) throw new PayoutUnknownError(`Lipila had a problem (${res.status}).`);
     if (!res.ok) {
