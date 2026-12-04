@@ -40,6 +40,10 @@ public final class MomoCaptureStore {
     private let rulesKey = "momoCapture.rules"
     private let notifyKey = "momoCapture.notify"
     private let filteredKey = "momoCapture.filteredCount"
+    private let turnedOffKey = "momoCapture.turnedOff"
+    private let lastRunAtKey = "momoCapture.lastRunAt"
+    private let lastRunResultKey = "momoCapture.lastRunResult"
+    private let lastRunLengthKey = "momoCapture.lastRunLength"
     private let lock = NSLock()
     private let flushLock = NSLock()
     private var flushing = false
@@ -51,16 +55,18 @@ public final class MomoCaptureStore {
         if let apiUrl = apiUrl, !apiUrl.isEmpty {
             defaults.set(apiUrl.hasSuffix("/") ? String(apiUrl.dropLast()) : apiUrl, forKey: apiKey)
         }
-        if let token = token, !token.isEmpty { setToken(token) }
+        if let token = token, !token.isEmpty { setToken(token); defaults.removeObject(forKey: turnedOffKey) }
         defaults.removeObject(forKey: lastErrorKey)
     }
 
     /** Sign-out / "Turn off capture": forget the key and anything still waiting. */
     public func clear() {
+        defaults.set(true, forKey: turnedOffKey)
         setToken(nil)
         lock.lock(); defaults.removeObject(forKey: queueKey); defaults.removeObject(forKey: legacyQueueKey); lock.unlock()
         defaults.removeObject(forKey: lastSentKey)
         defaults.removeObject(forKey: lastErrorKey)
+        cancelStuckReminder()
     }
 
     public func setNotify(_ on: Bool) { defaults.set(on, forKey: notifyKey) }
@@ -83,7 +89,20 @@ public final class MomoCaptureStore {
             "lastSentAt": last > 0 ? last : nil,
             "lastError": defaults.string(forKey: lastErrorKey),
             "filteredCount": defaults.integer(forKey: filteredKey),
+            "lastRunAt": defaults.double(forKey: lastRunAtKey) > 0 ? defaults.double(forKey: lastRunAtKey) : nil,
+            "lastRunResult": defaults.string(forKey: lastRunResultKey),
+            "lastRunLength": defaults.integer(forKey: lastRunLengthKey),
         ]
+    }
+
+    /**
+     * What happened the last time the automation handed something over, so "it ran but nothing arrived" can be told apart
+     * on the phone. Only the outcome and the length are kept, never the text.
+     */
+    private func noteRun(_ result: String, length: Int) {
+        defaults.set(Date().timeIntervalSince1970 * 1000, forKey: lastRunAtKey)
+        defaults.set(result, forKey: lastRunResultKey)
+        defaults.set(length, forKey: lastRunLengthKey)
     }
 
     // MARK: Filter (on the phone)
@@ -110,19 +129,31 @@ public final class MomoCaptureStore {
 
     /**
      * Filter → save → try to send within `budget` seconds. Returns quickly whatever the network does; the message is
-     * already safe in the queue before any request starts.
+     * already safe in the queue before any request starts. A money message is kept even when the phone has no key (it goes
+     * out once the app reconnects) and the person is told. Only after they signed out or turned capture off is it not kept,
+     * so it can't reach whoever signs in next; they are told that too.
      */
     @discardableResult
     public func capture(text: String, source: String = "IOS_SHORTCUT", occurredAt: Date = Date(), budget: TimeInterval = 8) async -> Outcome {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, looksLikeMoneyMessage(body) else {
             defaults.set(defaults.integer(forKey: filteredKey) + 1, forKey: filteredKey)
+            noteRun(body.isEmpty ? "empty" : "filtered", length: body.count)
             return .filtered
         }
-        guard token() != nil, apiUrl() != nil else { return .noKey }
+        if token() == nil && defaults.bool(forKey: turnedOffKey) {
+            noteRun("off", length: body.count)
+            post(notification: "Money message not captured", "Capture is off on this iPhone. Open MoneyWise to turn it on, then paste the message.", id: "off")
+            return .noKey
+        }
+        let connected = token() != nil && apiUrl() != nil
         let id = UUID().uuidString
         enqueue(["id": id, "text": String(body.prefix(1200)), "source": source, "occurredAt": iso(occurredAt)])
+        noteRun(connected ? "saved" : "nokey", length: body.count)
+        // Without a key the send is refused straight away, which posts the "Capture is switched off" notification.
         let sentFresh = await flush(budget: budget, fresh: id)
+        guard connected else { return .noKey }
+        if sentFresh { noteRun("sent", length: body.count) }
         return sentFresh ? .sent : .saved
     }
 
@@ -174,7 +205,9 @@ public final class MomoCaptureStore {
             notifySaved(fresh)
         }
         if !report.backlog.isEmpty { announceBacklog(report.backlog) }
-        if !queue().isEmpty { scheduleBackgroundFlush() }
+        // Anything still waiting gets a background retry (iOS decides when, possibly hours later) AND a reminder that is
+        // certain to fire; an empty queue takes the reminder away.
+        if !queue().isEmpty { scheduleBackgroundFlush(); scheduleStuckReminder() } else { cancelStuckReminder() }
         return report
     }
 
@@ -218,6 +251,10 @@ public final class MomoCaptureStore {
                 setToken(nil)
                 defaults.set("Capture key was turned off. Set up capture again in MoneyWise.", forKey: lastErrorKey)
                 return .rejected
+            case 408, 429:
+                // Too slow or too many at once: the message is fine, so keep it.
+                defaults.set("Server busy (\(code)). Will retry.", forKey: lastErrorKey)
+                return .serverError
             case 400..<500:
                 return .bad
             default:
@@ -301,6 +338,36 @@ public final class MomoCaptureStore {
         let ws = (results.first?["workspace"] as? String).map { " in \($0)" } ?? ""
         post(notification: "Sent \(results.count) saved message\(results.count == 1 ? "" : "s")",
              fresh > 0 ? "\(fresh) new, waiting for review\(ws)." : "Nothing new: they were already in MoneyWise\(ws).", id: "backlog")
+    }
+
+    // MARK: Stuck reminder
+
+    private static let stuckId = "momo-capture-stuck"
+
+    /**
+     * iOS runs a background refresh when it likes, which can be hours after a message was saved with no signal. A local
+     * notification is the one thing that is certain to arrive, and opening the app sends the queue straight away
+     * (onIosForeground). Scheduled 10 minutes after the latest unsent message; each new unsent one moves it back.
+     */
+    private func scheduleStuckReminder() {
+        canNotify {
+            let n = self.queue().count
+            guard n > 0 else { return }
+            let c = UNMutableNotificationContent()
+            c.title = "\(n) money message\(n == 1 ? "" : "s") not sent yet"
+            c.body = "Open MoneyWise to send \(n == 1 ? "it" : "them"). Until then \(n == 1 ? "it is" : "they are") only on this phone."
+            c.threadIdentifier = "momo-capture"
+            c.userInfo = ["url": "moneywise://momo-captures"]
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10 * 60, repeats: false)
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.stuckId, content: c, trigger: trigger))
+        }
+    }
+
+    private func cancelStuckReminder() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.stuckId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stuckId])
     }
 
     // MARK: Background retry

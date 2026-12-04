@@ -122,7 +122,7 @@ export { lipilaService, matchLipilaBank } from './services/lipila.service';
 export { tapService, parseTapCode } from './services/tap.service';
 export type { TapMode, TapRequest, TapRequestView, TapRequestStatus } from './services/tap.service';
 export type { LipilaBankOption, LipilaCardStart, LipilaCardOutcome, LipilaWalletSummary, LipilaCardPayment, LipilaSettingsView } from './services/lipila.service';
-export type { ManualEntryResult } from './services/cashbook.service';
+export type { ManualEntryResult, TransferOptions } from './services/cashbook.service';
 export type { CashbookEntry, CashbookSummary } from './services/cashbook.service';
 
 export { PL_SECTIONS, onboardingService, personalOnboardingService, PersonalStepError } from './services/onboarding.service';
@@ -159,7 +159,7 @@ export { coupleService } from './services/couple.service';
 export { recipientsService } from './services/recipients.service';
 export type { SavedRecipient, RecipientInput, RecipientMethod } from './services/recipients.service';
 export { engagementService } from './services/engagement.service';
-export type { StepWin, PathMetric, PathStep, ChallengePath, LeagueInfo, PersonalRecords, LinkedAccounts, PersonProfile, PublicAward, DisciplinePart, DisciplineScore, DisciplineView, FriendRequest, Friend, FriendList, Leaderboard, LeaderboardEntry, LeaderboardScope, LeaderboardVisibility } from './services/engagement.service';
+export type { CategoryChange, ClassifyImpact, WaitingFriend, StepWin, PathMetric, PathStep, ChallengePath, LeagueInfo, PersonalRecords, LinkedAccounts, PersonProfile, PublicAward, DisciplinePart, DisciplineScore, DisciplineView, FriendRequest, Friend, FriendList, Leaderboard, LeaderboardEntry, LeaderboardScope, LeaderboardVisibility } from './services/engagement.service';
 export type { ActivityKind, StreakView, ActivityResult, ProgressView, BadgeProgress, ProgressTier, NewBadge, ChallengeView } from './services/engagement.service';
 export type { PartnerKind, PartnerSummary, PartnerDetail, CoupleShareLevel, CoupleAccountLevel, CoupleMyItem, CouplePartnerAccount, CouplePartnerSavings, CheckinAnswer, PartnerApproval, ApprovalKind, ApprovalStatus } from './services/couple.service';
 export { rewardsService } from './services/rewards.service';

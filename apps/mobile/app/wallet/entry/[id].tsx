@@ -3,12 +3,13 @@ import { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, Alert } from 'react-native';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, ChevronDown, Check, Building2, CheckCircle, ArrowRight } from 'lucide-react-native';
+import { Download, ChevronDown, Check, Building2, CheckCircle, ArrowRight, ArrowLeftRight } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { cashbookService, requisitionService, integrationService, accountService, isPersonalOrgName, formatKwacha, formatShortDate } from 'core';
 import type { CashbookEntry } from 'core';
 import { ScreenHeader } from '../../../src/components/ScreenHeader';
 import { AccountPickerSheet, type AccountOption } from '../../../src/components/wallet/AccountPickerSheet';
+import { TransferSheet } from '../../../src/components/wallet/TransferSheet';
 import { DebtTagSheet, useDebtTags, debtOptionsFor, type DebtTagDef } from '../../../src/components/wallet/DebtTagSheet';
 import { useAuth } from '../../../src/context/AuthContext';
 import { colors, fonts, radius } from '../../../src/theme/tokens';
@@ -38,6 +39,7 @@ export default function EntryDetailScreen() {
     const [selectedPaymentAccount, setSelectedPaymentAccount] = useState<AccountOption | null>(null);
     const [localClassifications, setLocalClassifications] = useState<Record<string, AccountOption>>({});
     const [debtTagging, setDebtTagging] = useState<DebtTagDef | null>(null);
+    const [transferring, setTransferring] = useState(false);
     const [isClassifying, setIsClassifying] = useState(false);
     const [isPosting, setIsPosting] = useState(false);
 
@@ -397,6 +399,15 @@ export default function EntryDetailScreen() {
                                             </Text>
                                             {!isPosted && <Text style={styles.accountChipChangeText}>Change</Text>}
                                         </Pressable>
+                                        {/* Their own money moving between accounts is neither income nor spending. */}
+                                        {!isPosted && (
+                                            <Pressable style={styles.accountChip} onPress={() => setTransferring(true)} accessibilityRole="button">
+                                                <ArrowLeftRight size={13} color={colors.blue} />
+                                                <Text style={styles.accountChipText} numberOfLines={1}>
+                                                    {entry.accounts?.name === 'Transfers between accounts' ? 'Transfer between my accounts' : isInflow ? 'This was a transfer from my account' : 'This was a transfer to my account'}
+                                                </Text>
+                                            </Pressable>
+                                        )}
                                     </View>
                                 )}
                             </View>
@@ -503,6 +514,12 @@ export default function EntryDetailScreen() {
             )}
 
             {/* Account Picker Modal Sheet */}
+            <TransferSheet
+                visible={transferring}
+                entryId={String(entry?.id ?? '')}
+                onClose={() => setTransferring(false)}
+                onDone={() => { setLocalClassifications({}); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['external-balances'] }); }}
+            />
             <AccountPickerSheet
                 visible={!!activePickerTarget}
                 accounts={activePickerTarget === 'PAYMENT' ? paymentAccounts : [...(isPersonalAccount && activePickerTarget === 'SINGLE' && !reqId ? debtOptionsFor(debtTags, isInflow) : []), ...(isInflow && !reqId && incomeAccounts.length > 0 ? incomeAccounts : expenseAccounts)]}

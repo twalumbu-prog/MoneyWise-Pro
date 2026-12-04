@@ -6,10 +6,11 @@
  * (Salary, Gift, Refund…) through the same decisionRouter the manual entries and requisitions use.
  * Entries the AI isn't confident about are left uncategorised for the user to pick.
  *
- * Skipped on purpose: movements of the user's own money that aren't income — savings pots,
- * cash→wallet transfers, investment deposits and requisition change returns.
+ * Skipped on purpose: movements of the user's own money that aren't income — their own deposits
+ * (see ownTransferRules), savings pots, cash→wallet transfers, investment deposits and requisition change returns.
  */
 import { supabase } from '../lib/supabase';
+import { isOwnMoneyMovement } from './ownTransferRules';
 
 const NOT_INCOME = /^(savings:|transfer to moneywise|investment deposit|requisition change|wallet to wallet)/i;
 const NOT_INCOME_REF = /^(CHG-|SAV|INV)/i;
@@ -30,6 +31,7 @@ export async function classifyPersonalInflow(organizationId: string, entry: any)
         const description = String(entry.description || '').replace(/^PENDING_INTENT:\s*/i, '').split(' | Ref:')[0].trim();
         if (description.length < 2 || NOT_INCOME.test(description)) return false;
         if (NOT_INCOME_REF.test(String(entry.external_reference || ''))) return false;
+        if (isOwnMoneyMovement(entry.description, entry.external_reference)) return false;
         if (!(await isPersonalOrg(organizationId))) return false;
 
         if (entry.wallet_id) {
@@ -124,6 +126,9 @@ export async function classifyOneEntry(organizationId: string, entryId: string):
     const description = String(entry.description || '').replace(/^PENDING_INTENT:\s*/i, '').split(' | Ref:')[0].trim();
     const amount = Number(isIn ? entry.debit : entry.credit);
     if (description.length < 2) return { classified: false, message: 'This transaction has no description to classify.' };
+    if (isIn && isOwnMoneyMovement(entry.description, entry.external_reference)) {
+        return { classified: false, message: 'This looks like your own money moving between your accounts. Choose “Transfer” and the account it came from.' };
+    }
 
     const { data: accounts } = await supabase
         .from('accounts')

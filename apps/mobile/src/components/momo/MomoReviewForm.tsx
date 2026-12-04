@@ -18,6 +18,8 @@ export interface MomoReviewChoice {
     walletId?: string | null;
     kind: MomoCaptureKind | null;
     counterpartyName?: string | null;
+    /** Set when it was money moved to / from another of the person's own accounts. */
+    transferWalletId?: string | null;
 }
 
 /** "27th July 2026" */
@@ -66,6 +68,8 @@ const ASK: Record<MomoCaptureKind, { title: string; placeholder?: string }> = {
 const describeWho = (kind: MomoCaptureKind, who: string): string | null =>
     ({ SALARY: `Salary from ${who}`, GIFT: `Gift from ${who}`, SAVINGS: `Savings: ${who}`, INVESTMENT: `Investment: ${who}` } as Partial<Record<MomoCaptureKind, string>>)[kind] ?? null;
 
+type FormKind = { key: MomoCaptureKind | 'TRANSFER'; label: string; direction: 'IN' | 'OUT'; category?: 'INCOME' | 'EXPENSE'; loan?: boolean };
+
 /**
  * One captured transaction to confirm: when it happened, whether money came in or went out and through which account, the
  * details from the message, and the plain choices for how to treat it (Salary, Gift, Loan received, ... for money in;
@@ -107,14 +111,19 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
 }) {
     const isIn = capture.direction === 'IN';
     const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountService.getAll() });
-    const kinds = MOMO_CAPTURE_KINDS.filter((k) => k.direction === (isIn ? 'IN' : 'OUT'));
-    const [kind, setKind] = useState<MomoCaptureKind | null>(null);
+    // Their own money moving is neither income nor spending, so it is offered beside the other choices, first.
+    const kinds: FormKind[] = [
+        { key: 'TRANSFER', label: isIn ? 'Transfer from my account' : 'Transfer to my account', direction: isIn ? 'IN' : 'OUT' },
+        ...MOMO_CAPTURE_KINDS.filter((k) => k.direction === (isIn ? 'IN' : 'OUT')),
+    ];
+    const [transferId, setTransferId] = useState<string | null>(null);
+    const [kind, setKind] = useState<FormKind['key'] | null>(null);
     // A choice that opens its follow-up scrolls itself to the top of the screen, so the follow-up is in view.
     const scroller = useRef<ScrollView>(null);
     const listY = useRef(0);
     const cardY = useRef<Record<string, number>>({});
     const kindDef = kinds.find((k) => k.key === kind);
-    const ask = kind ? ASK[kind] : null;
+    const ask = kind === 'TRANSFER' ? { title: isIn ? 'Which account did it come from?' : 'Which account did it go to?', placeholder: '' } : kind ? ASK[kind] : null;
 
     // The accounts for Expense / Other income: the suggested one first, then the person's most-used, then the rest.
     const categories = useMemo(() => {
@@ -136,22 +145,28 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
     const [walletId, setWalletId] = useState<string | null>(null);
     const bookedWallet = wallets.find((w) => w.id === (walletId ?? capture.external_wallet_id));
     const walletName = bookedWallet?.name ?? PROVIDER_LABEL[capture.provider];
+    // The other accounts money can have moved between: MoneyWise wallets and the person's own accounts.
+    const ownWalletsQ = useQuery({ queryKey: ['wallets-payment-flow'], queryFn: async () => (await cashbookService.getWallets() as any[]).map((w) => ({ id: String(w.id), name: String(w.name), balance: Number(w.balance) || 0, isMain: !!w.is_main })), enabled: kind === 'TRANSFER' });
+    const thisAccountId = walletId ?? capture.external_wallet_id ?? capture.wallet_id ?? null;
+    const transferTargets = [...(ownWalletsQ.data ?? []), ...wallets].filter((w) => w.id !== thisAccountId && w.name !== walletName);
 
     const accountNumber = numberFromMessage(capture.counterparty, capture.raw_text);
     const accountName = (capture.counterparty || '').replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim() || null;
 
     const needsCategory = !!kindDef?.category && categories.length > 0;
     const nameOk = who.trim().length >= 2;
-    const complete = !!kind && (!needsWallet || !!walletId) && (kindDef?.category ? (!needsCategory || !!accountId) : nameOk);
+    const complete = !!kind && (!needsWallet || !!walletId) && (kind === 'TRANSFER' ? !!transferId : kindDef?.category ? (!needsCategory || !!accountId) : nameOk);
     const missing = !kind ? 'Choose how to treat it'
         : needsWallet && !walletId ? 'Which account was this?'
-            : kindDef?.category ? (needsCategory && !accountId ? 'Choose the account' : null)
+            : kind === 'TRANSFER' ? (transferId ? null : 'Choose the account')
+                : kindDef?.category ? (needsCategory && !accountId ? 'Choose the account' : null)
                 : !nameOk ? 'Add a name' : null;
 
     const choice = (): MomoReviewChoice => ({
-        kind,
+        kind: kind === 'TRANSFER' ? null : kind,
+        transferWalletId: kind === 'TRANSFER' ? transferId : null,
         accountId: kindDef?.category ? accountId : null,
-        description: kind && kindDef && !kindDef.category && !kindDef.loan ? describeWho(kind, who.trim()) : null,
+        description: kind && kind !== 'TRANSFER' && kindDef && !kindDef.category && !kindDef.loan ? describeWho(kind, who.trim()) : null,
         counterpartyName: kindDef?.loan ? who.trim() : undefined,
         walletId: needsWallet ? walletId : undefined,
     });
@@ -165,7 +180,7 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
     latest.current = { onConfirm, choice };
     const bar = useSharedValue(1);
     const barStyle = useAnimatedStyle(() => ({ width: `${bar.value * 100}%` }));
-    const selectionKey = `${kind}|${accountId}|${who.trim()}|${walletId}`;
+    const selectionKey = `${kind}|${accountId}|${who.trim()}|${walletId}|${transferId}`;
 
     useEffect(() => () => { alive.current = false; }, []); // declared first, so it runs first when the form goes away
     useEffect(() => {
@@ -190,11 +205,12 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
     useEffect(() => () => { if (pending.current) { const c = pending.current; pending.current = null; latest.current.onConfirm(c, { flush: true }); } }, []);
 
     const undo = () => { hapticTick(); setCommitted(false); };
-    const pickKind = (k: MomoCaptureKind) => {
+    const pickKind = (k: FormKind['key']) => {
         if (locked) return;
         hapticTick();
         setCommitted(false);
         setAccountId(null);
+        setTransferId(null);
         const opening = kind !== k;
         setKind(opening ? k : null);
         if (opening) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, listY.current + (cardY.current[k] ?? 0) - 12), animated: true }), 80);
@@ -291,7 +307,17 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
                                     {on && !!ask && (
                                         <View style={styles.ctx}>
                                             <Text style={styles.ctxTitle}>{ask.title}</Text>
-                                            {kindDef?.category ? (
+                                            {kind === 'TRANSFER' ? (
+                                                ownWalletsQ.isLoading ? <ActivityIndicator color={colors.blue} /> : (
+                                                    <View style={styles.wrap}>
+                                                        {transferTargets.map((w) => (
+                                                            <Pressable key={w.id} onPress={() => { hapticTick(); setTransferId(w.id); setCommitted(true); }} style={[styles.chip, transferId === w.id && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: transferId === w.id }}>
+                                                                <Text style={[styles.chipText, transferId === w.id && styles.chipTextOn]} numberOfLines={1}>{w.name}</Text>
+                                                            </Pressable>
+                                                        ))}
+                                                    </View>
+                                                )
+                                            ) : kindDef?.category ? (
                                                 accounts.isLoading ? <ActivityIndicator color={colors.blue} /> : categories.length === 0 ? (
                                                     <Text style={styles.hint}>No accounts of this kind yet. It will go under a general one.</Text>
                                                 ) : (

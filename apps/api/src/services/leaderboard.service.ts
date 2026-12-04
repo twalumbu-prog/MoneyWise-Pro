@@ -263,7 +263,11 @@ export const leaderboardService = {
 };
 
 /** A push to the person's phone, or an email when there is no phone to push to (or they asked for email). Follows their notification choices. */
-export async function tell(userId: string, msg: { title: string; body: string }, reason = 'You’re getting this because you’re connected with a friend on MoneyWise.'): Promise<'push' | 'email' | 'none'> {
+export async function tell(
+    userId: string, msg: { title: string; body: string }, reason = 'You’re getting this because you’re connected with a friend on MoneyWise.',
+    /** Where a tap goes (the leaderboard unless said), which workspace it is about, and the email button's words. */
+    to: { data?: Record<string, string>; orgId?: string; label?: string } = {},
+): Promise<'push' | 'email' | 'none'> {
     if ((await filterUserIdsForTopic([userId], 'reminders')).length === 0) return 'none';
     const { data: u } = await supabase.from('users').select('email, name, first_name, organization_id, preferences').eq('id', userId).maybeSingle();
     if (!u) return 'none';
@@ -271,7 +275,7 @@ export async function tell(userId: string, msg: { title: string; body: string },
     if (prefs.channel !== 'EMAIL') {
         const { count } = await supabase.from('push_tokens').select('token', { count: 'exact', head: true }).eq('user_id', userId);
         if ((count ?? 0) > 0) {
-            await pushService.sendToUser(userId, { ...msg, topic: 'reminders', orgId: (u as any).organization_id ?? undefined, data: { type: 'leaderboard' } });
+            await pushService.sendToUser(userId, { ...msg, topic: 'reminders', orgId: to.orgId ?? (u as any).organization_id ?? undefined, data: to.data ?? { type: 'leaderboard' } });
             return 'push';
         }
     }
@@ -279,7 +283,7 @@ export async function tell(userId: string, msg: { title: string; body: string },
     const subject = msg.title.replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu, '').trim();
     const html = personalLayout({
         preheader: msg.body, heading: esc(msg.title), firstName: firstNameOf(u as any), bodyHtml: para(esc(msg.body)),
-        cta: { label: 'Open the leaderboard', url: `${getFrontendUrl()}/` },
+        cta: { label: to.label ?? 'Open the leaderboard', url: `${getFrontendUrl()}/` },
         reason, unsubscribeFor: userId,
     });
     const ok = await emailService.sendEmail({ to: (u as any).email, subject, html, headers: unsubscribeHeaders(userId) });

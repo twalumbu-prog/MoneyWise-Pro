@@ -237,7 +237,7 @@ export const momoCaptureService = {
     paste(text: string): Promise<{ accepted: boolean; duplicate?: boolean; reason?: string; capture?: MomoCapture; balanceCheck?: MomoBalanceCheck | { duplicate: true } }> {
         return apiJson('/momo-capture/paste', { method: 'POST', body: JSON.stringify({ text }) });
     },
-    post(id: string, overrides: { direction?: 'IN' | 'OUT'; amount?: number | string; accountId?: string; description?: string; walletId?: string; date?: string; fee?: number | string | null; feeAccountId?: string; feeWalletId?: string; kind?: MomoCaptureKind; counterpartyName?: string } = {}): Promise<MomoCapture> {
+    post(id: string, overrides: { direction?: 'IN' | 'OUT'; amount?: number | string; accountId?: string; description?: string; walletId?: string; date?: string; fee?: number | string | null; feeAccountId?: string; feeWalletId?: string; kind?: MomoCaptureKind; counterpartyName?: string; transferWalletId?: string } = {}): Promise<MomoCapture> {
         return apiJson(`/momo-capture/${id}/post`, { method: 'POST', body: JSON.stringify(overrides) });
     },
     /** What MoneyWise is sure about among the waiting captures, for the person to approve. Books nothing. */

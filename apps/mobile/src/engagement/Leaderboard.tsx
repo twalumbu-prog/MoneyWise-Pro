@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Clock, Flame, Globe, Lock, Minus, Share2, Shield, UserPlus, Users, Check } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ChevronRight, Clock, Flame, Globe, Lock, Minus, Share2, Shield, UserPlus, Users, Check } from 'lucide-react-native';
 import { LEAGUE_METALS, Medal } from './Medal';
 import { LinkAccounts } from './LinkAccounts';
 import { FriendRequests } from './FriendRequests';
@@ -72,6 +72,7 @@ export function Leaderboard() {
                 </Pressable>
             )}
             <View style={s.xp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>XP</Text></View>
+            <ChevronRight size={14} color="#000000" />
         </Pressable>
     );
 
