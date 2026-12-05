@@ -23,7 +23,8 @@
         "test:subref": "tsc && node dist/scripts/test_subscription_ref.js",
         "test:onus": "tsc && node dist/scripts/test_onus_pairing.js",
         "test:own-transfers": "tsc && node dist/scripts/test_own_transfer_rules.js",
-        "test:classify-reward": "tsc && node dist/scripts/test_classify_reward.js"
+        "test:classify-reward": "tsc && node dist/scripts/test_classify_reward.js",
+        "test:savings-edit": "tsc && node dist/scripts/test_savings_edit.js"
     },
     "dependencies": {
         "@composio/core": "0.18.0",

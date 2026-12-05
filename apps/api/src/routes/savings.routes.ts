@@ -41,6 +41,7 @@ router.post('/', handle((req) => savingsService.create({
     description: req.body?.description, targetDate: req.body?.targetDate, frequency: req.body?.frequency, productUrl: req.body?.productUrl,
 }), 201));
 router.post('/join', handle((req) => savingsService.join(req.body?.code, req.user.organization_id, req.user.id)));
+router.patch('/:id', handle((req) => savingsService.update(req.params.id, req.user.organization_id, req.body ?? {})));
 router.get('/:id', handle((req) => savingsService.detail(req.params.id, req.user.organization_id, req.user.id)));
 router.post('/:id/deposit', handle((req) => savingsService.deposit({
     goalId: req.params.id, orgId: req.user.organization_id, userId: req.user.id,

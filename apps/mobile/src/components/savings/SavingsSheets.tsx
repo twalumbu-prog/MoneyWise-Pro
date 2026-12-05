@@ -88,15 +88,22 @@ function useSpendWallets(excludeId?: string) {
         .map((w) => ({ id: String(w.id), name: String(w.name), balance: Number(w.balance) || 0 }));
 }
 
+const EDIT_TITLE: Record<SavingsKind, string> = { WISHLIST: 'Edit item', GOAL: 'Edit savings', GROUP: 'Edit group' };
+
 const KIND_COPY: Record<SavingsKind, { title: string; namePh: string; targetLabel: string; targetOptional: boolean }> = {
     WISHLIST: { title: 'Add to wishlist', namePh: 'e.g. Sony WH-1000XM5', targetLabel: 'Price', targetOptional: false },
     GOAL: { title: 'New savings goal', namePh: 'e.g. Emergency fund', targetLabel: 'Target amount', targetOptional: true },
     GROUP: { title: 'New group savings', namePh: 'e.g. Livingstone Group Trip', targetLabel: 'Group target', targetOptional: false },
 };
 
-/* ── Create ──────────────────────────────────────────────────────────────── */
+/* ── Create and edit ─────────────────────────────────────────────────────── */
 
-export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind; onClose: () => void; onCreated: (item: SavingsItem) => void }> = ({ visible, kind, onClose, onCreated }) => {
+/** The one form for a new pot and, given `editing`, for changing an existing one. */
+export const CreateSavingsSheet: React.FC<{
+    visible: boolean; kind: SavingsKind; onClose: () => void;
+    onCreated?: (item: SavingsItem) => void;
+    editing?: SavingsItem | null; onSaved?: () => void;
+}> = ({ visible, kind, onClose, onCreated, editing, onSaved }) => {
     const qc = useQueryClient();
     const { organizationId } = useAuth();
     const copy = KIND_COPY[kind];
@@ -111,9 +118,18 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    // Filled in when the sheet opens only, so a refresh behind it never overwrites what is being typed.
     useEffect(() => {
-        if (visible) { setName(''); setTarget(''); setDescription(''); setGoalDate(''); setFrequency(null); setLink(''); setImage(null); setError(null); }
-    }, [visible]);
+        if (!visible) return;
+        setName(editing?.name ?? '');
+        setTarget(editing?.targetAmount ? String(editing.targetAmount) : '');
+        setDescription(editing?.description ?? '');
+        setGoalDate(editing?.targetDate ?? '');
+        setFrequency(editing?.frequency ?? null);
+        setLink(editing?.productUrl ?? '');
+        setImage(editing?.imageUrl ? { uri: editing.imageUrl, url: editing.imageUrl } : null);
+        setError(null);
+    }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const pickImage = async () => {
         try {
@@ -136,9 +152,20 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
         if (name.trim().length < 2) { setError('Give it a name.'); return; }
         const t = Number(target);
         if (!copy.targetOptional && (!target || !(t > 0))) { setError(`Enter the ${copy.targetLabel.toLowerCase()}.`); return; }
-        if (goalDate && goalDate <= new Date().toISOString().split('T')[0]) { setError('The goal date must be in the future.'); return; }
+        if (goalDate && goalDate !== editing?.targetDate && goalDate <= new Date().toISOString().split('T')[0]) { setError('The goal date must be in the future.'); return; }
         setSaving(true); setError(null);
         try {
+            if (editing) {
+                await savingsService.update(editing.id, {
+                    name: name.trim(), targetAmount: target ? t : null,
+                    ...(kind !== 'GROUP' ? { description: description.trim() || null, targetDate: goalDate || null, frequency } : {}),
+                    ...(kind === 'WISHLIST' ? { imageUrl: image?.url ?? null, productUrl: link.trim() || null } : {}),
+                });
+                qc.invalidateQueries({ queryKey: ['savings'] });
+                qc.invalidateQueries({ queryKey: ['wallets-payment-flow'] });
+                onSaved?.();
+                return;
+            }
             const item = await savingsService.create({
                 kind, name: name.trim(), targetAmount: target ? t : undefined, imageUrl: image?.url,
                 ...(kind !== 'GROUP' ? {
@@ -149,9 +176,9 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
                 } : {}),
             });
             qc.invalidateQueries({ queryKey: ['savings'] });
-            onCreated(item);
+            onCreated?.(item);
         } catch (e: any) {
-            setError(e?.message || 'Could not create it. Please try again.');
+            setError(e?.message || `Could not ${editing ? 'save' : 'create'} it. Please try again.`);
         } finally {
             setSaving(false);
         }
@@ -160,7 +187,7 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
     const showDetails = kind !== 'GROUP';
 
     return (
-        <Sheet visible={visible} onClose={onClose} title={copy.title}>
+        <Sheet visible={visible} onClose={onClose} title={editing ? EDIT_TITLE[kind] : copy.title}>
             <Banner text={error} />
 
             {kind === 'WISHLIST' && (
@@ -218,8 +245,8 @@ export const CreateSavingsSheet: React.FC<{ visible: boolean; kind: SavingsKind;
                 </>
             )}
 
-            {kind === 'GROUP' && <Text style={styles.hint}>You'll get an invite code to share. People who join can contribute by mobile money.</Text>}
-            <PrimaryBtn label="Create" onPress={save} loading={saving} disabled={uploading} dark={kind === 'GROUP'} />
+            {kind === 'GROUP' && !editing && <Text style={styles.hint}>You'll get an invite code to share. People who join can contribute by mobile money.</Text>}
+            <PrimaryBtn label={editing ? 'Save changes' : 'Create'} onPress={save} loading={saving} disabled={uploading} dark={kind === 'GROUP'} />
         </Sheet>
     );
 };

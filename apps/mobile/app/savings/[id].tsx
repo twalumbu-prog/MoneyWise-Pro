@@ -4,10 +4,10 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Image, RefreshControl, A
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Plus, CreditCard, UserPlus, Gift, ArrowDownLeft, ArrowUpRight, CalendarDays, Repeat, ExternalLink, Share2 } from 'lucide-react-native';
+import { ChevronLeft, Plus, CreditCard, UserPlus, Gift, ArrowDownLeft, ArrowUpRight, CalendarDays, Repeat, ExternalLink, Share2, Pencil } from 'lucide-react-native';
 import { savingsService, formatKwacha } from 'core';
 import { SavingsBalanceCard, SavingsProgress } from '../../src/components/savings/SavingsUI';
-import { AddMoneySheet, TransferOutSheet } from '../../src/components/savings/SavingsSheets';
+import { AddMoneySheet, TransferOutSheet, CreateSavingsSheet } from '../../src/components/savings/SavingsSheets';
 import { InviteModal } from '../../src/components/savings/InviteModal';
 import { PersonAvatar } from '../../src/components/savings/PersonAvatar';
 import { AnimatedSegmented } from '../../src/components/AnimatedTabs';
@@ -42,6 +42,7 @@ export default function SavingsDetailScreen() {
     const [addOpen, setAddOpen] = useState(false);
     const [transferOpen, setTransferOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
+    const [editOpen, setEditOpen] = useState(false);
     const [peopleTab, setPeopleTab] = useState<'CONTRIBUTIONS' | 'MEMBERS'>('CONTRIBUTIONS');
 
     const { data: item, isPending, error, refetch, isRefetching } = useQuery({
@@ -110,9 +111,10 @@ export default function SavingsDetailScreen() {
                         </View>
                     </View>
 
-                    <Pressable style={({ pressed }) => [styles.btn, styles.btnGhost, { flex: 0 }, pressed && { opacity: 0.8 }]} onPress={() => openShareCard({ subject: { type: 'goal', id: item.id } })} accessibilityRole="button">
-                        <Share2 size={15} color={colors.navy} /><Text style={styles.btnText}>Share a goal card</Text>
-                    </Pressable>
+                    <View style={styles.pair}>
+                        <Btn icon={<Share2 size={15} color={colors.navy} />} label="Share a goal card" onPress={() => openShareCard({ subject: { type: 'goal', id: item.id } })} />
+                        {owner && <Btn icon={<Pencil size={15} color={colors.navy} />} label={item.kind === 'WISHLIST' ? 'Edit item' : item.kind === 'GROUP' ? 'Edit group' : 'Edit savings'} onPress={() => setEditOpen(true)} />}
+                    </View>
 
                     {(!!item.description || !!item.targetDate || !!item.frequency || !!item.productUrl) && (
                         <View style={styles.card}>
@@ -204,6 +206,7 @@ export default function SavingsDetailScreen() {
                 </ScrollView>
             )}
 
+            <CreateSavingsSheet visible={editOpen} kind={item?.kind ?? 'GOAL'} editing={item ?? null} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); refetch(); }} />
             <InviteModal visible={inviteOpen} item={item ?? null} onClose={() => setInviteOpen(false)} />
             <AddMoneySheet visible={addOpen} item={item ?? null} onClose={() => setAddOpen(false)} onDone={() => { setAddOpen(false); refetch(); }} />
             <TransferOutSheet visible={transferOpen} item={item ?? null} onClose={() => setTransferOpen(false)} onDone={() => { setTransferOpen(false); refetch(); }} />
@@ -229,6 +232,7 @@ const styles = StyleSheet.create({
     target: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
     left: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted },
     actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
+    pair: { flexDirection: 'row', gap: 8 },
     btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, borderRadius: radius.pill },
     btnPrimary: { backgroundColor: colors.blue },
     btnGhost: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },

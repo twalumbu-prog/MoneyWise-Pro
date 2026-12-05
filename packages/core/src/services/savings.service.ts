@@ -97,6 +97,13 @@ export const savingsService = {
     }): Promise<SavingsItem> {
         return apiJson('/savings', { method: 'POST', body: JSON.stringify(body) });
     },
+    /** Owner only. Fields left out are unchanged; null clears an optional one. */
+    update(id: string, body: {
+        name?: string; targetAmount?: number | null; imageUrl?: string | null;
+        description?: string | null; targetDate?: string | null; frequency?: SavingsFrequency | null; productUrl?: string | null;
+    }): Promise<{ updated: boolean }> {
+        return apiJson(`/savings/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    },
     deposit(id: string, amount: number, sourceWalletId: string): Promise<{ balance: number }> {
         return apiJson(`/savings/${id}/deposit`, { method: 'POST', body: JSON.stringify({ amount, sourceWalletId }) });
     },

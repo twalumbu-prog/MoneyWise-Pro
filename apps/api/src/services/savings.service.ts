@@ -21,6 +21,7 @@ import { ensureSavingsTransferAccount } from './ledger.service';
 import { LencoService } from './lenco.service';
 import { ensureValidLencoAccountId } from './lencoAccountLink.service';
 import { classifyRecentSavingsEntries } from './inflowClassifier.service';
+import { savingsPatch, type SavingsEditInput } from './savingsEditRules';
 
 export type SavingsKind = 'WISHLIST' | 'GOAL' | 'GROUP';
 
@@ -87,6 +88,41 @@ async function moveBetweenWallets(orgId: string, userId: string, fromId: string,
         entry_type: 'ADJUSTMENT', description: `${desc} (Inflow)`, debit: amount, credit: 0, date: today(),
         created_by: userId, account_type: 'MONEYWISE_WALLET', wallet_id: toId, ...classified,
     } as any);
+}
+
+/**
+ * Renames a pot's wallet and its asset account together: the ledger finds a sub-wallet's account BY NAME, so the two
+ * must never differ. The "(Savings)" ending stays, which is how pots are told apart from spending wallets.
+ */
+async function renamePot(goal: any, name: string) {
+    const orgId = goal.organization_id as string;
+    const { data: wallet } = await supabase.from('organization_wallets').select('name').eq('id', goal.wallet_id).maybeSingle();
+    if (!wallet) throw new SavingsError('WALLET_NOT_FOUND', 'Wallet not found', 404);
+    const oldName = (wallet as any).name as string;
+    const newName = `${name} (Savings)`;
+    if (newName === oldName) return;
+
+    let find = supabase.from('accounts').select('id').eq('organization_id', orgId).eq('type', 'ASSET');
+    find = goal.account_id ? find.eq('id', goal.account_id) : find.eq('name', oldName);
+    const { data: account } = await find.limit(1).maybeSingle();
+
+    const [{ data: wallets }, { data: accounts }] = await Promise.all([
+        supabase.from('organization_wallets').select('id').eq('organization_id', orgId).eq('name', newName).neq('id', goal.wallet_id).limit(1),
+        supabase.from('accounts').select('id').eq('organization_id', orgId).eq('name', newName).limit(2),
+    ]);
+    if (wallets?.length || (accounts ?? []).some((a: any) => a.id !== (account as any)?.id)) throw new SavingsError('NAME_TAKEN', 'You already have savings with that name');
+
+    const kindLabel = goal.kind === 'WISHLIST' ? 'Wishlist' : goal.kind === 'GROUP' ? 'Group savings' : 'Savings goal';
+    if (account) {
+        const { error } = await supabase.from('accounts').update({ name: newName, description: `${kindLabel}: ${name}` }).eq('id', (account as any).id);
+        if (error) throw new Error(`Could not rename: ${error.message}`);
+    }
+    const { error } = await supabase.from('organization_wallets').update({ name: newName }).eq('id', goal.wallet_id);
+    if (error) {
+        if (account) await supabase.from('accounts').update({ name: oldName }).eq('id', (account as any).id);
+        if ((error as any).code === '23505') throw new SavingsError('NAME_TAKEN', 'You already have savings with that name');
+        throw new Error(`Could not rename: ${error.message}`);
+    }
 }
 
 function toSummary(goal: any, balance: number, role: 'OWNER' | 'MEMBER', members: { name: string; userId: string; avatarUrl?: string | null; role?: string }[]) {
@@ -743,6 +779,23 @@ export const savingsService = {
         if (goal.organization_id === orgId) throw new SavingsError('OWNER', 'You’re the organiser. Close the group instead.');
         await supabase.from('savings_group_members').delete().eq('goal_id', goalId).eq('user_id', userId);
         return { left: true };
+    },
+
+    /** Change a pot's details. Only its owner can; money and history are untouched. */
+    async update(goalId: string, orgId: string, input: SavingsEditInput) {
+        const goal = await loadGoal(goalId);
+        if (!goal || goal.organization_id !== orgId) throw new SavingsError('NOT_FOUND', 'Savings not found', 404);
+        const result = savingsPatch(goal, input, today());
+        if ('error' in result) throw new SavingsError('VALIDATION', result.error);
+        const { patch } = result;
+        if (!Object.keys(patch).length) return { updated: false };
+        if (patch.name !== undefined && patch.name !== goal.name) await renamePot(goal, patch.name as string);
+        const { error } = await supabase.from('savings_goals').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', goal.id);
+        if (error) {
+            if (patch.name !== undefined && patch.name !== goal.name) await renamePot(goal, goal.name).catch(() => undefined);
+            throw new Error(`Could not save: ${error.message}`);
+        }
+        return { updated: true };
     },
 
     /** Close a savings item once it's empty (the wallet and its history are kept for the books). */
