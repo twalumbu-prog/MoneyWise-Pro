@@ -36,7 +36,7 @@ const listenForSession = () => {
     return { get: () => session, stop: () => window.removeEventListener('message', onMessage) };
 };
 
-export const ConnectMetaButton: React.FC<{ platform: 'WHATSAPP' | 'FACEBOOK'; label: string; disabled?: boolean; onConnected: () => void; onError: (message: string) => void }> = ({ platform, label, disabled, onConnected, onError }) => {
+export const ConnectMetaButton: React.FC<{ platform: 'WHATSAPP' | 'FACEBOOK'; label: string; disabled?: boolean; secondary?: boolean; onConnected: () => void; onError: (message: string) => void }> = ({ platform, label, disabled, secondary, onConnected, onError }) => {
     const [step, setStep] = useState<Step>('idle');
     const running = useRef(false);
 
@@ -80,7 +80,7 @@ export const ConnectMetaButton: React.FC<{ platform: 'WHATSAPP' | 'FACEBOOK'; la
     return (
         <div className="flex flex-col items-end gap-1">
             <button onClick={connect} disabled={disabled || step === 'authorise' || step === 'finishing'}
-                className="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-navy text-white disabled:opacity-40 disabled:cursor-not-allowed">
+                className={`px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed ${secondary ? 'border border-gray-300 text-gray-800 bg-white' : 'bg-brand-navy text-white'}`}>
                 {step === 'idle' || step === 'done' ? label : 'Connecting…'}
             </button>
             {step !== 'idle' && <span className="text-[11px] text-gray-500">{STEP_TEXT[step]}</span>}

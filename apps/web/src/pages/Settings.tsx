@@ -9,6 +9,8 @@ import { SageIntegration } from '../components/settings/integrations/SageIntegra
 import { GmailIntegration, GmailLogo } from '../components/settings/integrations/GmailIntegration';
 import { LipilaIntegration } from '../components/settings/integrations/LipilaIntegration';
 import { MomoCaptureIntegration } from '../components/settings/integrations/MomoCaptureIntegration';
+import { CaptureSettingsIntegration } from '../components/settings/integrations/CaptureSettingsIntegration';
+import { useAuth } from '../context/AuthContext';
 import { TapToPay } from '../components/settings/TapToPay';
 import { DeveloperAPI } from '../components/settings/DeveloperAPI';
 import { InvestorPayouts } from '../components/settings/InvestorPayouts';
@@ -24,7 +26,8 @@ import {
     Code2,
     Landmark,
     CheckCircle2,
-    Smartphone
+    Smartphone,
+    ScanLine
 } from 'lucide-react';
 import { GeneralSettings } from '../components/settings/GeneralSettings';
 import { UserManagement } from '../components/settings/UserManagement';
@@ -65,7 +68,8 @@ export const Settings: React.FC = () => {
         staleTime: 60_000,
     });
 
-    const [activeIntegration, setActiveIntegration] = useState<'quickbooks' | 'sage' | 'lenco' | 'masterfees' | 'meta' | 'gmail' | 'lipila' | 'momo' | null>(null);
+    const [activeIntegration, setActiveIntegration] = useState<'quickbooks' | 'sage' | 'lenco' | 'masterfees' | 'meta' | 'gmail' | 'lipila' | 'momo' | 'capture' | null>(null);
+    const { userRole } = useAuth();
     // Card payments through Lipila are switched on business by business, so the card only shows for those that have it.
     const lipilaAvailable = useQuery({ queryKey: ['lipila', 'available'], queryFn: () => apiJson<{ available?: boolean; configured?: boolean }>('/lipila/settings'), staleTime: 300_000, retry: false });
     const [integrationError, setIntegrationError] = useState<string | null>(null);
@@ -292,6 +296,17 @@ export const Settings: React.FC = () => {
                                                             <h4 className="text-base font-bold text-gray-900 mb-1">Gmail</h4>
                                                             <p className="text-sm text-gray-500">Pick up receipts, invoices and payment emails</p>
                                                         </button>
+                                                        {/* Transaction capture Card: the on/off switch for everything the channels above bring in */}
+                                                        <button
+                                                            onClick={() => setActiveIntegration('capture')}
+                                                            className="relative flex flex-col items-start p-6 bg-white border border-gray-200 rounded-2xl shadow-sm hover:shadow-md hover:border-brand-navy/30 transition-all text-left group"
+                                                        >
+                                                            <div className="h-12 w-12 bg-[#006AFF] rounded-xl flex items-center justify-center text-white mb-4 group-hover:scale-105 transition-transform shadow-sm">
+                                                                <ScanLine className="h-6 w-6" />
+                                                            </div>
+                                                            <h4 className="text-base font-bold text-gray-900 mb-1">Transaction capture</h4>
+                                                            <p className="text-sm text-gray-500">Turn WhatsApp payments, receipts and mobile money messages into entries you approve</p>
+                                                        </button>
                                                     </div>
                                                 </>
                                             ) : activeIntegration === 'quickbooks' ? (
@@ -301,6 +316,8 @@ export const Settings: React.FC = () => {
                                                 />
                                             ) : activeIntegration === 'sage' ? (
                                                 <SageIntegration onBack={() => setActiveIntegration(null)} />
+                                            ) : activeIntegration === 'capture' ? (
+                                                <CaptureSettingsIntegration onBack={() => setActiveIntegration(null)} canEdit={userRole === 'ADMIN' || userRole === 'OWNER'} />
                                             ) : activeIntegration === 'meta' ? (
                                                 <MetaMessagingIntegration onBack={() => setActiveIntegration(null)} />
                                             ) : activeIntegration === 'lipila' ? (

@@ -39,7 +39,7 @@ export const CaptureSettingsIntegration: React.FC<{ onBack: () => void; canEdit:
             </button>
             <div>
                 <h3 className="text-lg font-bold text-brand-navy">Transaction capture</h3>
-                <p className="text-sm text-gray-500">Turns receipt photos and mobile money messages into entries you approve in Inbox → Inflows → Captured.</p>
+                <p className="text-sm text-gray-500">Turns payment proofs from WhatsApp, Facebook, Instagram and email, receipt photos and mobile money messages into entries you approve in Inbox → Inflows → Captured.</p>
             </div>
             {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
             {s && !s.planEligible && (
@@ -53,7 +53,7 @@ export const CaptureSettingsIntegration: React.FC<{ onBack: () => void; canEdit:
                     <div className="flex items-center justify-between gap-4 p-5 bg-white border border-gray-200 rounded-2xl">
                         <div>
                             <div className="font-bold text-gray-900">Capture transactions</div>
-                            <div className="text-sm text-gray-500">Read uploaded receipts and mirror mobile money messages into the review list.</div>
+                            <div className="text-sm text-gray-500">Read messages from connected channels, uploaded receipts and mobile money messages into the review list.</div>
                         </div>
                         <Toggle label="Capture transactions" on={s.enabled} disabled={!canEdit || busy} onChange={v => save({ enabled: v })} />
                     </div>

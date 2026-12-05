@@ -3,6 +3,7 @@ import { apiJson } from 'core';
 import { ArrowLeft, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react';
 import { IntegrationLogo, IntegrationLogoKey } from './IntegrationLogo';
 import { startQuickConnect, completeQuickConnect, takeQuickConnectReturn, QuickToolkit } from './quickConnect';
+import { ConnectMetaButton } from './ConnectMetaButton';
 
 interface Connection {
     id: string;
@@ -12,6 +13,7 @@ interface Connection {
     status: string;
     last_message_at?: string | null;
     auth_mode?: 'DIRECT' | 'COMPOSIO';
+    needs_reconnect?: boolean;
 }
 
 /** configured = our own Meta connection is set up server-side; composio = Quick connect is. */
@@ -81,16 +83,11 @@ export const MetaMessagingIntegration: React.FC<{ onBack: () => void }> = ({ onB
         }
     };
 
-    const connect = async (platform: string) => {
-        setBusy(platform); setError(null);
-        try {
-            const r = await apiJson<{ url: string }>(`/integrations/meta/connect/${platform}`);
-            window.location.href = r.url;
-        } catch (e: any) {
-            setError(e?.message || 'Could not start the connection');
-        } finally {
-            setBusy(null);
-        }
+    /** Meta's own sign-up (Embedded Signup for WhatsApp, Login for Business for Pages) finished in its window. */
+    const directConnected = () => {
+        setError(null);
+        setNotice('Connected. Check that Transaction capture is switched on (Integrations → Transaction capture), or messages will wait unread.');
+        load();
     };
 
     const disconnect = async (id: string) => {
@@ -168,13 +165,19 @@ export const MetaMessagingIntegration: React.FC<{ onBack: () => void }> = ({ onB
                                             {busy === `quick-${p.key}` ? 'Opening sign-in…' : conns.length ? 'Add another (quick)' : 'Quick connect'}
                                         </button>
                                     )}
-                                    <button
-                                        onClick={() => connect(p.key)}
-                                        disabled={!configured || busy === p.key}
-                                        className={`px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed ${p.key === 'WHATSAPP' ? 'bg-brand-navy text-white' : 'border border-gray-300 text-gray-800 bg-white'}`}
-                                    >
-                                        {p.key === 'WHATSAPP' ? (conns.length ? 'Add another' : 'Connect') : 'Connect directly'}
-                                    </button>
+                                    {/* Instagram has no sign-in of its own: it comes with the Facebook Page it is linked to. */}
+                                    {p.key === 'INSTAGRAM' ? (
+                                        <span className="text-[11px] text-gray-400 text-center">Direct: connects with Facebook</span>
+                                    ) : (
+                                        <ConnectMetaButton
+                                            platform={p.key}
+                                            secondary={p.key !== 'WHATSAPP'}
+                                            label={conns.some(c => c.needs_reconnect) ? 'Reconnect' : p.key === 'WHATSAPP' ? (conns.length ? 'Add another' : 'Connect') : 'Connect directly'}
+                                            disabled={!configured}
+                                            onConnected={directConnected}
+                                            onError={setError}
+                                        />
+                                    )}
                                 </div>
                             </div>
                             {p.key === 'WHATSAPP' && (
@@ -183,7 +186,7 @@ export const MetaMessagingIntegration: React.FC<{ onBack: () => void }> = ({ onB
                             {conns.map(c => (
                                 <div key={c.id} className="mt-3 flex items-center justify-between text-sm bg-gray-50 rounded-xl px-3 py-2">
                                     <span className="text-gray-800">
-                                        {c.display_name || c.display_phone || 'Connected account'} · <span className="text-gray-500">{c.status.toLowerCase()}</span>
+                                        {c.display_name || c.display_phone || 'Connected account'} · <span className={c.needs_reconnect ? 'text-amber-700' : 'text-gray-500'}>{c.needs_reconnect ? 'needs reconnect' : c.status.toLowerCase()}</span>
                                         {c.auth_mode === 'COMPOSIO' && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-semibold align-middle">Quick connect</span>}
                                     </span>
                                     <button onClick={() => disconnect(c.id)} disabled={busy === c.id} className="text-gray-400 hover:text-red-600" aria-label="Disconnect">
