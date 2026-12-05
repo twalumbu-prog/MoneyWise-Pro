@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Inbox, ArrowDownToLine, ArrowLeftRight, ArrowUp, Mic, Sprout, Settings, Users } from 'lucide-react-native';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
 import { GrowPanel, useGrowSettings } from '../components/grow/GrowPanel';
+import { useGrowNews } from '../components/grow/useGrowSeen';
 import { useDictation } from '../hooks/useDictation';
 import { VoiceWave } from '../components/assistant/VoiceWave';
 import { TourTarget } from '../components/walkthrough/TourTarget';
@@ -68,6 +69,8 @@ export function HomeScreen() {
     const joined = !systemBar && mode === 'home';
     useFocusEffect(useCallback(() => { setJoinedBar(joined); return () => setJoinedBar(false); }, [joined]));
     const { hasPlan: growHasPlan, openSettings: openGrowSettings } = useGrowSettings();
+    // A blue dot on the toggle: Grow's figures have moved since it was last opened.
+    const growNews = useGrowNews() && mode !== 'grow';
 
     // Grow takes the whole screen: the bottom tab bar goes away while it shows (and always returns).
     useEffect(() => {
@@ -175,6 +178,7 @@ export function HomeScreen() {
                             <View style={styles.segmentInner}>
                                 {v === 'grow' && <Sprout size={15} color={mode === 'grow' ? '#16A34A' : colors.textMuted} />}
                                 <Text style={[styles.segmentText, mode === v && styles.segmentTextActive]}>{v === 'home' ? 'Home' : 'Grow'}</Text>
+                                {v === 'grow' && growNews && <View style={styles.newsDot} accessibilityLabel="New changes" />}
                             </View>
                         ),
                     }))}
@@ -254,6 +258,7 @@ const styles = StyleSheet.create({
     segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     segmentTextActive: { color: colors.text },
+    newsDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.blue },
     // Exactly the Inbox page's header buttons: 40pt circles, hairline border, 18pt icon.
     pill: {
         flexDirection: 'row', alignItems: 'center', gap: 2, height: 48, paddingLeft: 6, paddingRight: 4, borderRadius: 24,

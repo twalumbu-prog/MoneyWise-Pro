@@ -297,6 +297,22 @@ export function summariseGrowMonth(rows: GrowLedgerRow[], previousRows: GrowLedg
     };
 }
 
+// ── What moved ──────────────────────────────────────────────────────────────
+
+/**
+ * How a month's figures have moved since the end of an earlier day: `now` minus how they stood then.
+ * `thenRows` is the month-to-date report at that day, or null when the day is before the month began
+ * (income, spending, saving and investing all started the month at zero). `previousRows` is the month
+ * before, which the balance-sheet accounts are measured from.
+ */
+export function growChangeSince(now: GrowMonthActuals, thenRows: GrowLedgerRow[] | null, previousRows: GrowLedgerRow[]): GrowMonthActuals {
+    const then = thenRows
+        ? summariseGrowMonth(thenRows, previousRows)
+        : { income: 0, expense: 0, savings: 0, investment: 0, netWorth: summariseGrowMonth(previousRows, null).netWorth };
+    const diff = (k: keyof GrowMonthActuals) => Math.round((now[k] - then[k]) * 100) / 100;
+    return { income: diff('income'), expense: diff('expense'), savings: diff('savings'), investment: diff('investment'), netWorth: diff('netWorth') };
+}
+
 // ── Validation ──────────────────────────────────────────────────────────────
 
 const clampMoney = (v: unknown) => {

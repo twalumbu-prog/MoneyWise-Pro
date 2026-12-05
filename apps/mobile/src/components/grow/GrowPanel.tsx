@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Animated, { useSharedValue, useAnimatedProps, withTiming, withDelay, Easing } from 'react-native-reanimated';
+import { useEffect, useMemo, useState } from 'react';
 import {
-    View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, TextInput, Platform,
+    View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -12,8 +11,10 @@ import type { GrowPlan } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { useSystemTabBar } from '../../theme/platform';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
-import { useGrowPlan, useGrowState, type GrowSource } from './useGrow';
-import { GrowChart, DRAW_MS } from './GrowChart';
+import { useGrowPlan, useGrowState, useGrowChange, type GrowSource, type GrowPeriod } from './useGrow';
+import { GrowChart } from './GrowChart';
+import { SlidingNumber } from '../SlidingNumber';
+import { useSinceLastVisit, moved } from './useGrowSeen';
 import { GrowMonthCards } from './GrowMonthCards';
 import { Legend, formatK, GROW_COLORS } from './growUi';
 
@@ -55,7 +56,8 @@ export function GrowPanel({ embedded = false }: { embedded?: boolean }) {
     // The system tab bar (iOS 26) can't be hidden by Home's Grow tab, so leave room for it there.
     const systemBar = useSystemTabBar();
     const barSpace = useTabBarSpace();
-    const bottomInset = Math.max(insets.bottom, 12, systemBar ? barSpace : 0);
+    // Only under the Home tab is there a system bar to keep clear of.
+    const bottomInset = Math.max(insets.bottom, 12, embedded && systemBar ? barSpace : 0);
 
     return (
         <View style={styles.root}>
@@ -77,36 +79,10 @@ export function GrowPanel({ embedded = false }: { embedded?: boolean }) {
     );
 }
 
-const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
-
-/** "K28,700" built by hand — runs on the UI thread, where toLocaleString isn't available. */
-function kText(v: number): string {
-    'worklet';
-    const n = Math.round(Math.abs(v)).toString();
-    let out = '';
-    for (let i = 0; i < n.length; i++) {
-        if (i > 0 && (n.length - i) % 3 === 0) out += ',';
-        out += n[i];
-    }
-    return `${v < 0 ? '-' : ''}K${out}`;
-}
-
-/** The figure counts up from K0 on the UI thread (no React re-renders), so it stays buttery. */
-function CountUpAmount({ value, ready, style }: { value: number; ready: boolean; style: any }) {
-    const v = useSharedValue(0);
-    const played = useRef(false);
-    useEffect(() => {
-        if (!ready) return;
-        if (!played.current) {
-            played.current = true;
-            v.value = withDelay(120, withTiming(value, { duration: DRAW_MS - 200, easing: Easing.out(Easing.cubic) }));
-        } else {
-            v.value = withTiming(value, { duration: 400 });
-        }
-    }, [ready, value, v]);
-    const props = useAnimatedProps(() => ({ text: kText(v.value), defaultValue: kText(v.value) } as any));
-    return <AnimatedTextInput editable={false} pointerEvents="none" underlineColorAndroid="transparent" animatedProps={props} style={style} defaultValue="K0" />;
-}
+/** Below this much room (above the tab bar) the layout tightens up. */
+const COMPACT_BELOW = 540;
+/** Lets the tab finish sliding in before the figures count. */
+const COUNT_DELAY = 500;
 
 /** The net-worth chart and month cards for a plan. `source` reads someone else's shared numbers (a partner's Grow). */
 export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; bottomInset: number; source?: GrowSource }) {
@@ -114,6 +90,21 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
     const { state, isLoading, isError, isFetching, refetch } = useGrowState(plan, source);
     const [selected, setSelected] = useState<number | null>(null);
     const [chartH, setChartH] = useState(0);
+    // What moved lately, on the current month. A partner's shared Grow has no day-by-day figures.
+    const [period, setPeriod] = useState<GrowPeriod>('day');
+    const thisMonth = monthKeyOf(new Date());
+    const nowActuals = state?.results.find((r) => r.plan.key === thisMonth)?.actuals ?? null;
+    // Both periods are fetched up front, so switching between them slides straight to the other amounts.
+    const wantsChange = !source && !!nowActuals && Platform.OS !== 'web';
+    const dayChange = useGrowChange('day', nowActuals, wantsChange);
+    const weekChange = useGrowChange('week', nowActuals, wantsChange);
+    const change = period === 'day' ? dayChange : weekChange;
+
+    // Figures that moved since the last visit count up from where they were.
+    const before = useSinceLastVisit(nowActuals, !source && Platform.OS !== 'web');
+    // Short screens (an iPhone SE, or any phone once the tab bar has taken its share) get a tighter layout.
+    const [areaH, setAreaH] = useState(0);
+    const compact = areaH > 0 && areaH - bottomInset < COMPACT_BELOW;
 
     // Land on the current month the first time the numbers arrive.
     const sel = selected ?? state?.currentIndex ?? 0;
@@ -127,17 +118,18 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
     const goalText = goal - currentNetWorth <= 0
         ? `Goal ${formatK(goal)} reached`
         : `${formatK(goal)} by ${monthLabelWithYear(plan.goalMonth)} · ${monthsLeft === 0 ? 'final month' : `${monthsLeft} mo to go`}`;
+    const heroFrom = before && moved(before.netWorth, currentNetWorth) ? before.netWorth : undefined;
     // Stable header, so the (memoised) chart doesn't re-render when unrelated dashboard state changes.
     const header = useMemo(() => (
         <View>
             <Text style={styles.heroLabel}>Current Net Worth</Text>
             <View style={styles.heroRow}>
-                <CountUpAmount value={currentNetWorth} ready style={styles.heroValue} />
+                <SlidingNumber number={currentNetWorth} fromNumber={heroFrom} delay={COUNT_DELAY} prefix="K" style={[styles.heroValue, compact && styles.heroValueCompact]} />
                 {isFetching && <ActivityIndicator size="small" color={colors.textFaint} />}
             </View>
             <Text style={styles.goalLine} numberOfLines={1}>{goalText}</Text>
         </View>
-    ), [currentNetWorth, isFetching, goalText]);
+    ), [currentNetWorth, heroFrom, compact, isFetching, goalText]);
 
     // The chart is drawn with Skia, which the web preview doesn't load: say so instead of crashing the screen.
     if (Platform.OS === 'web') {
@@ -154,15 +146,15 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
     }
 
     return (
-        <View style={{ flex: 1, paddingBottom: bottomInset }}>
+        <View style={{ flex: 1 }} onLayout={(e) => setAreaH(Math.round(e.nativeEvent.layout.height))}>
             {isError && (
                 <Pressable onPress={() => refetch()} style={styles.offline}>
-                    <Text style={styles.offlineText}>Offline — showing your plan only. Tap to retry.</Text>
+                    <Text style={styles.offlineText}>{source ? 'Couldn’t load their figures. Tap to retry.' : 'Offline — showing your plan only. Tap to retry.'}</Text>
                 </Pressable>
             )}
 
-            {/* Chart fills whatever height is left; the month card is pinned below it */}
-            <View style={{ flex: 1, minHeight: 230 }} onLayout={(e) => setChartH(Math.round(e.nativeEvent.layout.height))}>
+            {/* Chart fills whatever height is left; the month sheet is flush with the bottom */}
+            <View style={{ flex: 1, minHeight: compact ? 150 : 230 }} onLayout={(e) => setChartH(Math.round(e.nativeEvent.layout.height))}>
                 {chartH > 0 && (
                     <GrowChart
                         width={width}
@@ -177,11 +169,18 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
                 )}
             </View>
 
-            <View style={{ marginVertical: 8 }}><Legend /></View>
+            <View style={{ marginVertical: compact ? 3 : 8 }}><Legend /></View>
 
-            <View style={{ paddingHorizontal: 20 }}>
-                <GrowMonthCards width={width - 40} results={state.results} selected={sel} onSelect={setSelected} />
-            </View>
+            <GrowMonthCards
+                width={width}
+                bottomInset={bottomInset}
+                compact={compact}
+                before={before}
+                recent={source ? undefined : { monthKey: thisMonth, period, onPeriod: setPeriod, change }}
+                results={state.results}
+                selected={sel}
+                onSelect={setSelected}
+            />
         </View>
     );
 }
@@ -239,17 +238,18 @@ function GrowIllustration() {
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: '#FFFFFF' },
-    gear: { position: 'absolute', top: 2, right: 20 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
     loadingText: { fontFamily: fonts.body, color: colors.textMuted, fontSize: 13 },
 
     heroLabel: { fontFamily: fonts.body, fontSize: 14, color: '#000' },
     heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    heroValue: { padding: 0, margin: 0, minWidth: 300, fontFamily: fonts.display, fontSize: 32, color: '#000', letterSpacing: -0.5, flexShrink: 1 },
+    heroValue: { fontFamily: fonts.display, fontSize: 32, color: '#000' },
+    heroValueCompact: { fontSize: 27 },
     heroMeta: { gap: 8, marginTop: 6 },
     goalLine: { fontFamily: fonts.bodyMedium, fontSize: 11, color: colors.textMuted, marginTop: 1 },
     goalStrong: { fontFamily: fonts.bodyBold, color: colors.text },
 
+    gear: { position: 'absolute', top: 2, right: 20 },
     offline: { marginHorizontal: 20, marginBottom: 4, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#FFF7ED' },
     offlineText: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: '#9A3412' },
     note: { marginHorizontal: 20, marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: '#EFF6FF' },

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     growService, reportService, sanitizeGrowPlan, projectGrowPlan, gradeMonth, summariseGrowMonth,
-    addMonths, monthKeyOf, monthRange, monthsBetween,
+    addMonths, monthKeyOf, monthRange, monthsBetween, growChangeSince,
 } from 'core';
 import type { GrowPlan, GrowMonthActuals, GrowMonthResult, GrowProjection, GrowLedgerRow } from 'core';
 import { useAuth } from '../../context/AuthContext';
@@ -93,6 +93,39 @@ export function useNetWorthToday(enabled = true) {
         queryKey: ['grow-networth-today', organizationId], queryFn: fetchNetWorthToday, enabled, staleTime: 60_000,
         networkMode: 'always', retry: 1,
     });
+}
+
+export type GrowPeriod = 'day' | 'week';
+
+/**
+ * What this month's figures have done in the last day (since yesterday ended) or the last 7 days.
+ * `now` is the current month's actuals; null while they or the earlier snapshot are still loading.
+ */
+export function useGrowChange(period: GrowPeriod, now: GrowMonthActuals | null, enabled: boolean): GrowMonthActuals | null {
+    const { organizationId } = useAuth();
+    const today = new Date();
+    const month = monthKeyOf(today);
+    const since = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (period === 'day' ? 1 : 7)));
+
+    const query = useQuery({
+        queryKey: ['grow-since', organizationId, month, since],
+        enabled,
+        staleTime: 60_000,
+        networkMode: 'always',
+        retry: 1,
+        queryFn: async () => {
+            const rows = (start: string, end: string) => reportService.getExpenditures(start, end, 'EXPENSE') as Promise<GrowLedgerRow[]>;
+            const previous = monthRange(addMonths(month, -1));
+            const { start } = monthRange(month);
+            const [before, then] = await withTimeout(Promise.all([
+                rows(previous.start, previous.end),
+                since >= start ? rows(start, since) : Promise.resolve(null),
+            ]), 30_000);
+            return { before, then };
+        },
+    });
+
+    return useMemo(() => (now && query.data ? growChangeSince(now, query.data.then, query.data.before) : null), [now, query.data]);
 }
 
 export interface GrowState {

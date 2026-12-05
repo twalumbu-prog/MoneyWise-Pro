@@ -344,7 +344,7 @@ export { growService } from './services/grow.service';
 export {
     GROW_FREQUENCIES, GROW_FREQUENCY_LABEL, GROW_FREQUENCY_UNIT, GROW_TARGET_KEYS,
     monthKeyOf, parseMonthKey, addMonths, monthsBetween, monthRange, monthName, monthLabelWithYear,
-    amountForMonth, monthlyEquivalent, planLength, projectGrowPlan, gradeMonth, summariseGrowMonth, sanitizeGrowPlan,
+    amountForMonth, monthlyEquivalent, planLength, projectGrowPlan, gradeMonth, summariseGrowMonth, growChangeSince, sanitizeGrowPlan,
 } from './grow';
 export type {
     GrowFrequency, GrowTargetKey, GrowTarget, GrowPlan, GrowMonthPlan, GrowProjection,

@@ -79,7 +79,7 @@ export default function PersonScreen() {
                     </Pressable>
                 )}
             </View>
-            <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
+            <ScrollView contentContainerStyle={[s.page, { paddingBottom: showGrow && p?.connectionId ? 0 : insets.bottom + 32 }]} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ['couple'] }); void qc.invalidateQueries({ queryKey: ['couple-grow'] }); }} tintColor={colors.blue} />}>
                 {q.isPending ? <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} /> : q.isError || !p ? (
                     <Text style={s.muted}>{(q.error as Error | null)?.message || 'Couldn’t load this profile.'}</Text>

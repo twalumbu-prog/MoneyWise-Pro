@@ -16,6 +16,11 @@ export const GROW_COLORS = {
     navy: '#082F49',
     grid: '#E5E7EB',
     blue: '#016AFE',
+    /** Quieter green and red for what moved lately, so the changes don't shout over the figures. */
+    upSoft: '#2F9356',
+    downSoft: '#C84B4B',
+    /** The month's net-worth progress bar. */
+    barSoft: '#93C5A6',
 } as const;
 
 /** K15,250 — whole kwacha; big numbers stay readable. */
