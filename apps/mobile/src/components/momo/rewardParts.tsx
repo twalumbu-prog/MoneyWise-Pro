@@ -24,10 +24,10 @@ export function useCountUp(from: number, to: number, delay = 350, ms = 1000): nu
 }
 
 /**
- * A bar in two colours: what was already there (`base`, still) and what was just added (`added`, growing out from it).
- * Both are fractions of the whole track.
+ * A bar in two colours: what was already there (`base`, still) and what was just added (`added`, growing out from it),
+ * each with its own rounded ends. Both are fractions of the whole track.
  */
-export function StackBar({ base, added, baseColor, addedColor, delay = 600 }: { base: number; added: number; baseColor: string; addedColor: string; delay?: number }) {
+export function StackBar({ base, added, baseColor, addedColor, trackColor, delay = 600 }: { base: number; added: number; baseColor: string; addedColor: string; trackColor?: string; delay?: number }) {
     const reduced = useReducedMotion();
     const start = Math.max(0, Math.min(1, base));
     // However small, what was added stays visible.
@@ -36,13 +36,15 @@ export function StackBar({ base, added, baseColor, addedColor, delay = 600 }: { 
     useEffect(() => { grow.value = reduced ? end : withDelay(delay, withTiming(end, { duration: 1100, easing: Easing.out(Easing.cubic) })); }, [end, delay, reduced, grow]);
     const style = useAnimatedStyle(() => ({ width: `${grow.value * 100}%` }));
     return (
-        <View style={s.track}>
-            <View style={{ width: `${Math.min(start, 1 - end) * 100}%`, backgroundColor: baseColor }} />
-            <Animated.View style={[{ backgroundColor: addedColor }, style]} />
+        <View style={[s.track, !!trackColor && { backgroundColor: trackColor }]}>
+            {start > 0 && <View style={[s.part, { width: `${Math.min(start, 1 - end) * 100}%`, backgroundColor: baseColor }]} />}
+            {end > 0 && <Animated.View style={[s.part, { backgroundColor: addedColor }, style]} />}
         </View>
     );
 }
 
 const s = StyleSheet.create({
-    track: { flexDirection: 'row', height: 8, borderRadius: 4, backgroundColor: '#EEF0F3', overflow: 'hidden' },
+    track: { flexDirection: 'row', gap: 2, height: 8, borderRadius: 4, backgroundColor: '#EEF0F3', overflow: 'hidden' },
+    // Shrinks to make room for the gap when the two together fill the track.
+    part: { borderRadius: 4, flexShrink: 1 },
 });

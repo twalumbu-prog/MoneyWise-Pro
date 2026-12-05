@@ -11,37 +11,34 @@ import { LEADERBOARD_QUERY_KEY } from '../../engagement/Leaderboard';
 import { hapticTick } from '../../lib/haptics';
 import { colors, fonts, radius } from '../../theme/tokens';
 
-const AROUND = 2; // rows shown either side of you
 const MOVE_AFTER_MS = 700; // after the slide is on show
 
 export interface Boards { friends: Leaderboard; everyone: Leaderboard }
 
-/** Friends when you have any (those are the people you can remind), otherwise your league. */
-const pick = (b: Boards) => (b.friends.friendCount > 0 ? b.friends : b.everyone);
+/** Everyone in your league. Someone who keeps off that board sees their friends instead, so they are still on it. */
+const pick = (b: Boards) => (b.everyone.visibility === 'EVERYONE' || !b.friends.friendCount ? b.everyone : b.friends);
 
 type Line = LeaderboardEntry & { was: { xp: number; rank: number } };
 
-function linesOf(before: Boards | null, after: Boards, waiting: Set<string>): Line[] {
+function linesOf(before: Boards | null, after: Boards): Line[] {
     const board = pick(after);
     const old = before ? (board.scope === 'friends' ? before.friends : before.everyone) : null;
     const all = [...board.entries];
     if (!all.some((e) => e.me) && board.me.rank != null) all.push({ ...board.me, rank: board.me.rank });
-    const at = Math.max(0, all.findIndex((e) => e.me));
     return all
-        .filter((e, i) => Math.abs(i - at) <= AROUND || waiting.has(e.userId))
         .map((e) => {
             const prev = e.me ? old?.me : old?.entries.find((x) => x.userId === e.userId);
             return { ...e, was: { xp: prev?.xp ?? e.xp, rank: prev?.rank ?? e.rank } };
         });
 }
 
-function Row({ line, moved, friend, onRemind, busy }: { line: Line; moved: boolean; friend?: WaitingFriend; onRemind: () => void; busy: boolean }) {
+function Row({ line, moved, friend, onRemind, busy, unranked }: { line: Line; moved: boolean; friend?: WaitingFriend; onRemind: () => void; busy: boolean; unranked?: boolean }) {
     const reduced = useReducedMotion();
     const xp = useCountUp(line.was.xp, moved ? line.xp : line.was.xp, 0, 900);
     const gain = line.xp - line.was.xp;
     return (
         <Animated.View layout={reduced ? undefined : LinearTransition.duration(450).easing(Easing.out(Easing.cubic))} style={[s.row, line.me && s.rowMe]}>
-            <Text style={s.rank}>{moved ? line.rank : line.was.rank}</Text>
+            <Text style={s.rank}>{unranked ? '' : moved ? line.rank : line.was.rank}</Text>
             <UserAvatar url={line.avatarUrl} name={line.name} size={36} />
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.name} numberOfLines={1}>{line.me ? 'You' : line.name}</Text>
@@ -61,10 +58,11 @@ function Row({ line, moved, friend, onRemind, busy }: { line: Line; moved: boole
 }
 
 /**
- * The second slide: a slice of the leaderboard around you. It starts as it stood before this sitting; once on show, your
- * XP counts up and the rows move to their new places. Friends who still have transactions to classify can be sent one reminder a day.
+ * The leaderboard slide: everyone in your league. It starts as it stood before this sitting; once on show, your XP counts up
+ * and the rows move to their new places. Friends who still have transactions to classify can be sent one reminder a day;
+ * any of them who is not on this board is listed under it.
  */
-export function RewardLeaderboard({ before, allClassified, active }: { before: Boards | null; allClassified: boolean; active: boolean }) {
+export function RewardLeaderboard({ before, ready: settled, allClassified, active }: { before: Boards | null; ready: boolean; allClassified: boolean; active: boolean }) {
     const qc = useQueryClient();
     const after = useQuery<Boards>({
         queryKey: [...LEADERBOARD_QUERY_KEY, 'reward'],
@@ -72,10 +70,10 @@ export function RewardLeaderboard({ before, allClassified, active }: { before: B
             const [friends, everyone] = await Promise.all([engagementService.leaderboard('friends'), engagementService.leaderboard('everyone')]);
             return { friends, everyone };
         },
-        staleTime: Infinity, gcTime: 0, retry: 1,
+        enabled: settled, staleTime: Infinity, gcTime: 0, retry: 1,
     });
     const waitingKey = ['classify-waiting'];
-    const waiting = useQuery({ queryKey: waitingKey, queryFn: () => engagementService.waitingFriends(), gcTime: 0, retry: 1 });
+    const waiting = useQuery({ queryKey: waitingKey, queryFn: () => engagementService.waitingFriends(), enabled: settled, gcTime: 0, retry: 1 });
     const [moved, setMoved] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const ready = !!after.data;
@@ -100,15 +98,22 @@ export function RewardLeaderboard({ before, allClassified, active }: { before: B
         return after.isError ? <Text style={s.fine}>Couldn’t load the leaderboard.</Text> : <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
     }
     const board = pick(after.data);
-    // Reminders belong to the friends board.
-    const friends = board.scope === 'friends' ? waiting.data?.friends ?? [] : [];
+    const friends = waiting.data?.friends ?? [];
     const byId = new Map(friends.map((f) => [f.userId, f]));
-    const lines = linesOf(before, after.data, new Set(byId.keys()));
+    const lines = linesOf(before, after.data);
+    const onBoard = new Set(lines.map((l) => l.userId));
+    const elsewhere: Line[] = after.data.friends.entries
+        .filter((e) => !e.me && byId.has(e.userId) && !onBoard.has(e.userId))
+        .map((e) => ({ ...e, was: { xp: e.xp, rank: e.rank } }));
     if (!lines.length) return <Text style={s.fine}>Nobody is on this board yet this week.</Text>;
     const ordered = [...lines].sort((a, b) => (moved ? a.rank - b.rank : a.was.rank - b.was.rank));
     const me = lines.find((l) => l.me);
     const climbed = me ? me.was.rank - me.rank : 0;
     const toRemind = friends.some((f) => !f.reminded);
+    const row = (l: Line, unranked?: boolean) => (
+        <Row key={l.userId} line={l} moved={moved} unranked={unranked} friend={byId.get(l.userId)} busy={remind.isPending && remind.variables?.userId === l.userId}
+            onRemind={() => { const f = byId.get(l.userId); if (f) remind.mutate(f); }} />
+    );
 
     return (
         <View style={{ gap: 8 }}>
@@ -121,12 +126,13 @@ export function RewardLeaderboard({ before, allClassified, active }: { before: B
                     <View style={s.climb}><ArrowUp size={12} color="#16A34A" /><Text style={s.climbText}>Up {climbed} place{climbed === 1 ? '' : 's'}</Text></View>
                 )}
             </View>
-            <View>
-                {ordered.map((l) => (
-                    <Row key={l.userId} line={l} moved={moved} friend={byId.get(l.userId)} busy={remind.isPending && remind.variables?.userId === l.userId}
-                        onRemind={() => { const f = byId.get(l.userId); if (f) remind.mutate(f); }} />
-                ))}
-            </View>
+            <View>{ordered.map((l) => row(l))}</View>
+            {elsewhere.length > 0 && (
+                <>
+                    <Text style={s.eyebrow}>FRIENDS TO REMIND</Text>
+                    <View>{elsewhere.map((l) => row(l, true))}</View>
+                </>
+            )}
             {!!note && <Text style={s.note}>{note}</Text>}
             <Text style={s.fine}>Ranked by this week’s XP: up to 20 a day.</Text>
         </View>
@@ -134,7 +140,7 @@ export function RewardLeaderboard({ before, allClassified, active }: { before: B
 }
 
 const s = StyleSheet.create({
-    cheer: { fontFamily: fonts.bodyBold, fontSize: 13.5, color: colors.text },
+    cheer: { fontFamily: fonts.bodyMedium, fontSize: 13.5, color: colors.text },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     eyebrow: { fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 0.8, color: colors.textMuted },
     climb: { flexDirection: 'row', alignItems: 'center', gap: 3 },

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, type LayoutChangeEvent } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowRight } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { engagementService } from 'core';
 import type { ActivityResult, ProgressView } from 'core';
-import { ConfettiOverlay } from '../onboarding/ConfettiOverlay';
 import { SuccessMark } from '../payments/SuccessMark';
 import { cardShadow } from '../home/HomeCard';
 import { StackBar, useCountUp } from './rewardParts';
@@ -17,7 +17,11 @@ import { colors, fonts, radius } from '../../theme/tokens';
 /** Discipline points: 10 for every good thing done with your money (an action the streak already counts). Not money, not XP. */
 export const POINTS_PER_ACTION = 10;
 const WEEK_STEP = 100; // a milestone every 100 points
-const SLIDES = ['What changed', 'Leaderboard'];
+const AUTO_ADVANCE_MS = 6500; // as the card on Home
+const SLIDE_MS = 450; // long enough for the push onto the copy of the first slide to finish
+// The same colours as the period bars on Reporting: the soft grey of the year, the purple of the week.
+const POINTS_BEFORE = '#D9DCE5';
+const POINTS_NEW = '#7657E8';
 
 /** The "money sent" tick: it fades in and draws itself (no bounce). */
 function DoneTick() {
@@ -37,10 +41,11 @@ function DoneTick() {
 
 /**
  * What you get for finishing, on one screen: the tick, this week's points (what this sitting added in its own colour), then
- * a card you swipe, like the one on Home: what the sitting did to each category, and where it leaves you on the leaderboard,
- * with a reminder for friends who still have transactions to classify.
+ * a card that slides by itself until you touch it, like the one on Home: what the sitting did to each category, what
+ * MoneyWise learned from it, and where it leaves you on the leaderboard, with a reminder for friends who still have
+ * transactions to classify.
  */
-export function ConfirmReward({ confirmed, left, before, after, results, learned, done, beforeBoards, onDone }: {
+export function ConfirmReward({ confirmed, left, before, after, results, learned, done, beforeBoards, settled, onDone }: {
     confirmed: number;
     /** Still waiting after this session. */
     left: number;
@@ -52,18 +57,20 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
     done: { captureIds?: string[]; entryIds?: string[] };
     /** The leaderboard as it stood before this sitting. */
     beforeBoards: Boards | null;
+    /** The bookings are through: until then the changes and the leaderboard are not read. */
+    settled: boolean;
     onDone: () => void;
 }) {
     const insets = useSafeAreaInsets();
     const gained = confirmed * POINTS_PER_ACTION;
-    const impact = useQuery({ queryKey: ['classify-impact', done], queryFn: () => engagementService.classifyImpact(done), staleTime: Infinity, gcTime: 0, retry: 1 });
+    const impact = useQuery({ queryKey: ['classify-impact', done], queryFn: () => engagementService.classifyImpact(done), enabled: settled, staleTime: Infinity, gcTime: 0, retry: 1 });
 
     // This week's points: what was there already, and what this sitting added.
     const weekBefore = (before?.recap.actions ?? Math.max(0, (after?.recap.actions ?? confirmed) - confirmed)) * POINTS_PER_ACTION;
-    const weekAfter = after ? Math.max(weekBefore, after.recap.actions * POINTS_PER_ACTION) : weekBefore + gained;
+    // Shown straight away from what was confirmed here; the server's total can only add to it (a figure must not drop).
+    const weekAfter = Math.max(weekBefore + gained, (after?.recap.actions ?? 0) * POINTS_PER_ACTION);
     const added = weekAfter - weekBefore;
     const milestone = (Math.floor(weekAfter / WEEK_STEP) + 1) * WEEK_STEP;
-    const crossed = Math.floor(weekBefore / WEEK_STEP) < Math.floor(weekAfter / WEEK_STEP);
     const weekShown = Math.round(useCountUp(weekBefore, weekAfter, 500, 1100));
 
     // A badge or a level earned just now gets one line under the title.
@@ -78,19 +85,58 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
         levelUp && level !== undefined ? `⭐ Level ${level}` : null,
     ].filter(Boolean).join('  ·  ');
 
-    const celebrate = unlocked.length > 0 || levelUp || crossed || (left === 0 && confirmed >= 5);
     useEffect(() => { hapticSuccess(); }, []);
 
+    const slides = ['What changed', ...(learned.length ? ['What we learned'] : []), 'Leaderboard'];
+    const count = slides.length;
     const pager = useRef<ScrollView>(null);
     const [width, setWidth] = useState(0);
     const [slide, setSlide] = useState(0);
-    const goTo = (i: number) => { setSlide(i); pager.current?.scrollTo({ x: i * width, animated: true }); };
-    const other = slide === 0 ? 1 : 0;
-    const teach = learned[0];
+    const current = Math.min(slide, count - 1);
+    const currentRef = useRef(current);
+    currentRef.current = current;
+
+    // Moves along by itself until the person touches the card. After the last slide it pushes on to a copy of the first,
+    // then swaps to the real one unseen, so it always travels the same way.
+    const reduced = useReducedMotion();
+    const [touched, setTouched] = useState(false);
+    const wrapping = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const goTo = (i: number) => {
+        if (wrapping.current) { clearTimeout(wrapping.current); wrapping.current = null; }
+        setSlide(i % count);
+        pager.current?.scrollTo({ x: i * width, animated: true });
+        if (i === count) wrapping.current = setTimeout(() => { wrapping.current = null; pager.current?.scrollTo({ x: 0, animated: false }); }, SLIDE_MS);
+    };
+    const ready = !!impact.data || impact.isError;
+    useEffect(() => {
+        if (reduced || touched || !ready || width === 0) return;
+        const t = setInterval(() => goTo(currentRef.current + 1), AUTO_ADVANCE_MS);
+        return () => clearInterval(t);
+    }, [reduced, touched, ready, width, count]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => { if (wrapping.current) clearTimeout(wrapping.current); }, []);
+
+    const changes = impact.data ? <RewardImpact impact={impact.data} />
+        : impact.isError ? <Text style={s.note}>Couldn’t load the changes. They are in Reporting.</Text>
+        : <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
+    const page = (name: string) => (
+        name === 'What changed' ? changes
+            : name === 'Leaderboard' ? <RewardLeaderboard before={beforeBoards} ready={settled} allClassified={impact.data?.stillWaiting === 0 && left === 0} active={slides[current] === 'Leaderboard'} />
+            : (
+                <View style={{ gap: 10 }}>
+                    <Text style={s.note}>Next time you will get these suggestions:</Text>
+                    {learned.map((l) => (
+                        <View key={l.who} style={s.lesson}>
+                            <Text style={s.lessonWho} numberOfLines={1}>{l.who}</Text>
+                            <ArrowRight size={14} color={colors.textFaint} />
+                            <Text style={s.lessonLabel} numberOfLines={1}>{l.label}</Text>
+                        </View>
+                    ))}
+                </View>
+            )
+    );
 
     return (
         <View style={{ flex: 1 }}>
-            {celebrate && <View pointerEvents="none" style={StyleSheet.absoluteFill}><ConfettiOverlay /></View>}
             <View style={s.page}>
                 <View style={s.hero}>
                     <DoneTick />
@@ -101,39 +147,32 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
 
                 <View style={s.card}>
                     <View style={s.head}><Text style={s.eyebrow}>POINTS THIS WEEK</Text><Text style={s.headRight}>{weekShown} points</Text></View>
-                    <StackBar base={weekBefore / milestone} added={added / milestone} baseColor="#1F2433" addedColor="#16A34A" delay={500} />
+                    <StackBar base={weekBefore / milestone} added={added / milestone} baseColor={POINTS_BEFORE} addedColor={POINTS_NEW} trackColor="#F4F5F8" delay={500} />
                     <View style={s.legend}>
-                        <View style={s.key}><View style={[s.swatch, { backgroundColor: '#1F2433' }]} /><Text style={s.note}>{weekBefore} already</Text></View>
-                        <View style={s.key}><View style={[s.swatch, { backgroundColor: '#16A34A' }]} /><Text style={[s.note, s.addedNote]}>+{added} just now</Text></View>
+                        <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_BEFORE }]} /><Text style={s.note}>{weekBefore} already</Text></View>
+                        <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_NEW }]} /><Text style={[s.note, s.addedNote]}>+{added} just now</Text></View>
                     </View>
                 </View>
 
-                <View style={[s.card, s.swipeCard]}>
-                    <View style={s.head}>
-                        <Text style={s.cardTitle}>{SLIDES[slide]}</Text>
-                        <Pressable onPress={() => goTo(other)} hitSlop={10} accessibilityRole="button"><Text style={s.link}>{SLIDES[other]}</Text></Pressable>
-                    </View>
+                <View style={[s.card, s.swipeCard]} onTouchStart={() => setTouched(true)}>
+                    <Text style={s.cardTitle}>{slides[current]}</Text>
                     <View style={{ flex: 1 }} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}>
                         {width > 0 && (
                             <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false} scrollEventThrottle={16}
-                                onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (i !== slide && i >= 0 && i < SLIDES.length) setSlide(i); }}>
+                                onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (i >= 0 && i < count && i !== current && !wrapping.current) setSlide(i); }}
+                                onMomentumScrollEnd={(e) => { if (Math.round(e.nativeEvent.contentOffset.x / width) >= count) { pager.current?.scrollTo({ x: 0, animated: false }); setSlide(0); } }}>
                                 {/* Each slide scrolls by itself only if a small phone or a long list needs it. */}
-                                <ScrollView style={{ width }} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false} nestedScrollEnabled>
-                                    {impact.data ? <RewardImpact impact={impact.data} />
-                                        : impact.isError ? <Text style={s.note}>Couldn’t load the changes. They are in Reporting.</Text>
-                                        : <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />}
-                                    {!!teach && <Text style={s.note}>Next time with <Text style={s.bold}>{teach.who}</Text> we will suggest <Text style={s.bold}>{teach.label}</Text>.</Text>}
-                                </ScrollView>
-                                <ScrollView style={{ width }} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false} nestedScrollEnabled>
-                                    <RewardLeaderboard before={beforeBoards} allClassified={impact.data?.stillWaiting === 0 && left === 0} active={slide === 1} />
-                                </ScrollView>
+                                {slides.map((name) => (
+                                    <ScrollView key={name} style={{ width }} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false} nestedScrollEnabled>{page(name)}</ScrollView>
+                                ))}
+                                <View style={[{ width }, s.slide]} pointerEvents="none" accessibilityElementsHidden>{changes}</View>
                             </ScrollView>
                         )}
                     </View>
                     <View style={s.dots} accessibilityRole="tablist">
-                        {SLIDES.map((name, i) => (
-                            <Pressable key={name} hitSlop={8} onPress={() => goTo(i)} accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: i === slide }}>
-                                <View style={[s.dot, i === slide && s.dotActive]} />
+                        {slides.map((name, i) => (
+                            <Pressable key={name} hitSlop={8} onPress={() => goTo(i)} accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: i === current }}>
+                                <View style={[s.dot, i === current && s.dotActive]} />
                             </Pressable>
                         ))}
                     </View>
@@ -158,14 +197,15 @@ const s = StyleSheet.create({
     eyebrow: { fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 0.8, color: colors.textMuted },
     headRight: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text },
     cardTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#000000' },
-    link: { fontFamily: fonts.bodyBold, fontSize: 12.5, color: '#000000' },
     slide: { paddingHorizontal: 2, paddingTop: 4, paddingBottom: 4, gap: 10 },
     note: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: colors.textMuted },
-    bold: { fontFamily: fonts.bodyBold },
+    lesson: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F9FAFB', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
+    lessonWho: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text },
+    lessonLabel: { maxWidth: '45%', fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text },
     legend: { flexDirection: 'row', gap: 18 },
     key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     swatch: { width: 8, height: 8, borderRadius: 4 },
-    addedNote: { fontFamily: fonts.bodyBold, color: '#16A34A' },
+    addedNote: { fontFamily: fonts.bodyBold, color: POINTS_NEW },
     dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, paddingTop: 2 },
     dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
     dotActive: { backgroundColor: '#404040', width: 14 },

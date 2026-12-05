@@ -23,7 +23,7 @@ import { pushIn, pushOut } from '../src/lib/pagePush';
 
 const SWIPE_DISTANCE = 60;
 const SWIPE_VELOCITY = 600;
-const SETTLE_MS = 8000; // how long the finish waits for bookings that are still going through
+const SETTLE_MS = 20000; // how long the reward's figures wait for bookings that are still going through
 
 interface Done { direction: 'IN' | 'OUT'; amount: number; who: string | null; accountName: string | null; label: string }
 
@@ -82,7 +82,11 @@ export default function MomoConfirmScreen() {
     const [moved, setMoved] = useState(false);
     const [booked, setBooked] = useState<string[]>([]);
     const [savedAs, setSavedAs] = useState<Record<string, string>>({});
-    const [phase, setPhase] = useState<'work' | 'counting' | 'reward'>('work');
+    const [phase, setPhase] = useState<'work' | 'reward'>('work');
+    // The bookings are through, so what they changed (categories, leaderboard) can be read.
+    const [settled, setSettled] = useState(false);
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const total = items?.length ?? 0;
     const current = items?.[pos] ?? null;
     const isBooked = (id: string) => booked.includes(id);
@@ -127,17 +131,21 @@ export default function MomoConfirmScreen() {
         return -1;
     };
 
-    /** Everything is done (or the last one was skipped): wait for the bookings, read the progress again, show the reward. */
+    /**
+     * Everything is done (or the last one was skipped): show the reward at once. The points are known here (10 for each one),
+     * so nothing is waited for; the figures that depend on the bookings fill in behind it.
+     */
     const finish = async () => {
         if (phase !== 'work') return;
         if (booked.length === 0 && ok.current.size === 0) { goBack(); return; }
-        setPhase('counting');
+        setPhase('reward');
         await Promise.race([Promise.allSettled([...inFlight.current]), new Promise((r) => setTimeout(r, SETTLE_MS))]);
-        if (ok.current.size === 0) { goBack(); return; }
-        try { setAfter(await engagementService.progress()); } catch { /* the reward works without it */ }
         void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY });
         void qc.invalidateQueries({ queryKey: STREAK_QUERY_KEY });
-        setPhase('reward');
+        if (!alive.current) return;
+        if (ok.current.size === 0) { goBack(); return; }
+        setSettled(true);
+        try { setAfter(await engagementService.progress()); } catch { /* the reward works without it */ }
     };
 
     /** A booked transaction with no category: give it one (or tag it as a loan), instead of booking a captured message. */
@@ -237,7 +245,7 @@ export default function MomoConfirmScreen() {
             done: entriesMode ? { entryIds: [...ok.current.keys()] } : { captureIds: [...ok.current.keys()] },
             learned,
         };
-    }, [phase]);
+    }, [phase, settled, booked]);
 
     return (
         <KeyboardAvoidingView style={styles.root} behavior="padding">
@@ -254,12 +262,7 @@ export default function MomoConfirmScreen() {
                 {phase === 'reward' && <View style={styles.iconSpacer} />}
             </View>
 
-            {phase === 'counting' ? (
-                <View style={styles.empty}>
-                    <ActivityIndicator color={colors.blue} />
-                    <Text style={styles.emptySub}>Counting your points…</Text>
-                </View>
-            ) : phase === 'reward' && summary ? (
+            {phase === 'reward' && summary ? (
                 <ConfirmReward
                     confirmed={summary.confirmed}
                     left={Math.max(0, total - summary.confirmed)}
@@ -269,6 +272,7 @@ export default function MomoConfirmScreen() {
                     learned={summary.learned}
                     done={summary.done}
                     beforeBoards={beforeBoards}
+                    settled={settled}
                     onDone={goBack}
                 />
             ) : items === null ? (
