@@ -342,7 +342,7 @@ export const coupleService = {
         const { data: members } = await supabase.from('couple_members').select('user_id, organization_id, grow_shared').eq('couple_id', id);
         const partner = (members ?? []).find((m: any) => m.user_id !== userId) as any;
         if (!partner || !partner.grow_shared) throw new CoupleError('FORBIDDEN', 'Your partner has not shared their Grow', 403);
-        const clean = months.filter((m) => /^d{4}-(0[1-9]|1[0-2])$/.test(m));
+        const clean = months.filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m));
         if (clean.length === 0 || clean.length > 72) throw new CoupleError('VALIDATION', 'months=YYYY-MM,... is required (at most 72)');
         return { months: await growActualsFor(partner.organization_id, clean) };
     },
