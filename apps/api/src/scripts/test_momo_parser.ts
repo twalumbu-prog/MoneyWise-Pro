@@ -20,6 +20,11 @@ const cases: { text: string; sender?: string; expect: Expect }[] = [
     { text: 'You have sent Money to Mary Phiri on 0971234567.Amount K50. Txn. ID : MP251130.0346.Z50281.Your available balance is K11.20', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 50 } },
     { text: 'You have received K745 from broadpay. Txn. ID: CI251129.1016.J18453. Reason: Disbursement', expect: { provider: 'AIRTEL', direction: 'IN', amount: 745 } },
     { text: 'PAID ZMW 105.00 to GLOBAL PAY COLLECTIONS Charge ZMW 0.00, TID XX251121.1119.A36863. Bal ZMW 14.62', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 105 } },
+    // A customer's proof of payment sent on WhatsApp: the name is the merchant, not "… Account NA of ZMW 2.00".
+    {
+        text: 'Txn. ID : MP261207.0933.H33840. Payment to AMMOBILE Account NA of ZMW 2.00 is successful. Your Airtel Money balance is ZMW 0.52',
+        expect: { provider: 'AIRTEL', direction: 'OUT', amount: 2, balanceAfter: 0.52, counterparty: 'AMMOBILE', reference: 'MP261207.0933.H33840' },
+    },
     {
         // Zamtel Kwacha: the transaction id is all letters.
         text: 'Dear Stephen Kapambwe, you have received ZMW 3.00 from CLIVE NGANDU - 770676303 on 25-11-2026 14:51:14 under Txn ID: FLPFCKRP. Your account balance is now ZMW 7.74. Manage your money smarter download the MyZamtel App today!',

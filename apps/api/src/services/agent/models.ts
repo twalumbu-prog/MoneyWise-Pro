@@ -54,8 +54,8 @@ export const ASSISTANT_MODELS: AssistantModel[] = [
         toolUse: true,
     },
     {
-        id: 'google/gemini-2.5-flash',
-        label: 'Gemini 2.5 Flash',
+        id: 'google/gemini-3.5-flash-lite',
+        label: 'Gemini 3.5 Flash-Lite',
         vendor: 'Google',
         blurb: 'Very fast, large context. Good for wide data sweeps.',
         tier: 'fast',
@@ -90,7 +90,7 @@ export const ASSISTANT_MODELS: AssistantModel[] = [
  * credits are topped up — it is the stronger model for multi-step analysis, and
  * users can already pick it from the model menu.
  */
-export const DEFAULT_ASSISTANT_MODEL = 'google/gemini-2.5-flash';
+export const DEFAULT_ASSISTANT_MODEL = 'google/gemini-3.5-flash-lite';
 
 export function resolveModel(requested?: string): string {
     if (!requested) return DEFAULT_ASSISTANT_MODEL;

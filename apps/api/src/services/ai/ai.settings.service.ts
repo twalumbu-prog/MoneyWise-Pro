@@ -34,7 +34,7 @@ const DEFAULTS: AIModelSettings = {
     autocomplete_provider:   (process.env.AI_AUTOCOMPLETE_PROVIDER as any)  || 'openrouter',
     autocomplete_model:      process.env.OPENROUTER_AUTOCOMPLETE_MODEL      || 'deepseek/deepseek-r1',
     ocr_provider:            (process.env.AI_OCR_PROVIDER as any)           || 'openrouter',
-    ocr_model:               'google/gemini-2.5-flash',
+    ocr_model:               'google/gemini-3.1-flash-lite',
     perplexity_mode:         'agent',
 };
 

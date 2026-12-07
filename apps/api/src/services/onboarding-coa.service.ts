@@ -286,7 +286,7 @@ Respond with ONLY a JSON array of objects with exactly these keys:
 "name" (string), "subtype" (one of "Revenue", "Cost of Sales", "Operating Expenses", "Other Income", "Other Expenses"), "description" (short string).`;
 
     const { openRouterComplete } = await import('./ai/ai.provider');
-    const text = await openRouterComplete(prompt, { model: process.env.OPENROUTER_COA_MODEL || 'google/gemini-2.5-flash', timeoutMs: 40_000 });
+    const text = await openRouterComplete(prompt, { model: process.env.OPENROUTER_COA_MODEL || 'google/gemini-3.5-flash-lite', timeoutMs: 40_000 });
 
     let parsed: any = JSON.parse(text.replace(/```json\n?|\n?```/g, '').trim());
     if (!Array.isArray(parsed) && Array.isArray(parsed?.accounts)) parsed = parsed.accounts;

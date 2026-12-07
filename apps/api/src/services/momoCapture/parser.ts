@@ -101,8 +101,9 @@ function firstMatchIndex(re: RegExp, text: string): number {
     return m ? m.index : -1;
 }
 
+// Airtel: "Payment to AMMOBILE Account NA of ZMW 2.00" — the name stops before the account number and the amount.
 function counterpartyAfter(text: string, word: 'from' | 'to'): string | null {
-    const re = new RegExp(`\\b${word}\\s+(.{2,80}?)(?=\\s+(?:on|at|ref|txn|trans|transaction|id|via|your|new|balance|bal|fee|for|successful|is)\\b|[.,;]\\s|[.,;]$|\\s*\\(|$)`, 'i');
+    const re = new RegExp(`\\b${word}\\s+(.{2,80}?)(?=\\s+(?:account\\s+\\S+\\s+)?of\\s+(?:zmw|zk|k)\\s?[0-9]|\\s+(?:on|at|ref|txn|trans|transaction|id|via|your|new|balance|bal|fee|for|successful|is)\\b|[.,;]\\s|[.,;]$|\\s*\\(|$)`, 'i');
     const m = re.exec(text);
     if (!m) return null;
     const name = clean(m[1]).replace(/[.:,;]+$/, '');
