@@ -98,14 +98,32 @@ export async function connectWhatsApp(p: { code: string; wabaId: string; phoneNu
     if (!accessToken) throw new MetaGraphError('No access token returned', null, friendlyGraphError(null));
 
     // The ids came from the browser, so confirm this token really controls this number.
-    const numbers = await graph(`${encodeURIComponent(p.wabaId)}/phone_numbers`, { token: accessToken, query: { fields: 'id,verified_name,display_phone_number' } });
+    const numbers = await graph(`${encodeURIComponent(p.wabaId)}/phone_numbers`, { token: accessToken, query: { fields: 'id,verified_name,display_phone_number,platform_type,status' } });
     const number = (numbers.data || []).find((n: any) => String(n.id) === p.phoneNumberId);
     if (!number) throw new MetaGraphError('Number not in this account', null, 'That WhatsApp number does not belong to the account you picked.');
+
+    // A number added in sign-up (not kept on the WhatsApp Business app) is verified but not yet on the Cloud API:
+    // Meta reports platform_type NOT_APPLICABLE until it is registered, and it can't send or receive until then.
+    // Registering sets its two-step PIN, so a random one is kept (encrypted) for re-registering later. A failure is
+    // recorded on the connection rather than blocking it, so the business sees why messages don't arrive.
+    let registrationPin: string | null = null;
+    let registrationError: string | null = null;
+    if (number.platform_type === 'NOT_APPLICABLE') {
+        const pin = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+        try {
+            await graph(`${encodeURIComponent(p.phoneNumberId)}/register`, { method: 'POST', token: accessToken, body: { messaging_product: 'whatsapp', pin } });
+            registrationPin = pin;
+        } catch (e: any) {
+            registrationError = 'WhatsApp did not activate this number. Disconnect it and connect again, or contact MoneyWise support.';
+            console.error('[Meta] number registration failed:', e?.message);
+        }
+    }
 
     await graph(`${encodeURIComponent(p.wabaId)}/subscribed_apps`, { method: 'POST', token: accessToken });
     return {
         accessToken, displayName: number.verified_name as string | undefined, displayPhone: number.display_phone_number as string | undefined,
         expiresAt: exchanged.expires_in ? new Date(Date.now() + Number(exchanged.expires_in) * 1000) : null,
+        registrationPin, registrationError,
     };
 }
 
@@ -274,11 +292,13 @@ export async function ingestMessages(
 export async function saveConnection(p: {
     organizationId: string; userId?: string; platform: MessagingPlatform; externalId: string; parentExternalId?: string;
     displayName?: string; displayPhone?: string; accessToken: string; expiresAt?: Date | null;
+    registrationPin?: string | null; lastError?: string | null;
 }) {
     return supabase.from('messaging_connections').upsert({
         organization_id: p.organizationId, connected_by: p.userId ?? null, platform: p.platform, external_id: p.externalId,
         parent_external_id: p.parentExternalId ?? null, display_name: p.displayName ?? null, display_phone: p.displayPhone ?? null,
         access_token_enc: encryptToken(p.accessToken), token_expires_at: p.expiresAt?.toISOString() ?? null,
-        status: 'ACTIVE', last_error: null, notified_expired_at: null, updated_at: new Date().toISOString(),
+        ...(p.registrationPin ? { registration_pin_enc: encryptToken(p.registrationPin) } : {}),
+        status: 'ACTIVE', last_error: p.lastError ?? null, notified_expired_at: null, updated_at: new Date().toISOString(),
     }, { onConflict: 'platform,external_id' }).select('id').single();
 }

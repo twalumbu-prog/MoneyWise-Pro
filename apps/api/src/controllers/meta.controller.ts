@@ -64,6 +64,7 @@ async function finishWhatsApp(user: any, body: any, res: Response) {
     const { data, error } = await saveConnection({
         organizationId: user.organization_id, userId: user.id, platform: 'WHATSAPP', externalId: phoneNumberId, parentExternalId: wabaId,
         displayName: c.displayName, displayPhone: c.displayPhone, accessToken: c.accessToken, expiresAt: c.expiresAt,
+        registrationPin: c.registrationPin, lastError: c.registrationError,
     });
     if (error || !data) throw new Error('Could not save the connection');
     await audit(user.organization_id, user.id, data.id, 'MESSAGING_CONNECTED', { platform: 'WHATSAPP', display_phone: c.displayPhone });
