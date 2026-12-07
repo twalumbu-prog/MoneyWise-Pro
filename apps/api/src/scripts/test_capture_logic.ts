@@ -7,6 +7,7 @@ import {
     LENCO_WINDOW_MIN, type AutoPostInput,
 } from '../services/capture/capture.logic';
 import { parseMomoMessage, dedupeKey } from '../services/momoCapture/parser';
+import { providerNamedIn, pickProviderWallet } from '../services/momoCapture/walletMatch';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => { fn(); passed++; console.log(`  ok  ${name}`); };
@@ -161,6 +162,27 @@ test('payment method from receipt text', () => {
     assert.strictEqual(paymentMethodFrom('Airtel Money'), 'MOMO_PERSONAL');
     assert.strictEqual(paymentMethodFrom('VISA card'), 'OTHER_BANK');
     assert.strictEqual(paymentMethodFrom(null), 'UNKNOWN');
+});
+
+console.log('Paid through: which service paid');
+test('the service a customer or receipt names', () => {
+    assert.strictEqual(providerNamedIn('Hi, I have sent K450 by Airtel'), 'AIRTEL');
+    assert.strictEqual(providerNamedIn('paid via momo'), 'MTN');
+    assert.strictEqual(providerNamedIn('MTN Mobile Money'), 'MTN');
+    assert.strictEqual(providerNamedIn('Zamtel Kwacha'), 'ZAMTEL');
+    assert.strictEqual(providerNamedIn('I sent 200 kwacha'), 'OTHER');           // the currency, not Zamtel
+    assert.strictEqual(providerNamedIn('airtel or mtn, which one?'), 'OTHER');   // two named: no guess
+    assert.strictEqual(providerNamedIn(null), 'OTHER');
+});
+test('the screenshot of an Airtel payment picks the Airtel account, whatever it is called', () => {
+    const raw = 'Txn. ID : MP261207.0933.H33840. Payment to AMMOBILE Account NA of ZMW 2.00 is successful. Your Airtel Money balance is ZMW 0.52';
+    const wallets = [
+        { id: 'mtn', name: 'Shop MoMo', provider_type: 'MOBILE_MONEY', provider_name: 'MTN MoMo' },
+        { id: 'air', name: 'Till line', provider_type: 'MOBILE_MONEY', provider_name: 'Airtel Money' },
+        { id: 'cash', name: 'Cash', provider_type: 'CUSTOM', provider_name: null },
+    ];
+    assert.strictEqual(pickProviderWallet(wallets, parseMomoMessage(raw)!.provider)?.id, 'air');
+    assert.strictEqual(pickProviderWallet(wallets, 'ZAMTEL'), undefined);   // no Zamtel account: left for the reviewer
 });
 
 console.log(`\n${passed} capture logic checks passed`);

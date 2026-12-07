@@ -11,7 +11,8 @@ import { pushService } from '../push.service';
 import { supabase } from '../../lib/supabase';
 import { ocrService, normalizeCurrency, type ReceiptOcrData } from '../ai/ocr.service';
 import { memoryService } from '../ai/memory.service';
-import { parseMomoMessage } from '../momoCapture/parser';
+import { parseMomoMessage, type MomoProvider } from '../momoCapture/parser';
+import { pickProviderWallet, providerNamedIn } from '../momoCapture/walletMatch';
 import * as momo from '../momoCapture/momoCapture.service';
 import {
     recordManualEntry, suggestCategory, listExternalWallets, matchExternalWallet, ensureCashWallet, categoriesFor, ManualEntryError,
@@ -181,6 +182,10 @@ export async function processAttachmentJob(job: { attachment_id: string; organiz
         };
     }
 
+    // Which mobile money service paid: the parsed SMS knows; otherwise the receipt's own words ("Airtel Money").
+    const provider: MomoProvider = parsed?.provider ?? providerNamedIn(`${ocr?.payment_method ?? ''} ${raw}`);
+    if (provider !== 'OTHER' && draft.payment_method === 'UNKNOWN') draft.payment_method = 'MOMO_PERSONAL';
+
     // A file sent in a chat is a customer's proof of payment: money in, and only ever a claim.
     const { data: msg } = att.source_table === 'messaging_messages' && att.source_id
         ? await supabase.from('messaging_messages').select('id, platform, contact_phone, contact_name, conversation_id, sent_at').eq('id', att.source_id).eq('organization_id', orgId).maybeSingle()
@@ -210,7 +215,7 @@ export async function processAttachmentJob(job: { attachment_id: string; organiz
     }
     if (error || !inserted) throw new Error(`Could not save capture: ${error?.message}`);
 
-    await matchAndRoute(inserted, settings, { windowMin: (hasTime || parsed) && !mail ? LENCO_WINDOW_MIN : LENCO_WINDOW_DATE_ONLY_MIN, categorise: true });
+    await matchAndRoute(inserted, settings, { windowMin: (hasTime || parsed) && !mail ? LENCO_WINDOW_MIN : LENCO_WINDOW_DATE_ONLY_MIN, categorise: true, provider });
     return { captureId: inserted.id };
 }
 
@@ -270,7 +275,7 @@ async function mergeIntoCapture(cap: any, target: any, matchType: string, score:
  * Stage 3 → 5 for one capture. Order: Lenco entry → MoMo capture → new off-platform draft. Only an unambiguous,
  * confident match merges automatically; ties and multiples are suggested for a person.
  */
-export async function matchAndRoute(cap: any, settings: CaptureSettings, opts: { windowMin: number; categorise: boolean }) {
+export async function matchAndRoute(cap: any, settings: CaptureSettings, opts: { windowMin: number; categorise: boolean; provider?: MomoProvider }) {
     const orgId = cap.organization_id;
     const base = { last_matched_at: now(), updated_at: now() };
     if (!cap.direction || !(Number(cap.zmw_amount) > 0) || !cap.occurred_at) {
@@ -324,7 +329,7 @@ export async function matchAndRoute(cap: any, settings: CaptureSettings, opts: {
     };
 
     if (opts.categorise && cap.status === 'NEW') {
-        Object.assign(update, await draftBooking(cap, settings));
+        Object.assign(update, await draftBooking(cap, settings, opts.provider ?? 'OTHER'));
         const rules = channelRules(settings, cap.source);
         const auto = decideAutoPost({
             captureEnabled: settings.enabled, autoPostEnabled: rules.autoPost, autoPostLimit: rules.autoPostLimit,
@@ -377,12 +382,18 @@ async function notifyPaymentToReview(cap: any) {
     }).catch((e: any) => console.error('[Capture] payment push failed:', e?.message));
 }
 
-/** Category (org memory → rules → AI via decisionRouter) and the external wallet the payment method implies. */
-async function draftBooking(cap: any, settings: CaptureSettings): Promise<Record<string, any>> {
+/**
+ * Category (org memory → rules → AI via decisionRouter) and the external wallet the payment implies: the business's
+ * account for the service that paid (MTN, Airtel, Zamtel), else its only mobile money account. Only a suggestion: the
+ * reviewer can pick another, and with no account for that service it is left empty rather than guessed.
+ */
+async function draftBooking(cap: any, settings: CaptureSettings, provider: MomoProvider = 'OTHER'): Promise<Record<string, any>> {
     const out: Record<string, any> = {};
     const wallets = await listExternalWallets(cap.organization_id);
+    const mobile = wallets.filter(w => w.provider_type === 'MOBILE_MONEY');
     const wallet = cap.payment_method === 'CASH' ? matchExternalWallet(wallets, 'cash')
-        : cap.payment_method === 'MOMO_PERSONAL' ? (wallets.filter(w => w.provider_type === 'MOBILE_MONEY').length === 1 ? wallets.find(w => w.provider_type === 'MOBILE_MONEY')! : null)
+        : provider !== 'OTHER' ? pickProviderWallet(wallets.filter(w => w.provider_type !== 'BANK'), provider) ?? null
+        : cap.payment_method === 'MOMO_PERSONAL' ? (mobile.length === 1 ? mobile[0] : null)
         : null;
     if (wallet) out.suggested_wallet_id = wallet.id;
     if (cap.suggested_account_id) return out;   // a matched product already decided the category
