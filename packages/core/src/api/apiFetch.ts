@@ -137,6 +137,11 @@ export function setActiveOrganizationId(id: string | null): void {
     activeOrganizationId = id;
 }
 
+/** The organization this device is working in, for requests that don't go through apiFetch (e.g. streams). */
+export function getActiveOrganizationId(): string | null {
+    return activeOrganizationId;
+}
+
 function sendRequest(path: string, options: RequestInit, token: string | null) {
     const apiUrl = getCore().env.apiUrl;
     const headers = {

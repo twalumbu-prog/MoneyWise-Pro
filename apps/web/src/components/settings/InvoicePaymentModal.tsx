@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, CreditCard, Smartphone, Wallet, ChevronRight, CheckCircle2, AlertCircle, Loader2, Check, ChevronDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { workspaceHeader } from '../../lib/api';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -11,6 +12,7 @@ async function apiFetch(path: string, options: RequestInit = {}) {
         headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token || ''}`,
+            ...workspaceHeader(),
             ...(options.headers || {}),
         },
     });

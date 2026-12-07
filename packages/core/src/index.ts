@@ -39,7 +39,7 @@ export {
     retryAfterLabel,
 } from './support';
 
-export { apiFetch, apiJson, setActiveOrganizationId } from './api/apiFetch';
+export { apiFetch, apiJson, setActiveOrganizationId, getActiveOrganizationId } from './api/apiFetch';
 export { ApiError, isApiError } from './api/ApiError';
 
 export { userService } from './services/user.service';

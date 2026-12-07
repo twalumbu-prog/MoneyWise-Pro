@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Key, Plus, Trash2, Copy, Check, ExternalLink, AlertCircle, Eye, EyeOff, Code2, BookOpen } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { OAuthApps } from './OAuthApps';
+import { workspaceHeader } from '../../lib/api';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 const DOCS_URL = '/docs/api';
@@ -13,6 +14,7 @@ async function apiFetch(path: string, options: RequestInit = {}) {
         headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token || ''}`,
+            ...workspaceHeader(),
             ...(options.headers || {}),
         },
     });

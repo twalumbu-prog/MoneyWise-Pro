@@ -10,7 +10,7 @@
  */
 
 import { getCore, requireCapability } from '../platform';
-import { apiFetch, apiJson } from '../api/apiFetch';
+import { apiFetch, apiJson, getActiveOrganizationId } from '../api/apiFetch';
 
 // ─── Mirror of the server's event and widget contracts ───────────────────────
 
@@ -124,9 +124,14 @@ export interface ThreadSummary {
 
 async function authHeaders(): Promise<Record<string, string>> {
     const { data } = await getCore().supabase.auth.getSession();
+    // The assistant must act in the workspace this device has open, exactly like every apiFetch call.
+    // Without this header the server falls back to the user's stored default organization, so a
+    // requisition asked for in one workspace was created in another and never showed in its Inbox.
+    const orgId = getActiveOrganizationId();
     return {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${data.session?.access_token ?? ''}`,
+        ...(orgId ? { 'x-organization-id': orgId } : {}),
     };
 }
 

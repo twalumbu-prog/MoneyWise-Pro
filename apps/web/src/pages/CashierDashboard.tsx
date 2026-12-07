@@ -9,6 +9,7 @@ import { lencoService } from '../services/lenco.service';
 import { organizationService } from '../services/organization.service';
 import { cashbookService } from '../services/cashbook.service';
 import { supabase } from '../lib/supabase';
+import { workspaceHeader } from '../lib/api';
 
 
 // Withdrawal fees are now dynamic based on tiered pricing in lencoService.calculatePayoutFee
@@ -369,6 +370,7 @@ export const CashierDashboard: React.FC = () => {
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${session?.access_token}`,
+                    ...workspaceHeader(),
                 },
                 body: JSON.stringify({
                     denominations: isNonCash ? {} : denominations,
