@@ -26,6 +26,16 @@ export function walletProvider(w: WalletLike): MomoProvider {
     return byProvider !== 'OTHER' ? byProvider : of(w.name);
 }
 
+/**
+ * The mobile money service a person's own words name ("sent by Airtel", "paid via MoMo", "Zamtel Kwacha"). Stricter than
+ * the SMS parser's detectProvider: "kwacha" alone is the currency, not Zamtel, and a chat says it all the time.
+ */
+export function providerNamedIn(text: string | null | undefined): MomoProvider {
+    const s = String(text || '').toLowerCase();
+    const named = [/\bmtn\b|\bmomo\b/.test(s) && 'MTN', /\bairtel\b/.test(s) && 'AIRTEL', /\bzamtel\b/.test(s) && 'ZAMTEL'].filter(Boolean) as MomoProvider[];
+    return named.length === 1 ? named[0] : 'OTHER';   // two services named: don't guess
+}
+
 /** An account a capture created with the default name ("MTN MoMo", "Airtel Money"…), as opposed to one the person made. */
 export const isDefaultNamed = (w: WalletLike, provider: MomoProvider) =>
     provider !== 'OTHER' && w.name.trim().toLowerCase() === PROVIDER_WALLET[provider].toLowerCase()

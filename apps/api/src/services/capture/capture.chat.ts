@@ -7,6 +7,7 @@ import { getCaptureSettings } from './capture.settings';
 import { matchAndRoute, reserveAiCall } from './capture.service';
 import { shouldExtract } from './capture.prefilter';
 import { storeMessageMedia } from './capture.media';
+import { providerNamedIn } from '../momoCapture/walletMatch';
 import { extractFromChat, parseExtraction, amountAppearsInText, matchProducts, type Extraction } from './capture.extract';
 import { channelRules, looksLikeInjection, lusakaDate, LENCO_WINDOW_MIN } from './capture.logic';
 
@@ -98,12 +99,17 @@ export async function processMessageJob(job: { message_id: string; organization_
     const productIds = new Set(lineItems.map(l => l.product_id).filter(Boolean));
     const product = productIds.size === 1 ? (products || []).find((p: any) => productIds.has(p.id)) : null;
     const name = x?.counterparty || msg.contact_name || null;
+    // "Sent K450 by Airtel": the service the customer named decides which of the business's accounts it went to.
+    // Only the customer's words: the business's own replies ("pay to our Airtel line") say nothing about this payment.
+    const customerText = messages.filter((m: any) => m.direction === 'IN').map((m: any) => m.body || '').join('\n');
+    const provider = x?.payment_method === 'CASH' || x?.payment_method === 'OTHER_BANK' ? 'OTHER' : providerNamedIn(customerText);
+    const paymentMethod = provider !== 'OTHER' && (!x?.payment_method || x.payment_method === 'UNKNOWN') ? 'MOMO_PERSONAL' : x?.payment_method ?? 'UNKNOWN';
     const occurredAt = msg.sent_at as string;
 
     const fields = {
         direction: x?.direction ?? null, amount, currency, zmw_amount: zmw, line_items: lineItems,
         occurred_at: occurredAt, occurred_on: x?.date ?? lusakaDate(occurredAt), counterparty_name: name, counterparty_phone: msg.contact_phone ?? null,
-        payment_method: x?.payment_method ?? 'UNKNOWN', intent: x?.intent === 'NOT_TRANSACTION' ? null : x?.intent ?? null, confidence: x?.confidence ?? null,
+        payment_method: paymentMethod, intent: x?.intent === 'NOT_TRANSACTION' ? null : x?.intent ?? null, confidence: x?.confidence ?? null,
         model: x ? 'openrouter' : null, evidence_summary: x?.evidence_summary ?? (msg.body || '').slice(0, 200), deterministic: false, claim_state: 'CLAIMED',
         suggested_account_id: x?.direction === 'IN' ? product?.income_account_id ?? null : null,
         suggested_crm_contact_id: await findCustomer(orgId, msg.contact_phone, name), conversation_id: conversationId, flags,
@@ -124,7 +130,7 @@ export async function processMessageJob(job: { message_id: string; organization_
             const { data: promoted, error: upErr } = await supabase.from('transaction_captures').update({ ...fields, source_ids: sourceIds, updated_at: new Date().toISOString() })
                 .eq('id', twin.id).eq('organization_id', orgId).select('*').single();
             if (upErr || !promoted) throw new Error(`Could not update capture: ${upErr?.message}`);
-            await matchAndRoute(promoted, settings, { windowMin: LENCO_WINDOW_MIN, categorise: true });
+            await matchAndRoute(promoted, settings, { windowMin: LENCO_WINDOW_MIN, categorise: true, provider });
             return { captureId: twin.id, promoted: true };
         }
         await supabase.from('transaction_captures').update({ source_ids: sourceIds, updated_at: new Date().toISOString() }).eq('id', twin.id).eq('organization_id', orgId);
@@ -133,6 +139,6 @@ export async function processMessageJob(job: { message_id: string; organization_
     if (insErr || !created) throw new Error(`Could not save capture: ${insErr?.message}`);
 
     // ORDER_ONLY stays NEW: kept for context, never listed in the queue.
-    if (x?.intent !== 'ORDER_ONLY') await matchAndRoute(created, settings, { windowMin: LENCO_WINDOW_MIN, categorise: true });
+    if (x?.intent !== 'ORDER_ONLY') await matchAndRoute(created, settings, { windowMin: LENCO_WINDOW_MIN, categorise: true, provider });
     return { captureId: created.id };
 }

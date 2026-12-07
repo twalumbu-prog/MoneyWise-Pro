@@ -313,6 +313,52 @@ function openRouterMediaPart(mimeType: string, base64: string) {
         : { type: 'image_url', image_url: { url: dataUrl } };
 }
 
+/** Read before a retired model is noticed: OpenRouter drops models, and one retired id stopped every receipt being read. */
+const OCR_FALLBACK_MODELS = ['google/gemini-3.1-flash-lite', 'openai/gpt-5-mini'];
+
+/** The configured model first, then OPENROUTER_OCR_FALLBACK_MODELS (comma-separated) or the defaults, without repeats. */
+export function ocrModelChain(primary: string): string[] {
+    const extra = (process.env.OPENROUTER_OCR_FALLBACK_MODELS || '').split(',').map(m => m.trim()).filter(Boolean);
+    return Array.from(new Set([primary, ...(extra.length ? extra : OCR_FALLBACK_MODELS)]));
+}
+
+/** A model OpenRouter no longer serves (or never knew): worth trying the next one. Other failures are not retried here. */
+export function isModelGone(status: number, body: string): boolean {
+    return (status === 404 || status === 400) && /no longer available|no provider serves|not a valid model|model.{0,20}not found|no endpoints found/i.test(body);
+}
+
+async function openRouterVision(orKey: string, models: string[], prompt: string, imageBase64: string, mimeType: string): Promise<LLMResponse> {
+    let lastErr = 'no model configured';
+    for (const model of models) {
+        const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}`, ...OR_HEADERS },
+            body: JSON.stringify({
+                model,
+                messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, openRouterMediaPart(mimeType, imageBase64)] }],
+                temperature: 0.1,
+                response_format: { type: 'json_object' },
+            }),
+            signal: AbortSignal.timeout(120_000),
+        });
+        if (!resp.ok) {
+            const body = await resp.text();
+            lastErr = `OpenRouter Vision ${resp.status} (${model}): ${body.slice(0, 300)}`;
+            if (isModelGone(resp.status, body)) {
+                console.error(`[OCR Provider] ${model} is no longer served by OpenRouter; trying the next model. Update ai_model_settings.ocr_model.`);
+                continue;
+            }
+            throw new Error(lastErr);
+        }
+        const data = await resp.json();
+        const text = data.choices?.[0]?.message?.content;
+        recordLlm(data, { provider: 'OpenRouter', model, kind: 'ocr' });
+        if (!text) throw new Error(`OpenRouter Vision: empty response (${model})`);
+        return { text, provider: 'OpenRouter-Vision', model };
+    }
+    throw new Error(lastErr);
+}
+
 /**
  * Call OCR providers (vision) in parallel.
  * Gemini Vision is always primary; OpenRouter vision runs alongside if configured.
@@ -338,31 +384,7 @@ export async function callAllOcrProviders(
         tasks.push(callGeminiVision(settings.ocr_model, prompt, imageBase64, mimeType).catch(e => { throw e; }));
     } else if (primary === 'openrouter' && orKey && settings.ocr_model) {
         console.log(`[OCR Provider] Pushing OpenRouter Vision task`);
-        tasks.push((async () => {
-            const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}`, ...OR_HEADERS },
-                body: JSON.stringify({
-                    model: settings.ocr_model,
-                    messages: [{
-                        role: 'user',
-                        content: [
-                            { type: 'text', text: prompt },
-                            openRouterMediaPart(mimeType, imageBase64),
-                        ],
-                    }],
-                    temperature: 0.1,
-                    response_format: { type: 'json_object' },
-                }),
-                signal: AbortSignal.timeout(120_000),
-            });
-            if (!resp.ok) throw new Error(`OpenRouter Vision ${resp.status}: ${await resp.text()}`);
-            const data = await resp.json();
-            const text = data.choices?.[0]?.message?.content;
-            recordLlm(data, { provider: 'OpenRouter', model: settings.ocr_model, kind: 'ocr' });
-            if (!text) throw new Error('OpenRouter Vision: empty response');
-            return { text, provider: 'OpenRouter-Vision', model: settings.ocr_model } as LLMResponse;
-        })().catch(e => { throw e; }));
+        tasks.push(openRouterVision(orKey, ocrModelChain(settings.ocr_model), prompt, imageBase64, mimeType));
     }
 
     // ── Parallel backup: always add Gemini Vision when it's not already primary ─
