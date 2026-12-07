@@ -18,6 +18,7 @@ import { AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { RewardsTab, REWARDS_OVERVIEW_KEY } from '../../src/components/rewards/RewardsTab';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
+import { AppVersionRow } from '../../src/components/AppUpdate';
 
 /**
  * The Menu tab, mirroring apps/web/src/pages/Menu.tsx exactly: a profile
@@ -357,6 +358,8 @@ export default function MenuScreen() {
                 <LogOut size={17} color={colors.danger} />
                 <Text style={styles.signOutText}>Sign Out</Text>
             </Pressable>
+
+            <AppVersionRow />
             </>)}
             </AnimatedTabContent>
         </ScrollView>
