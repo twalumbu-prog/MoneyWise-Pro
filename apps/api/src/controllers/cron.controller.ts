@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { emailService } from '../services/email.service';
 import { refreshStale } from '../services/imports.service';
 import { pullLonghorn } from '../services/fundFeeds.service';
+import { feeHealDue } from '../services/lencoBlock';
 import { healMissingPlatformFeesWithinBudget, runDailyBalanceCheck, checkUnlinkedLencoAccounts, RECON_TOLERANCE } from '../services/reconciliation.service';
 import { trackingHealth, assessTrackingHealth } from '../services/posthogQuery.service';
 import { autoCompleteRequisition, sendAutoCategorizationReminder } from './requisition.controller';
@@ -139,6 +140,7 @@ export const autoCompleteSweep = async (req: any, res: any) => {
 export const healFeesCron = async (req: any, res: any) => {
     if (!isCronCall(req)) return res.status(401).json({ error: 'Unauthorized' });
     try {
+        if (!(await feeHealDue())) return res.json({ skipped: true, orgsChecked: 0 });
         const { results, orgsChecked, orgsTotal } = await healMissingPlatformFeesWithinBudget(35_000);
         const totalPosted = results.reduce((s, r) => s + r.totalPosted, 0);
         return res.json({ orgsChecked, orgsTotal, orgsWithHealing: results.length, totalPosted: Math.round(totalPosted * 100) / 100 });

@@ -17,6 +17,7 @@
  */
 import { supabase } from '../../lib/supabase';
 import { LencoService } from '../lenco.service';
+import { lencoMetered, METERED_FULL_PASS_MS } from '../lencoBlock';
 import { ledgerService } from '../ledger.service';
 import { cashbookService } from '../cashbook.service';
 import { sweepPlatformCommission, SETTLEMENT_ORG_ID } from '../commissionSweep.service';
@@ -34,6 +35,7 @@ export const sweepGuaranteeEnabled = () => String(process.env.SWEEP_GUARANTEE ||
 const DAY_MS = 24 * 3600 * 1000;
 const WINDOW_DAYS = 3;                    // incremental window (matches the sync's overlap)
 const FULL_PASS_MS = 24 * 3600 * 1000;    // baseline refresh
+const fullPassEveryMs = () => lencoMetered() ? METERED_FULL_PASS_MS : FULL_PASS_MS;
 const MAX_FULL_PAGES = 40;
 const HEALTH_KEY = (orgId: string) => `ledger_health:${orgId}`;
 const LOCK_KEY = (orgId: string) => `guardian_lock:${orgId}`;
@@ -310,7 +312,7 @@ export async function runOrgGuardian(orgId: string, opts: RunOptions = {}): Prom
     try {
         const prev = persist ? await readHealth(orgId) : null;
         const baseline = prev?.baseline ?? null;
-        const full = opts.full || !baseline || now - Date.parse(baseline.fullAt) > FULL_PASS_MS;
+        const full = opts.full || !baseline || now - Date.parse(baseline.fullAt) > fullPassEveryMs();
         if (full && opts.allowFull === false) return { org: orgId, health: prev ?? empty('OK'), skipped: 'full pass pending' };
         const windowFrom = full ? null : baseline!.windowFrom;
         const snap = await loadSnapshot(org, windowFrom ? Date.parse(windowFrom) : null);
@@ -442,7 +444,9 @@ export async function runGuardianCycle(orgIds: string[], deadlineMs: number, opt
         if (deadlineMs - Date.now() < 9000) break;          // an incremental pass can take several seconds: never start one that could outlive the function
         const h = await readHealth(id).catch(() => null);
         const fullAt = h?.baseline ? Date.parse(h.baseline.fullAt) : 0;
-        if (!h?.baseline || Date.now() - fullAt > FULL_PASS_MS) { needFull.push({ id, at: fullAt }); continue; }
+        if (!h?.baseline || Date.now() - fullAt > fullPassEveryMs()) { needFull.push({ id, at: fullAt }); continue; }
+        // Where Lenco requests are counted, the in-between checks are skipped: the periodic full pass is the check.
+        if (lencoMetered()) continue;
         out.push(await runOrgGuardian(id, { ...opts, allowFull: false }));
     }
     needFull.sort((a, b) => a.at - b.at);

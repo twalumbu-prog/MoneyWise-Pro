@@ -5,7 +5,7 @@ import { isPlatformSweepDebit, findUnclaimedMerchantRow } from '../services/ledg
 import { recordSyncFailure, claimDebitBooking, releaseDebitClaim, runGuardianCycle, guardianMode, runOrgGuardian } from '../services/ledgerGuardian/guardian.service';
 import { Request, Response } from 'express';
 import { LencoService, classifyLencoFailureReason } from '../services/lenco.service';
-import { BLOCKED_MESSAGE, IP_MESSAGE, blockSeenSince, lencoGate, syncEveryMin } from '../services/lencoBlock';
+import { BLOCKED_MESSAGE, IP_MESSAGE, blockSeenSince, lencoGate, syncEveryMin, lencoMetered, METERED_FULL_PASS_MS, dueForSync, hasRecentActivity } from '../services/lencoBlock';
 import { trackFlow, failureTypeFromCode } from '../lib/moneyFlowTracking';
 import { isLencoAccountId, ensureValidLencoAccountId } from '../services/lencoAccountLink.service';
 import { emailService } from '../services/email.service';
@@ -2577,6 +2577,7 @@ async function completeSalesForReference(orgId: string, reference: string): Prom
 // ─────────────────────────────────────────────────────────────────────────────
 const SYNC_OVERLAP_MS = 3 * 24 * 3600 * 1000;      // re-check this much history every run
 const SYNC_FULL_PASS_MS = 24 * 3600 * 1000;        // …and everything, once a day
+const fullPassEveryMs = () => lencoMetered() ? METERED_FULL_PASS_MS : SYNC_FULL_PASS_MS;   // less often where Lenco requests are counted
 const SYNC_MAP_MARGIN_MS = 7 * 24 * 3600 * 1000;   // collections settle up to days after they start
 const syncMarkerKey = (orgId: string) => `lenco_sync_marker:${orgId}`;
 
@@ -2682,8 +2683,8 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             }
         }
 
-        // On a metered fixed-IP proxy, each organisation is visited only when it is due (a minute's slack for cron jitter).
-        const due = everyMin ? orgs.filter((o: any) => !o.last_lenco_synced_at || Date.now() - Date.parse(o.last_lenco_synced_at) >= (everyMin - 1) * 60_000) : orgs;
+        // On a metered fixed-IP proxy, each organisation is visited only when it is due; quiet ones less often than busy ones.
+        const due = everyMin ? await dueForSync(orgs as any[], everyMin, hasRecentActivity) : orgs;
         if (due.length === 0) return res.json({ success: true, processed: 0, results: [] });
 
         // Blocked by Lenco's protection: don't try every organisation. One test every 15 minutes finds out when it lifts.
@@ -2716,7 +2717,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             // with it while there is plenty of time. Orgs with no marker yet must still do their first pass.
             if (Date.now() - SYNC_START_MS > 8_000) {
                 const early = await readSyncMarker(org.id);
-                if (early && Date.now() - early.fullAtMs > SYNC_FULL_PASS_MS) {
+                if (early && Date.now() - early.fullAtMs > fullPassEveryMs()) {
                     console.log(`[Lenco Sync] ${org.name}: full pass is due — deferring to the start of the next run.`);
                     continue;
                 }
@@ -2862,7 +2863,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             // Computed AFTER the balance-chain maths above, which needs neighbouring transactions.
             const syncNowMs = Date.now();
             const marker = await readSyncMarker(orgId);
-            const isFullPass = !marker || syncNowMs - marker.fullAtMs > SYNC_FULL_PASS_MS;
+            const isFullPass = !marker || syncNowMs - marker.fullAtMs > fullPassEveryMs();
             let windowStartMs: number | null = null;
             if (!isFullPass && marker) {
                 // Anchored to the last completed sync, NOT the newest transaction: an org whose last
