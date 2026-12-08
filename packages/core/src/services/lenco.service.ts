@@ -106,10 +106,11 @@ export const lencoService = {
      */
     initiateMobileMoneyCollection(params: {
         reference: string; amount: number; phone: string; operator: string; walletId: string;
-    }): Promise<{ success: boolean; data: { status: string } }> {
+    }, opts: { signal?: AbortSignal } = {}): Promise<{ success: boolean; data: { status: string } }> {
         return apiJson('/lenco/public-collection/mobile-money', {
             method: 'POST',
             body: JSON.stringify(params),
+            signal: opts.signal,
         });
     },
 
