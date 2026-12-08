@@ -5,7 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { usePersonalAccount } from './hooks/usePersonalAccount';
 import { onboardingService } from './services/onboarding.service';
 const Login = React.lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
-const Onboarding = React.lazy(() => import('./pages/Onboarding').then(m => ({ default: m.Onboarding })));
+const Onboarding = React.lazy(() => import('./pages/LegacyOnboarding').then(m => ({ default: m.Onboarding })));
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const MarketplaceListing = React.lazy(() => import('./pages/MarketplaceListing').then(m => ({ default: m.MarketplaceListing })));
 const MarketplaceOrders = React.lazy(() => import('./pages/MarketplaceOrders').then(m => ({ default: m.MarketplaceOrders })));
