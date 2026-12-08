@@ -8,6 +8,7 @@ import {
 } from 'core';
 import { StepFooter } from '../ui';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
+import { ClassifyList, classifyItemsFrom } from './ClassifyList';
 import { trackChecklistItemCompleted, trackTaskCompleted, trackTaskExtra, trackTaskStarted } from '../../../lib/onboardingAnalytics';
 
 /**
@@ -237,7 +238,7 @@ function useFindingsAndAccounts(onNothing: (hasAny: boolean, f: BusinessFindings
     const [accounts, setAccounts] = useState<Account[]>([]);
     useEffect(() => {
         Promise.all([onboardingService.getFindings(), accountService.getAll().catch(() => [] as Account[])])
-            .then(([findings, accts]) => { if (!onNothing(findings.transactions.length > 0, findings)) { setF(findings); setAccounts(accts); } })
+            .then(([findings, accts]) => { if (!onNothing(findings.transactions.length > 0 || (findings.captured?.length ?? 0) > 0, findings)) { setF(findings); setAccounts(accts); } })
             .catch(() => onNothing(false, { transactions: [], totalRecorded: 0, providers: [], bills: [], statementFound: false }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -247,70 +248,30 @@ function useFindingsAndAccounts(onNothing: (hasAny: boolean, f: BusinessFindings
 const Loading: React.FC<{ label: string }> = ({ label }) => <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> {label}</p>;
 
 const ConfirmCategories: React.FC<FormProps & { onNothingFound: () => void }> = ({ onDone, onError, onNothingFound, round }) => {
-    const { f, accounts } = useFindingsAndAccounts((hasAny) => { if (!hasAny) { onNothingFound(); return true; } return false; });
-    // Three per round; "one more" moves on to the next three.
-    const rows = useMemo(() => (f?.transactions ?? []).slice(round * 3, round * 3 + 3), [f, round]);
-    const [picks, setPicks] = useState<Record<string, string>>({});
-    const [checked, setChecked] = useState<Record<string, boolean>>({});
-    const [busy, setBusy] = useState(false);
-    useEffect(() => { setChecked({}); }, [round]);
+    const { f } = useFindingsAndAccounts((hasAny) => { if (!hasAny) { onNothingFound(); return true; } return false; });
+    // The invoices, payments and orders read from mail and chats, then recorded transactions; three per round.
+    const rows = useMemo(() => (f ? classifyItemsFrom(f) : []).slice(round * 3, round * 3 + 3), [f, round]);
 
-    if (!f) return <Loading label="Loading what we recorded…" />;
+    if (!f) return <Loading label="Loading what we found…" />;
     if (!rows.length) return <p className="text-sm text-gray-500">That’s everything we’ve found so far. New payments show up in your Cash Ledger as they arrive.</p>;
 
-    const options = (dir: 'in' | 'out') => accounts.filter((a) => a.is_active !== false && (dir === 'in' ? ['INCOME', 'EQUITY', 'LIABILITY'] : ['EXPENSE', 'EQUITY', 'ASSET', 'LIABILITY']).includes(a.type))
-        .sort((a, b) => Number((dir === 'in' ? a.type !== 'INCOME' : a.type !== 'EXPENSE')) - Number((dir === 'in' ? b.type !== 'INCOME' : b.type !== 'EXPENSE')) || a.name.localeCompare(b.name));
-    const allChecked = rows.every((r) => checked[r.id]);
-
-    const save = async () => {
-        setBusy(true); onError(null);
-        const changed: { id: string; from: string | null; to: string }[] = [];
-        try {
-            for (const r of rows) {
-                const to = picks[r.id];
-                if (to && to !== r.accountId) { await cashbookService.setEntryAccount(r.id, to); changed.push({ id: r.id, from: r.accountId ?? null, to }); }
-            }
-            const nameOf = (id?: string | null) => accounts.find((a) => a.id === id)?.name;
-            onDone({
-                line: rows.map((r) => `${r.description.slice(0, 28)} → ${nameOf(picks[r.id] ?? r.accountId) ?? r.bookedTo ?? 'Uncategorised'}`).join(' · '),
-                undo: changed.length && changed.every((c) => c.from)
-                    ? async () => { for (const c of changed) await cashbookService.setEntryAccount(c.id, c.from as string); }
-                    : undefined,
-            });
-        } catch (e: any) { onError(errMsg(e, 'Could not save those categories.')); }
-        setBusy(false);
-    };
-
     return (
-        <>
-            <p className="mb-3 text-[13px] text-gray-500">Tick each one that’s right, or pick the right category.</p>
-            <div className="divide-y divide-[#F0F1F5]">
-                {rows.map((r) => {
-                    const opts = options(r.direction);
-                    return (
-                        <div key={r.id} className="flex flex-wrap items-center gap-3 py-3">
-                            <button type="button" role="checkbox" aria-checked={!!checked[r.id]} aria-label={`${r.description} is right`} onClick={() => setChecked((c) => ({ ...c, [r.id]: !c[r.id] }))}>
-                                <AnimatedCheckbox checked={!!checked[r.id]} />
-                            </button>
-                            <div className="min-w-[9rem] flex-1">
-                                <p className="truncate text-[14px] font-medium text-gray-900">{r.description}</p>
-                                <p className="mw-font-dmsans text-[12px] text-gray-500">{new Date(r.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · <span className={r.direction === 'in' ? 'text-green-700' : ''}>{r.direction === 'in' ? '+' : '−'}{kw(r.amount)}</span></p>
-                            </div>
-                            <select aria-label={`Category for ${r.description}`} value={picks[r.id] ?? r.accountId ?? ''}
-                                onChange={(e) => { setPicks((p) => ({ ...p, [r.id]: e.target.value })); setChecked((c) => ({ ...c, [r.id]: true })); }}
-                                className="max-w-[13rem] rounded-xl border border-[#ECEDF1] bg-white px-3 py-2 text-sm focus:border-black focus:outline-none">
-                                {!r.accountId && <option value="">{r.bookedTo || 'Uncategorised'}</option>}
-                                {r.accountId && !opts.some((o) => o.id === r.accountId) && <option value={r.accountId}>{r.bookedTo || 'Current category'}</option>}
-                                {opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                            </select>
-                        </div>
-                    );
-                })}
-            </div>
-            <button type="button" disabled={busy || !allChecked} onClick={save} className={`${pillBlack} mt-4`}>
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {allChecked ? 'Save' : `Tick all ${rows.length} to save`}
-            </button>
-        </>
+        <ClassifyList
+            key={round}
+            items={rows}
+            onError={onError}
+            onSaved={(saved) => {
+                // A recorded transaction can go back to the category it had; a learned category stays learned.
+                const was = (id: string) => f.transactions.find((t) => `e:${t.id}` === id)?.accountId ?? null;
+                const entries = saved.filter((x) => x.item.kind === 'entry');
+                onDone({
+                    line: saved.map((x) => `${x.item.title.slice(0, 28)} → ${x.accountName || 'Categorised'}`).join(' · '),
+                    undo: entries.length && entries.length === saved.length && entries.every((x) => was(x.item.id))
+                        ? async () => { for (const x of entries) await cashbookService.setEntryAccount(x.item.id.slice(2), was(x.item.id) as string); }
+                        : undefined,
+                });
+            }}
+        />
     );
 };
 

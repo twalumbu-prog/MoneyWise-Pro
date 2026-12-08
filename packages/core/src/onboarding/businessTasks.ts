@@ -161,7 +161,8 @@ export function onboardingTasks(a: BusinessAnswers, facts: TaskFacts): Partial<R
         (k === 'send_invoice' && a.paymentMethods.includes('credit') ? 0.5 : 0)
         + (k === 'payment_link' && (a.paymentMethods.includes('mobile_money') || a.paymentMethods.includes('card')) ? 0.25 : 0));
     if (paid) out.paid = paid;
-    const control = best(['approve_request', 'add_employee']);
+    // The spending-request task (approve_request) is no longer offered in onboarding; anyone who started it keeps it.
+    const control = best(['add_employee']);
     if (control) out.control = control;
     return out;
 }

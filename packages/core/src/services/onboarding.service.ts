@@ -237,6 +237,8 @@ export interface PageProfile {
     email: string | null; about: string | null; city: string | null; country: string | null; street: string | null;
 }
 
+export interface ClassifyPreviewResult { id: string; accountId: string | null; accountName: string | null; confidence: number; reasoning: string | null; method: string | null }
+
 export interface BusinessFindings {
     transactions: { id: string; date: string; description: string; amount: number; direction: 'in' | 'out'; bookedTo: string | null; accountId?: string | null }[];
     totalRecorded: number;
@@ -307,6 +309,18 @@ export const onboardingService = {
     /** "Here's what we found": what the connected sources have recorded so far. */
     async getFindings(): Promise<BusinessFindings> {
         return (await apiFetch('/onboarding/business/findings')).json();
+    },
+    /** The AI's category for each found payment (the Wallets classifier), without saving anything. */
+    async classifyPreview(items: { id: string; description: string; amount: number; direction: 'in' | 'out' | null }[]): Promise<ClassifyPreviewResult[]> {
+        const r = await apiFetch('/onboarding/business/classify-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+        if (!r.ok) throw new Error('Could not classify those payments.');
+        return (await r.json()).results ?? [];
+    },
+    /** Remember the categories the owner chose, so the next payment like each one is categorised on its own. */
+    async classifyConfirm(items: { description: string; accountId: string }[]): Promise<number> {
+        const r = await apiFetch('/onboarding/business/classify-confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+        if (!r.ok) throw new Error('Could not save those categories.');
+        return (await r.json()).learned ?? 0;
     },
     /** A quick sample from every newly connected source (a few seconds), then the findings. The full sync continues in the background. */
     async firstLook(): Promise<BusinessFindings> {

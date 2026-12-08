@@ -15,7 +15,7 @@ import {
 } from '../controllers/onboarding.controller';
 import { getWalkthroughProgress } from '../controllers/walkthrough.controller';
 import {
-    getPageProfile, usePagePicture, getFindings, postFirstLook, postImport, deleteImport, putApprovalRule, postStoreShared, getSummary, getGettingStarted,
+    getPageProfile, usePagePicture, getFindings, postFirstLook, postClassifyPreview, postClassifyConfirm, postImport, deleteImport, putApprovalRule, postStoreShared, getSummary, getGettingStarted,
 } from '../controllers/businessActivation.controller';
 import {
     getPersonalMoney, savePersonalAccount, deletePersonalAccount, savePersonalHolding, deletePersonalHolding, getGmailFindings,
@@ -39,6 +39,8 @@ router.get('/business/page-profile', getPageProfile);
 router.post('/business/page-profile/use-picture', usePagePicture);
 router.get('/business/findings', getFindings);
 router.post('/business/first-look', postFirstLook);
+router.post('/business/classify-preview', postClassifyPreview);
+router.post('/business/classify-confirm', postClassifyConfirm);
 router.post('/business/imports', postImport);
 router.delete('/business/imports/:batch', deleteImport);
 router.put('/business/approval-rule', putApprovalRule);

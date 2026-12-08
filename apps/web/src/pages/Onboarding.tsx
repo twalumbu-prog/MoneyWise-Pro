@@ -334,7 +334,7 @@ export const Onboarding: React.FC = () => {
             body = <StepStoreShare businessName={state.organization.name} onBack={onBack} saving={saving} onSave={(d) => record('store_share', d.shared.length ? 'done' : 'skipped', d)} />;
             break;
         case 'recurring':
-            body = <StepRecurring answers={answers} industries={profile?.industries || []} onBack={onBack} saving={saving} onSave={(d) => record('recurring', d.added ? 'done' : 'skipped', d)} />;
+            body = <StepRecurring answers={answers} industries={profile?.industries || []} foundBills={Array.isArray((steps.first_findings?.data as any)?.billKeys) ? (steps.first_findings?.data as any).billKeys : undefined} onBack={onBack} saving={saving} onSave={(d) => record('recurring', d.added ? 'done' : 'skipped', d)} />;
             break;
         case 'team':
             body = <StepTeam onBack={onBack} saving={saving} onSave={(d) => record('team', d.invited > 0 || d.approvalAbove ? 'done' : 'skipped', d)} />;

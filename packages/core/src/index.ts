@@ -150,7 +150,7 @@ export type {
     BusinessStepKey, BusinessChapter, BusinessStepState, BusinessStepRecord, BusinessStepsMap, BusinessStepDef, ChoiceOption as BusinessChoiceOption,
     BusinessAnswers, BusinessFocus,
 } from './onboarding/businessSteps';
-export type { OnboardingProgress, BusinessProfile, OnboardingState, PlSection, CoaAccount, WalletStatus, PageProfile, BusinessFindings, RecordKind, RecordImportResult, GettingStarted } from './services/onboarding.service';
+export type { OnboardingProgress, BusinessProfile, OnboardingState, PlSection, CoaAccount, WalletStatus, PageProfile, BusinessFindings, ClassifyPreviewResult, RecordKind, RecordImportResult, GettingStarted } from './services/onboarding.service';
 
 export { organizationService } from './services/organization.service';
 export type { Organization } from './services/organization.service';

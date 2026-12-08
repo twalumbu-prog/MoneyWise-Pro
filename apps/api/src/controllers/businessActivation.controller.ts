@@ -7,6 +7,7 @@ import {
 } from '../services/businessOnboarding/activation';
 import { importRecords, undoImport, ImportError } from '../services/businessOnboarding/recordsImport';
 import { firstLook } from '../services/businessOnboarding/firstLook';
+import { classifyPreview, confirmCategories } from '../services/businessOnboarding/classifyPreview';
 
 /**
  * Business onboarding v2 — the parts after the questions: Facebook pre-fill, "here's what we found", record imports,
@@ -76,6 +77,18 @@ export const postFirstLook = async (req: any, res: Response) => {
         const look = await firstLook(orgId);
         res.json({ ...(await businessFindings(orgId)), look });
     } catch (e) { fail(res, e, 'take a first look at your sources'); }
+};
+
+/** POST /onboarding/business/classify-preview { items } — the AI's category for each found payment; nothing is saved. */
+export const postClassifyPreview = async (req: any, res: Response) => {
+    const orgId = orgOf(req, res); if (!orgId) return;
+    try { res.json({ results: await classifyPreview(orgId, req.body?.items) }); } catch (e) { fail(res, e, 'classify those payments'); }
+};
+
+/** POST /onboarding/business/classify-confirm { items: [{ description, accountId }] } — remember the chosen categories. */
+export const postClassifyConfirm = async (req: any, res: Response) => {
+    const orgId = orgOf(req, res); if (!orgId) return;
+    try { res.json({ learned: await confirmCategories(orgId, req.body?.items) }); } catch (e) { fail(res, e, 'save those categories'); }
 };
 
 /** POST /onboarding/business/imports { kind, rows, mapping?, commit? } — preview (default) or commit an import. */

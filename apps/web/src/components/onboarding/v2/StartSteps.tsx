@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Facebook, Loader2, Upload, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Copy, ExternalLink, Facebook, Loader2, Upload, Sparkles } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
     apiJson, onboardingService, organizationService, scheduleService, recurringSuggestions, isPlaceholderBusinessName, BUSINESS_REFERRAL_SOURCES,
@@ -10,6 +10,8 @@ import { StepFooter } from '../ui';
 import { ChoiceList, SectionLabel } from './OnboardingShell';
 import { INDUSTRIES } from '../constants';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
+import { BankAvatar } from '../../BankSelect';
+import { ClassifyList, classifyItemsFrom } from './ClassifyList';
 import { PagePicker, QuickConnectButton, useQuickConnect } from './QuickConnectButton';
 import { trackDataSourceConnected, trackStoreLinkShared, trackChecklistItemCompleted } from '../../../lib/onboardingAnalytics';
 
@@ -195,17 +197,28 @@ const sourceLine = (s: FoundSource) => {
     if (s.kind === 'whatsapp' && s.items === 0) return 'Connected · new chats are recorded as they arrive';
     return `Up to date · ${items}`;
 };
+const PROVIDER_LOGO: Record<string, React.ReactNode> = {
+    AIRTEL: <img src="/integration-logos/airtel.svg" alt="" className="h-7 w-7 shrink-0 object-contain" />,
+    MTN: <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#FFCB05]"><img src="/integration-logos/mtn.svg" alt="" className="h-auto w-5" /></span>,
+    ZAMTEL: <img src="/integration-logos/zamtel.png" alt="" className="h-7 w-7 shrink-0 object-contain" />,
+};
+const CADENCE_LABEL: Record<string, string> = { WEEKLY: 'Every week', BIWEEKLY: 'Every two weeks', MONTHLY: 'Every month', QUARTERLY: 'Every quarter', YEARLY: 'Every year' };
 /** How long the page keeps checking for the background sync (every 5 s). */
 const WATCH_MS = 3 * 60_000;
 
 export const StepFirstFindings: React.FC<{
-    onSave: (data: { transactions: number; bills: number; captured?: number; contacts?: number }) => void;
+    onSave: (data: { transactions: number; bills: number; captured?: number; contacts?: number; banks?: string[]; billKeys?: string[] }) => void;
     onBack?: () => void;
     saving: boolean;
 }> = ({ onSave, onBack, saving }) => {
     const [f, setF] = useState<BusinessFindings | null>(null);
     const [error, setError] = useState(false);
     const [watching, setWatching] = useState(true);
+    const [open, setOpen] = useState<'payments' | 'contacts' | 'banks' | 'bills' | null>(null);
+    const [classifyError, setClassifyError] = useState<string | null>(null);
+    // Everything found starts ticked; unticked banks and bills are left out.
+    const [excluded, setExcluded] = useState<{ banks: string[]; bills: string[] }>({ banks: [], bills: [] });
+    const toggle = (k: 'banks' | 'bills', v: string) => setExcluded((e) => ({ ...e, [k]: e[k].includes(v) ? e[k].filter((x) => x !== v) : [...e[k], v] }));
 
     // A quick first look (a few seconds) shows something straight away; then keep checking while the rest syncs.
     useEffect(() => {
@@ -229,6 +242,12 @@ export const StepFirstFindings: React.FC<{
     const contacts = f?.contacts ?? [];
     const sources = f?.sources ?? [];
     const syncing = watching && sources.some((x) => x.state === 'looking' || x.state === 'syncing');
+    const tiles = f ? [
+        { k: 'payments' as const, n: f.totalRecorded + captured.length, l: 'payments and orders found' },
+        { k: 'contacts' as const, n: contacts.length, l: 'customers and suppliers' },
+        { k: 'banks' as const, n: f.providers.length, l: 'banks and networks' },
+        { k: 'bills' as const, n: f.bills.length, l: 'regular payments' },
+    ] : [];
     const empty = f && f.totalRecorded === 0 && captured.length === 0 && contacts.length === 0 && f.providers.length === 0 && f.bills.length === 0;
 
     return (
@@ -272,58 +291,84 @@ export const StepFirstFindings: React.FC<{
                     )}
 
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        {[
-                            { n: f.totalRecorded + captured.length, l: 'payments and orders found' },
-                            { n: contacts.length, l: 'customers and suppliers' },
-                            { n: f.providers.length, l: 'banks and networks' },
-                            { n: f.bills.length, l: 'regular payments' },
-                        ].map((x) => (
-                            <div key={x.l} className={`${card} p-4`}>
-                                <p className="text-2xl font-bold text-gray-900">{x.n}</p>
-                                <p className="mw-font-dmsans text-[12px] leading-4 text-gray-500">{x.l}</p>
-                            </div>
-                        ))}
+                        {tiles.map((x) => {
+                            const on = open === x.k;
+                            return (
+                                <button
+                                    key={x.k}
+                                    type="button"
+                                    disabled={x.n === 0}
+                                    aria-expanded={on}
+                                    onClick={() => setOpen(on ? null : x.k)}
+                                    className={`group ${card} flex flex-col p-4 text-left transition-colors disabled:cursor-default ${on ? 'border-black' : 'hover:border-gray-300 disabled:hover:border-[#ECEDF1]'}`}
+                                >
+                                    <p className="text-2xl font-bold text-gray-900">{x.n}</p>
+                                    {x.n > 0 && <span className="mt-1 self-start rounded-full bg-[#0B57D0] px-2.5 py-0.5 text-[11px] font-semibold text-white">New</span>}
+                                    <p className="mw-font-dmsans mt-1.5 flex-1 text-[12px] leading-4 text-gray-500">{x.l}</p>
+                                    <span className={`mt-3 inline-flex items-center gap-1 self-start rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors group-disabled:opacity-40 ${on ? 'bg-black text-white' : 'bg-[#F0F1F5] text-gray-900 group-hover:bg-[#E6E8EE] group-disabled:bg-[#F0F1F5]'}`}>
+                                        {on ? 'Hide' : 'View'} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${on ? 'rotate-180' : ''}`} />
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
 
-                    {(captured.length > 0 || f.transactions.length > 0) && (
+                    {open === 'payments' && (
+                        <div className="space-y-3">
+                            <ClassifyList items={classifyItemsFrom(f)} onError={setClassifyError} />
+                            {classifyError && <p className="text-[13px] font-medium text-red-600">{classifyError}</p>}
+                            {f.totalRecorded > f.transactions.length && (
+                                <p className="mw-font-dmsans text-[12.5px] text-gray-500">
+                                    And {f.totalRecorded - f.transactions.length} more in your <a href="/cashbook" target="_blank" rel="noreferrer" className="font-medium text-gray-900 underline">Cash Ledger</a>.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {open === 'contacts' && (
                         <div className={`${card} divide-y divide-[#F0F1F5]`}>
-                            {captured.slice(0, 5).map((t) => (
-                                <div key={t.id} className="flex items-center gap-3 px-4 py-3">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[14px] font-medium text-gray-900">{t.summary}</p>
-                                        <p className="mw-font-dmsans truncate text-[12px] text-gray-500">
-                                            {new Date(t.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · {t.source}{t.counterparty ? ` · ${t.counterparty}` : ''}
-                                        </p>
-                                    </div>
-                                    {t.amount != null && <p className={`text-[14px] font-bold ${t.direction === 'in' ? 'text-green-700' : 'text-gray-900'}`}>{t.direction === 'in' ? '+' : t.direction === 'out' ? '−' : ''}{kw(t.amount)}</p>}
-                                </div>
-                            ))}
-                            {f.transactions.slice(0, Math.max(0, 6 - Math.min(5, captured.length))).map((t) => (
-                                <div key={t.id} className="flex items-center gap-3 px-4 py-3">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[14px] font-medium text-gray-900">{t.description}</p>
-                                        <p className="mw-font-dmsans text-[12px] text-gray-500">{new Date(t.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{t.bookedTo ? ` · ${t.bookedTo}` : ''}</p>
-                                    </div>
-                                    <p className={`text-[14px] font-bold ${t.direction === 'in' ? 'text-green-700' : 'text-gray-900'}`}>{t.direction === 'in' ? '+' : '−'}{kw(t.amount)}</p>
+                            {contacts.map((c) => (
+                                <div key={c.name} className="flex items-center gap-3 px-4 py-3">
+                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4F5F7] text-[12px] font-bold text-gray-700">{c.name.slice(0, 1).toUpperCase()}</span>
+                                    <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-gray-900">{c.name}</p>
+                                    <span className="mw-font-dmsans shrink-0 text-[12px] text-gray-500">{c.role === 'contact' ? '' : `${c.role[0].toUpperCase()}${c.role.slice(1)} · `}{c.source}</span>
                                 </div>
                             ))}
                         </div>
                     )}
 
-                    {contacts.length > 0 && (
-                        <div>
-                            <p className="mb-2 text-[13px] font-semibold text-gray-900">People we found</p>
-                            <div className="flex flex-wrap gap-1.5">
-                                {contacts.map((c) => (
-                                    <span key={c.name} className="mw-font-dmsans rounded-full border border-[#ECEDF1] bg-white px-3 py-1 text-[12.5px] text-gray-700">
-                                        {c.name} <span className="text-gray-400">· {c.role === 'contact' ? c.source : `${c.role}, ${c.source}`}</span>
-                                    </span>
-                                ))}
-                            </div>
+                    {open === 'banks' && (
+                        <div className={`${card} divide-y divide-[#F0F1F5]`}>
+                            {f.providers.map((p) => {
+                                const on = !excluded.banks.includes(p.code);
+                                return (
+                                    <button key={p.code} type="button" role="checkbox" aria-checked={on} onClick={() => toggle('banks', p.code)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[#FAFAFB]">
+                                        <AnimatedCheckbox checked={on} />
+                                        {PROVIDER_LOGO[p.code] ?? <BankAvatar name={p.name} size={28} />}
+                                        <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-gray-900">{p.name}</p>
+                                        <span className="mw-font-dmsans shrink-0 text-[12px] text-gray-500">Seen in your mailbox</span>
+                                    </button>
+                                );
+                            })}
+                            <p className="mw-font-dmsans px-4 py-2.5 text-[12px] text-gray-400">Untick any you don’t use for the business.</p>
                         </div>
                     )}
 
-                    {f.providers.length > 0 && <p className="mw-font-dmsans text-[13px] text-gray-500">From your mailbox: {f.providers.map((p) => p.name).join(', ')}.</p>}
+                    {open === 'bills' && (
+                        <div className={`${card} divide-y divide-[#F0F1F5]`}>
+                            {f.bills.map((b) => (
+                                <button key={b.key} type="button" role="checkbox" aria-checked={!excluded.bills.includes(b.key)} onClick={() => toggle('bills', b.key)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[#FAFAFB]">
+                                    <AnimatedCheckbox checked={!excluded.bills.includes(b.key)} />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[14px] font-medium text-gray-900">{b.title}</p>
+                                        <p className="mw-font-dmsans text-[12px] text-gray-500">{CADENCE_LABEL[b.cadence] ?? b.cadence}</p>
+                                    </div>
+                                    {b.amount > 0 && <p className="text-[14px] font-bold text-gray-900">{kw(b.amount)}</p>}
+                                </button>
+                            ))}
+                            <p className="mw-font-dmsans px-4 py-2.5 text-[12px] text-gray-400">Ticked ones are suggested when you set up your regular payments.</p>
+                        </div>
+                    )}
                     {empty && (
                         <div className={`${card} p-5`}>
                             <p className="flex items-center gap-2 text-[15px] font-bold text-gray-900">{syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {syncing ? 'Still syncing…' : 'Nothing yet — that’s normal'}</p>
@@ -339,7 +384,11 @@ export const StepFirstFindings: React.FC<{
             <StepFooter
                 onBack={onBack}
                 loading={saving}
-                onContinue={() => onSave({ transactions: f?.totalRecorded ?? 0, bills: f?.bills.length ?? 0, captured: captured.length, contacts: contacts.length })}
+                onContinue={() => onSave({
+                    transactions: f?.totalRecorded ?? 0, bills: f?.bills.length ?? 0, captured: captured.length, contacts: contacts.length,
+                    banks: (f?.providers ?? []).map((p) => p.code).filter((c) => !excluded.banks.includes(c)),
+                    billKeys: (f?.bills ?? []).map((b) => b.key).filter((k) => !excluded.bills.includes(k)),
+                })}
             />
         </>
     );
@@ -376,7 +425,7 @@ export const StepStoreShare: React.FC<{
                 <div className={`${card} flex flex-col items-center gap-5 p-6 sm:flex-row sm:items-start`}>
                     <div className="rounded-2xl bg-white p-2 ring-1 ring-black/5"><QRCodeSVG value={url} size={132} /></div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-semibold uppercase tracking-wide text-gray-400">Your store</p>
+                        <p className="text-[13px] font-semibold uppercase tracking-wide text-gray-400">Your Store and Catalogue</p>
                         <p className="mt-1 break-all text-[15px] font-bold text-gray-900">{url}</p>
                         <div className="mt-4 flex flex-wrap gap-2">
                             <button type="button" className={pillBlack} onClick={() => { void navigator.clipboard?.writeText(url); mark('copy'); }}>
@@ -405,10 +454,12 @@ const CADENCES = [{ k: 'WEEKLY', l: 'Weekly' }, { k: 'MONTHLY', l: 'Monthly' }, 
 export const StepRecurring: React.FC<{
     answers: BusinessAnswers;
     industries: string[];
+    /** The regular payments ticked on "Here's what we found"; undefined when that step wasn't shown. */
+    foundBills?: string[];
     onSave: (data: { added: number; titles: string[] }) => void;
     onBack?: () => void;
     saving: boolean;
-}> = ({ answers, industries, onSave, onBack, saving }) => {
+}> = ({ answers, industries, foundBills, onSave, onBack, saving }) => {
     const templates = useMemo<RecurringTemplate[]>(() => recurringSuggestions(industries, answers), [industries, answers]);
     const [rows, setRows] = useState<BillRow[]>(() => templates.map((t) => ({ key: t.key, title: t.title, amount: '', cadence: t.cadence, category: t.category, on: false })));
     const [dueDate, setDueDate] = useState(firstOfNextMonth());
@@ -419,7 +470,7 @@ export const StepRecurring: React.FC<{
     useEffect(() => {
         apiJson<{ suggestions: { key: string; title: string; amount: number; cadence: string }[] }>('/schedules/suggestions')
             .then(({ suggestions }) => setRows((r) => [
-                ...suggestions.slice(0, 5).map((s) => ({ key: `hist:${s.key}`, title: s.title, amount: String(s.amount), cadence: s.cadence, category: 'GENERAL_EXPENSES', on: true, fromHistory: true })),
+                ...suggestions.slice(0, 5).map((s) => ({ key: `hist:${s.key}`, title: s.title, amount: String(s.amount), cadence: s.cadence, category: 'GENERAL_EXPENSES', on: !foundBills || foundBills.includes(s.key), fromHistory: true })),
                 ...r,
             ]))
             .catch(() => undefined);

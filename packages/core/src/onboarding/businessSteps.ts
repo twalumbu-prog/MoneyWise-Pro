@@ -35,7 +35,7 @@ export const BUSINESS_CHAPTERS: Record<BusinessChapter, string> = {
     connect: 'Connect your accounts',
     profile: 'Your profile',
     money: 'Your records and books',
-    store: 'Your store',
+    store: 'Your Store and Catalogue',
     machine: 'Your money machine',
     start: 'Get started',
 };
@@ -198,8 +198,8 @@ export const BUSINESS_STEPS: Record<BusinessStepKey, BusinessStepDef> = {
     },
     task_control: {
         key: 'task_control', chapter: 'machine', required: false,
-        title: 'Try it: staying in control',
-        subtitle: 'One quick, real task, so you see how MoneyWise keeps spending in check.',
+        title: 'Try it: getting payday ready',
+        subtitle: 'One quick, real task, so you see how MoneyWise handles your team’s pay.',
         help: 'Nothing is paid out. You can change or remove what you add here at any time.',
     },
     first_win: {
@@ -491,7 +491,9 @@ export function businessFlow(steps: BusinessStepsMap): BusinessStepKey[] {
  * swaps a task someone has started; otherwise "here's what we found" says whether there is anything to check.
  */
 export function tasksForSteps(steps: BusinessStepsMap) {
-    const findings = Number((steps.first_findings?.data as Record<string, unknown> | undefined)?.transactions ?? 0);
+    const fd = (steps.first_findings?.data ?? {}) as Record<string, unknown>;
+    // Payments booked, or payments and orders read in mail and chats: either gives "Try it in your books" something to classify.
+    const findings = Number(fd.transactions ?? 0) + Number(fd.captured ?? 0);
     const t = onboardingTasks(answersFromSteps(steps), { hasFindings: findings > 0 });
     const saved = (k: 'task_books' | 'task_paid' | 'task_control') => str((steps[k]?.data as Record<string, unknown> | undefined)?.task);
     return {
