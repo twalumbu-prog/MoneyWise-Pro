@@ -33,6 +33,7 @@ import { getVercelLogs } from '../controllers/admin.logs.controller';
 import { getLedgerAudit, healLedger } from '../controllers/admin.ledger.controller';
 import { getCronHealth } from '../controllers/cron.controller';
 import { adminAds, adminApprove, adminReject } from '../controllers/marketplaceAds.controller';
+import { attachWhatsAppNumber } from '../controllers/admin.messaging.controller';
 
 const router = Router();
 
@@ -64,6 +65,9 @@ router.get('/analytics/payment-links/attempts', getPaymentLinkAttemptsHandler);
 router.put('/analytics/posthog-key', setPostHogKeyHandler);
 
 router.get('/logs', getVercelLogs);
+
+// WhatsApp numbers Embedded Signup can't offer (e.g. the app's developer test number) attached with a system-user token
+router.post('/messaging/whatsapp-attach', attachWhatsAppNumber);
 
 // MoneyWise Ads: review the Marketplace ads sellers have paid for
 router.get('/ads', adminAds);
