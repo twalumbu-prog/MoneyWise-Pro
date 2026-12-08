@@ -458,7 +458,7 @@ export async function openRouterComplete(
         const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...OR_HEADERS },
-            body: JSON.stringify({ model, messages, temperature: 0.2, ...(opts.jsonObject ? { response_format: { type: 'json_object' } } : {}) }),
+            body: JSON.stringify({ model, messages, temperature: 0.2, ...(opts.jsonObject ? { response_format: { type: 'json_object' }, max_tokens: 1500 } : {}) }),
             signal: controller.signal as any,
         });
         if (!resp.ok) throw new Error(`OpenRouter ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
@@ -466,8 +466,30 @@ export async function openRouterComplete(
         const text = data.choices?.[0]?.message?.content;
         recordLlm(data, { provider: 'OpenRouter', model, kind: 'llm_chat' });
         if (!text) throw new Error('OpenRouter: empty response');
-        return String(text);
+        return opts.jsonObject ? firstJsonObject(String(text)) : String(text);
     } finally {
         clearTimeout(timer);
     }
+}
+
+/**
+ * Some models (seen with gemini-2.5-flash-lite, Dec 2026) finish a valid JSON object and then keep emitting fragments
+ * like `enge"}`, so JSON.parse on the whole reply fails. Returns the first complete top-level object (string-aware brace
+ * matching), or the reply unchanged when there is none, so callers' own parse/validation still decides.
+ */
+export function firstJsonObject(text: string): string {
+    const start = text.indexOf('{');
+    if (start < 0) return text;
+    let depth = 0, inString = false, escaped = false;
+    for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+        } else if (ch === '"') inString = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) return text.slice(start, i + 1);
+    }
+    return text;
 }
