@@ -7,7 +7,7 @@ import { Loader2, ArrowLeft, Delete, Check, AlertCircle, ChevronDown, BadgeCheck
 // QuickPay carries no MoneyWise platform fee; we surface Lenco's own 1%
 // network fee so the displayed total matches the USSD deduction exactly.
 import { PaymentWaitingScreen, PaymentPhase } from '../components/PaymentWaitingScreen';
-import { savePendingPayment, loadPendingPayment, clearPendingPayment } from '../lib/paymentRecovery';
+import { savePendingPayment, loadPendingPayment, clearPendingPayment, initiateMobileMoneyCollection } from '../lib/paymentRecovery';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -477,15 +477,13 @@ export const QuickPay: React.FC = () => {
                 referralCode: new URLSearchParams(window.location.search).get('ref') || undefined,
             });
 
-            const initRes = await axios.post(`${API_URL}/lenco/public-collection/mobile-money`, {
+            const { status } = await initiateMobileMoneyCollection(API_URL, {
                 reference: ref,
                 amount: totalPayable,
                 phone: checkoutPhone,
                 operator,
                 walletId: wallet.id,
             });
-
-            const status = initRes.data?.data?.status;
             if (status !== 'pay-offline' && status !== 'pending' && status !== 'successful') {
                 throw new Error(`Payment could not be started (status: ${status || 'unknown'}). Please try again.`);
             }

@@ -1,3 +1,5 @@
+import axios from 'axios';
+
 /**
  * Client-side recovery for in-flight mobile money collections.
  *
@@ -56,5 +58,32 @@ export function clearPendingPayment(): void {
         localStorage.removeItem(KEY);
     } catch {
         /* no-op */
+    }
+}
+
+/** The server waits up to 25 s on Lenco plus an 8 s re-check; past this the answer is lost, not late. */
+const INITIATE_TIMEOUT_MS = 45_000;
+
+/**
+ * Starts the server-side mobile money collection. If the reply never arrives (dropped connection,
+ * timeout, or a gateway error page instead of our API), the charge may already exist and the PIN
+ * prompt may already be on the payer's phone — on phones the prompt (a USSD push) often cuts mobile
+ * data for a moment, losing this very reply. That is "outcome unknown", not "failed": it resolves
+ * as `pending` so the checkout watches the reference (the poller confirms, declines or times out).
+ * A JSON error from our API is a real answer and still throws.
+ */
+export async function initiateMobileMoneyCollection(
+    apiUrl: string,
+    body: { reference: string; amount: number; phone: string; operator: string; walletId: string },
+): Promise<{ status: string; outcomeUnknown?: boolean }> {
+    try {
+        const res = await axios.post(`${apiUrl}/lenco/public-collection/mobile-money`, body, { timeout: INITIATE_TIMEOUT_MS });
+        return { status: res.data?.data?.status };
+    } catch (err: any) {
+        const status = Number(err?.response?.status);
+        if (!status || status === 502 || status === 503 || status === 504) {
+            return { status: 'pending', outcomeUnknown: true };
+        }
+        throw err;
     }
 }

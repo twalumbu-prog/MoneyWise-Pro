@@ -25,7 +25,7 @@ import { CheckoutErrorInfo, diagnoseCheckoutError } from '../utils/checkoutError
 import { PaymentWaitingScreen, PaymentPhase } from '../components/PaymentWaitingScreen';
 import { isValidZambiaMobile, normalizeZambiaPhone } from '../lib/zambiaPhone';
 import { StoreMoneyWisePay } from '../components/StoreMoneyWisePay';
-import { savePendingPayment, loadPendingPayment, clearPendingPayment } from '../lib/paymentRecovery';
+import { savePendingPayment, loadPendingPayment, clearPendingPayment, initiateMobileMoneyCollection } from '../lib/paymentRecovery';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -627,15 +627,13 @@ export const PublicPaymentLink: React.FC<{ tokenOverride?: string }> = ({ tokenO
             });
 
             // 2. Initiate the collection server-side (gross = subtotal + platform fee).
-            const initRes = await axios.post(`${API_URL}/lenco/public-collection/mobile-money`, {
+            const { status } = await initiateMobileMoneyCollection(API_URL, {
                 reference: ref,
                 amount: totalPayable,
                 phone,
                 operator,
                 walletId: ctx.wallet.id,
             });
-
-            const status = initRes.data?.data?.status;
             if (status !== 'pay-offline' && status !== 'pending' && status !== 'successful') {
                 throw new Error(`Payment could not be started (status: ${status || 'unknown'}). Please try again.`);
             }
