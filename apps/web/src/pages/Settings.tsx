@@ -26,7 +26,6 @@ import {
     Code2,
     Landmark,
     CheckCircle2,
-    Smartphone,
     ScanLine
 } from 'lucide-react';
 import { GeneralSettings } from '../components/settings/GeneralSettings';
@@ -68,7 +67,12 @@ export const Settings: React.FC = () => {
         staleTime: 60_000,
     });
 
-    const [activeIntegration, setActiveIntegration] = useState<'quickbooks' | 'sage' | 'lenco' | 'masterfees' | 'meta' | 'gmail' | 'lipila' | 'momo' | 'capture' | null>(null);
+    type IntegrationKey = 'quickbooks' | 'sage' | 'lenco' | 'masterfees' | 'meta' | 'gmail' | 'lipila' | 'momo' | 'capture';
+    // ?tab=integrations&open=gmail opens that integration's card directly (used by onboarding's "Connect" buttons).
+    const [activeIntegration, setActiveIntegration] = useState<IntegrationKey | null>(() => {
+        const open = searchParams.get('open');
+        return open && ['quickbooks', 'sage', 'lenco', 'masterfees', 'meta', 'gmail', 'lipila', 'momo', 'capture'].includes(open) ? open as IntegrationKey : null;
+    });
     const { userRole } = useAuth();
     // Card payments through Lipila are switched on business by business, so the card only shows for those that have it.
     const lipilaAvailable = useQuery({ queryKey: ['lipila', 'available'], queryFn: () => apiJson<{ available?: boolean; configured?: boolean }>('/lipila/settings'), staleTime: 300_000, retry: false });
@@ -280,9 +284,7 @@ export const Settings: React.FC = () => {
                                                             onClick={() => setActiveIntegration('momo')}
                                                             className="relative flex flex-col items-start p-6 bg-white border border-gray-200 rounded-2xl shadow-sm hover:shadow-md hover:border-brand-navy/30 transition-all text-left group"
                                                         >
-                                                            <div className="h-12 w-12 bg-brand-navy rounded-xl flex items-center justify-center text-white mb-4 group-hover:scale-105 transition-transform shadow-sm">
-                                                                <Smartphone className="h-6 w-6" />
-                                                            </div>
+                                                            <IntegrationLogo name="moneywise_app" className="mb-4 group-hover:scale-105 transition-transform" />
                                                             <h4 className="text-base font-bold text-gray-900 mb-1">Mobile Money &amp; SMS</h4>
                                                             <p className="text-sm text-gray-500">Review messages your phone captures and how they are booked</p>
                                                         </button>

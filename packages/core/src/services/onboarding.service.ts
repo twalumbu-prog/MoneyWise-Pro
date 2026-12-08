@@ -1,6 +1,7 @@
 import { apiFetch } from '../api/apiFetch';
 import { ApiError } from '../api/ApiError';
 import type { PersonalStepKey, PersonalStepState, PersonalStepsMap, BillCadence, BillCategory } from '../onboarding/personalSteps';
+import type { BusinessStepKey, BusinessStepState, BusinessStepsMap } from '../onboarding/businessSteps';
 import { scheduleService, type ScheduledItem } from './schedule.service';
 import { investmentService, type KycProfile } from './investment.service';
 
@@ -193,8 +194,11 @@ export interface BusinessProfile {
 }
 
 export interface OnboardingState {
-    /** LEGACY = the numbered wizard (app/onboarding.tsx); PERSONAL_V2 = the personal flow (app/personal-onboarding.tsx). */
-    flow?: 'LEGACY' | 'PERSONAL_V2';
+    /** LEGACY = the numbered wizard (app/onboarding.tsx); PERSONAL_V2 = the personal flow (app/personal-onboarding.tsx);
+     *  BUSINESS_V2 = the keyed business flow (web /onboarding). */
+    flow?: 'LEGACY' | 'PERSONAL_V2' | 'BUSINESS_V2';
+    /** Keyed step state for BUSINESS_V2 (question answers live in each step's `data`). */
+    steps?: BusinessStepsMap;
     progress: OnboardingProgress;
     organization: { id: string; name: string; logoUrl: string | null };
     profile: BusinessProfile | null;
@@ -228,6 +232,44 @@ export interface WalletStatus {
     activationReference: string | null;
 }
 
+export interface PageProfile {
+    name: string | null; pictureUrl: string | null; category: string | null; phone: string | null; website: string | null;
+    email: string | null; about: string | null; city: string | null; country: string | null; street: string | null;
+}
+
+export interface BusinessFindings {
+    transactions: { id: string; date: string; description: string; amount: number; direction: 'in' | 'out'; bookedTo: string | null; accountId?: string | null }[];
+    totalRecorded: number;
+    providers: { code: string; name: string }[];
+    bills: { key: string; title: string; amount: number; cadence: string }[];
+    statementFound: boolean;
+    /** Money the AI read in emails and chats. Older servers leave these out. */
+    captured?: { id: string; source: string; date: string; summary: string; amount: number | null; direction: 'in' | 'out' | null; counterparty: string | null }[];
+    contacts?: { name: string; role: 'customer' | 'supplier' | 'contact'; source: string }[];
+    /** looking = first quick look running; syncing = the rest is coming in the background; live = up to date. */
+    sources?: { id: string; kind: string; label: string; state: 'looking' | 'syncing' | 'live' | 'error'; items: number; read: number; error?: string | null }[];
+    profile?: { name: string | null; pictureUrl: string | null; about: string | null; email: string | null; website: string | null } | null;
+}
+
+export type RecordKind = 'customers' | 'products' | 'suppliers' | 'employees';
+
+export interface RecordImportResult {
+    ok: boolean; committed: boolean; batchId?: string; kind: RecordKind; headerRow: number;
+    mapping: Record<string, number>; columns: string[]; mappedBy: 'names' | 'ai' | 'you';
+    counts: { rows: number; add: number; duplicates: number; invalid: number };
+    sample: Record<string, unknown>[]; errors: string[]; warnings: string[];
+}
+
+export interface GettingStarted {
+    show: boolean;
+    flow?: string | null;
+    steps?: BusinessStepsMap;
+    industries?: string[];
+    facts?: Record<string, boolean>;
+    automation?: { score: number | null; captured: number; typed: number; total: number; windowDays: number };
+    activated?: boolean;
+}
+
 export const onboardingService = {
     async getState(): Promise<OnboardingState> {
         const res = await apiFetch('/onboarding/state');
@@ -240,6 +282,65 @@ export const onboardingService = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ currentStep, completedStep }),
         });
+    },
+
+    /** BUSINESS_V2: mark a step done or skipped, with its answers. Idempotent; a done step stays done if later skipped. */
+    async saveBusinessStep(key: BusinessStepKey, state: BusinessStepState, data?: Record<string, unknown>): Promise<{ steps: BusinessStepsMap }> {
+        const res = await apiFetch(`/onboarding/business/steps/${key}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state, data }),
+        });
+        return res.json();
+    },
+
+    /** The connected Facebook Page's details, to pre-fill the profile step (null when no Page is connected). */
+    async getPageProfile(): Promise<{ profile: PageProfile | null }> {
+        return (await apiFetch('/onboarding/business/page-profile')).json();
+    },
+
+    /** Copies the connected Facebook Page's picture into storage and makes it the business logo. */
+    async usePagePicture(): Promise<{ logoUrl: string }> {
+        return (await apiFetch('/onboarding/business/page-profile/use-picture', { method: 'POST' })).json();
+    },
+
+    /** "Here's what we found": what the connected sources have recorded so far. */
+    async getFindings(): Promise<BusinessFindings> {
+        return (await apiFetch('/onboarding/business/findings')).json();
+    },
+    /** A quick sample from every newly connected source (a few seconds), then the findings. The full sync continues in the background. */
+    async firstLook(): Promise<BusinessFindings> {
+        const r = await apiFetch('/onboarding/business/first-look', { method: 'POST' });
+        if (!r.ok) throw new Error('first look failed');
+        return r.json();
+    },
+
+    /** Preview (commit false) or save an import of customers, products, suppliers or employees from spreadsheet rows. */
+    async importRecords(body: { kind: RecordKind; rows: string[][]; mapping?: Record<string, number>; commit?: boolean }): Promise<RecordImportResult> {
+        return (await apiFetch('/onboarding/business/imports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    },
+
+    async undoImport(batchId: string): Promise<{ removed: number }> {
+        return (await apiFetch(`/onboarding/business/imports/${encodeURIComponent(batchId)}`, { method: 'DELETE' })).json();
+    },
+
+    /** Spending requests above `amount` need the owner (an admin) to approve. Null switches the rule off. */
+    async setApprovalRule(amount: number | null): Promise<{ amount: number | null }> {
+        return (await apiFetch('/onboarding/business/approval-rule', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }) })).json();
+    },
+
+    async storeShared(channel: string): Promise<void> {
+        await apiFetch('/onboarding/business/milestones/store-shared', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel }) });
+    },
+
+    /** For the finish screen: sources connected and how many transactions are already recorded. */
+    async getBusinessSummary(): Promise<{ connected: string[]; planned: string[]; transactionsRecorded: number; facts: Record<string, boolean> }> {
+        return (await apiFetch('/onboarding/business/summary')).json();
+    },
+
+    /** The dashboard's Getting Started card. */
+    async getGettingStarted(): Promise<GettingStarted> {
+        return (await apiFetch('/onboarding/business/getting-started')).json();
     },
 
     async updateOrganizationName(name: string): Promise<void> {

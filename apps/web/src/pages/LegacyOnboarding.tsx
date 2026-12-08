@@ -24,7 +24,7 @@ import { CompletionScreen } from '../components/onboarding/CompletionScreen';
  * navigation, progress persistence (autosave after every completed step) and
  * resume: on load the server's saved current_step decides where we start.
  */
-export const Onboarding: React.FC = () => {
+export const LegacyOnboarding: React.FC = () => {
     const { user, userName, userRole, loading: authLoading } = useAuth();
     const navigate = useNavigate();
 

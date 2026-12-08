@@ -1,3 +1,4 @@
+import { placeholderBusinessName } from '../services/businessOnboarding/steps';
 import { onboardingSeedRow, isPersonalSignup } from '../services/personalOnboarding/steps';
 import express from 'express';
 import { supabase } from '../lib/supabase';
@@ -18,7 +19,12 @@ interface RegisterUserRequest {
 
 export const registerUser = async (req: any, res: any): Promise<any> => {
     try {
-        const { email, password, name, organizationName, username, accountType }: RegisterUserRequest & { organizationName?: string, username?: string, accountType?: 'INDIVIDUAL' | 'BUSINESS' } = req.body;
+        const { email, password, name, username, accountType }: RegisterUserRequest & { organizationName?: string, username?: string, accountType?: 'INDIVIDUAL' | 'BUSINESS' } = req.body;
+        // A business may sign up with just name, email and password: onboarding asks for the business name on its first
+        // step. Until then it gets a placeholder ("Kim's Business"), numbered on a clash instead of refused.
+        const typedOrganizationName = String(req.body?.organizationName || '').trim();
+        const usePlaceholderName = accountType === 'BUSINESS' && !typedOrganizationName;
+        let organizationName = usePlaceholderName ? placeholderBusinessName(String(name || '')) : typedOrganizationName;
 
         // Defaults for organization creator
         const role = 'ADMIN';
@@ -160,7 +166,11 @@ export const registerUser = async (req: any, res: any): Promise<any> => {
             .ilike('name', organizationName)
             .maybeSingle();
 
-        if (existingOrg) {
+        if (existingOrg && usePlaceholderName) {
+            let n = 2;
+            while ((await supabase.from('organizations').select('id').ilike('name', `${organizationName} ${n}`).maybeSingle()).data) n++;
+            organizationName = `${organizationName} ${n}`;
+        } else if (existingOrg) {
             // Rollback auth user if new user
             if (isNewUser) {
                 await (supabase.auth as any).admin.deleteUser(userId);
@@ -236,7 +246,8 @@ export const registerUser = async (req: any, res: any): Promise<any> => {
             name,
             role,
             organization_id: orgData.id,
-            username: username || null,
+            // Sign-up no longer asks for a username: make one from the name (editable later in Settings).
+            username: username || await generateUsername(name),
             status: 'ACTIVE'
         });
 
@@ -378,6 +389,17 @@ export const simpleSignup = async (req: any, res: any): Promise<any> => {
         });
     }
 };
+
+/** "Kim Life" → "kimlife", or "kimlife27" when that's taken. Null if nothing usable can be found (the column allows null). */
+async function generateUsername(name: string): Promise<string | null> {
+    const base = String(name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'user';
+    for (let i = 0; i < 6; i++) {
+        const candidate = i === 0 && base.length >= 4 ? base : `${base}${Math.floor(10 + Math.random() * (i < 3 ? 90 : 9990))}`;
+        const { data } = await supabase.from('users').select('id').eq('username', candidate).maybeSingle();
+        if (!data) return candidate;
+    }
+    return null;
+}
 
 export const resolveUsername = async (req: any, res: any): Promise<any> => {
     try {

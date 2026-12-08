@@ -134,7 +134,23 @@ export {
 } from './onboarding/personalSteps';
 export type { BillCadence, BillCategory, BillSuggestion } from './onboarding/personalSteps';
 export type { PersonalStepKey, PersonalChapter, PersonalStepState, PersonalStepRecord, PersonalStepsMap, PersonalStepDef } from './onboarding/personalSteps';
-export type { OnboardingProgress, BusinessProfile, OnboardingState, PlSection, CoaAccount, WalletStatus } from './services/onboarding.service';
+export {
+    BUSINESS_STEPS, BUSINESS_CHAPTERS, BUSINESS_GOALS, BUSINESS_PAIN_POINTS, BUSINESS_TEAM_SIZES, BUSINESS_RECORD_FORMATS,
+    BUSINESS_RECORD_KINDS, BUSINESS_ACCOUNTING_APPS, BUSINESS_PAYMENT_METHODS, BUSINESS_REFERRAL_SOURCES, BUSINESS_CUSTOMER_CHANNELS, BUSINESS_PAYMENT_CONFIRMATIONS, channelSourceBoost, sourceReason, LEGACY_STEP_KEYS,
+    answersFromSteps, businessFocus, businessFlow, hasRecordsToImport, hasTeam, isPlaceholderBusinessName,
+    wantsStore, sourcesFromSteps, sourcesChosen, walletRequired, isStepRequired, tasksForSteps,
+} from './onboarding/businessSteps';
+export { ONBOARDING_TASKS, TASK_STEP_FOR_KIND, onboardingTasks, taskReason } from './onboarding/businessTasks';
+export type { OnboardingTaskKind, OnboardingTaskKey, OnboardingTaskDef, TaskFacts, TaskResult, TaskStepKey } from './onboarding/businessTasks';
+export {
+    RECURRING_TEMPLATES, INDUSTRY_PACKS, CHECKLIST_ITEMS, packsFor, recurringSuggestions, packSourceBoost, orderedChecklist, weeklySubjectFor,
+} from './onboarding/businessPacks';
+export type { RecurringTemplate, RecurringCategory, RecurringCadence, IndustryPack, ChecklistKey, ChecklistItemDef, ChecklistFacts } from './onboarding/businessPacks';
+export type {
+    BusinessStepKey, BusinessChapter, BusinessStepState, BusinessStepRecord, BusinessStepsMap, BusinessStepDef, ChoiceOption as BusinessChoiceOption,
+    BusinessAnswers, BusinessFocus,
+} from './onboarding/businessSteps';
+export type { OnboardingProgress, BusinessProfile, OnboardingState, PlSection, CoaAccount, WalletStatus, PageProfile, BusinessFindings, RecordKind, RecordImportResult, GettingStarted } from './services/onboarding.service';
 
 export { organizationService } from './services/organization.service';
 export type { Organization } from './services/organization.service';

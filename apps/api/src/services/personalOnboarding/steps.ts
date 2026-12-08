@@ -32,6 +32,10 @@ export function onboardingSeedRow(organizationId: string, isPersonal: boolean): 
     if (isPersonal && personalOnboardingV2Enabled()) {
         row.flow = 'PERSONAL_V2';
         row.steps = {};
+    } else if (!isPersonal && process.env.BUSINESS_ONBOARDING_V2 === '1') {
+        // New business sign-ups get the questions-first web onboarding (apps/web pages/Onboarding.tsx).
+        row.flow = 'BUSINESS_V2';
+        row.steps = {};
     }
     return row;
 }

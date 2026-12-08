@@ -11,8 +11,12 @@ import {
     claimWallet,
     confirmWalletActivation,
     completeOnboarding,
+    saveBusinessOnboardingStep,
 } from '../controllers/onboarding.controller';
 import { getWalkthroughProgress } from '../controllers/walkthrough.controller';
+import {
+    getPageProfile, usePagePicture, getFindings, postFirstLook, postImport, deleteImport, putApprovalRule, postStoreShared, getSummary, getGettingStarted,
+} from '../controllers/businessActivation.controller';
 import {
     getPersonalMoney, savePersonalAccount, deletePersonalAccount, savePersonalHolding, deletePersonalHolding, getGmailFindings,
     attachGmailStatementToKyc, checkPersonalWalletActivation,
@@ -30,6 +34,17 @@ router.get('/walkthrough', getWalkthroughProgress);
 router.put('/progress', saveProgress);
 router.put('/organization', updateOrganizationName);
 router.put('/profile', saveBusinessProfile);
+router.put('/business/steps/:key', saveBusinessOnboardingStep);
+router.get('/business/page-profile', getPageProfile);
+router.post('/business/page-profile/use-picture', usePagePicture);
+router.get('/business/findings', getFindings);
+router.post('/business/first-look', postFirstLook);
+router.post('/business/imports', postImport);
+router.delete('/business/imports/:batch', deleteImport);
+router.put('/business/approval-rule', putApprovalRule);
+router.post('/business/milestones/store-shared', postStoreShared);
+router.get('/business/summary', getSummary);
+router.get('/business/getting-started', getGettingStarted);
 
 router.post('/chart-of-accounts/generate', generateChartOfAccounts);
 router.post('/chart-of-accounts', saveChartOfAccounts);

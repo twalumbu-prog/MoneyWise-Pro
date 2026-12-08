@@ -1,4 +1,5 @@
 import { onboardingSeedRow } from '../services/personalOnboarding/steps';
+import { placeholderBusinessName } from '../services/businessOnboarding/steps';
 /**
  * Social sign-in (Google / Apple) support.
  *
@@ -86,15 +87,19 @@ export const completeSocialSignup = async (req: any, res: any): Promise<any> => 
         // Organization name. Businesses must be unique (same rule and suggestion as email sign-up);
         // personal workspaces are named after the person, so a clash just gets a number.
         const firstName = displayName.split(' ')[0] || displayName;
-        let orgName = accountType === 'BUSINESS' ? clean(req.body?.organizationName, 100) : `${firstName}'s Workspace`;
-        if (accountType === 'BUSINESS' && orgName.length < 2) return res.status(400).json({ error: 'Enter your business name' });
+        // A business may sign up without a name: onboarding asks for it on its first step, so until then it gets a
+        // placeholder ("Kim's Business") that, like a personal workspace name, just takes a number on a clash.
+        const typedBusinessName = accountType === 'BUSINESS' ? clean(req.body?.organizationName, 100) : '';
+        if (accountType === 'BUSINESS' && typedBusinessName.length === 1) return res.status(400).json({ error: 'Enter your business name' });
+        const usePlaceholder = accountType === 'BUSINESS' && !typedBusinessName;
+        let orgName = accountType === 'BUSINESS' ? (typedBusinessName || placeholderBusinessName(displayName)) : `${firstName}'s Workspace`;
 
         const nameTaken = async (n: string) => !!(await supabase.from('organizations').select('id').ilike('name', n).maybeSingle()).data;
         if (await nameTaken(orgName)) {
             let n = 2;
             while (await nameTaken(`${orgName} ${n}`)) n++;
             const suggestion = `${orgName} ${n}`;
-            if (accountType === 'BUSINESS') {
+            if (accountType === 'BUSINESS' && !usePlaceholder) {
                 return res.status(400).json({ error: `An organization with the name "${orgName}" already exists. Did you mean to join it?`, suggestion });
             }
             orgName = suggestion;

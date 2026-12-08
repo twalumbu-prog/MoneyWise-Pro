@@ -2,7 +2,7 @@ import { pathToFileURL } from 'url';
 import { supabase } from '../lib/supabase';
 import { passesPrefilter, classifyEmail } from './emailIntent.service';
 import { classifyMessage } from './messageIntent.service';
-import { htmlToText } from './gmail.service';
+import { htmlToText, inParallel, mailboxUsedElsewhere, saveEmailConnection } from './gmail.service';
 import { ingestMessages, InboundMessage } from './meta.service';
 import { extractList, otherParticipant, inboundMessages, gmailPage, parseTimestamp } from './composioParse';
 
@@ -102,19 +102,17 @@ export async function completeConnect(
                 const email = String(data?.emailAddress ?? data?.response_data?.emailAddress ?? '').toLowerCase();
                 if (!email) return fail('Could not read the Gmail address for this connection.');
 
-                const { data: taken } = await supabase.from('email_connections').select('organization_id, status')
-                    .eq('provider', 'GMAIL').eq('email_address', email).maybeSingle();
-                if (taken && taken.organization_id !== orgId && taken.status !== 'DISCONNECTED') {
-                    return fail(`${email} is already connected to another organisation.`);
-                }
-                const { error } = await supabase.from('email_connections').upsert({
+                // One connection per organisation per mailbox: the same mailbox may also be connected to other organisations.
+                const { data: mine } = await supabase.from('email_connections').select('id')
+                    .eq('organization_id', orgId).eq('provider', 'GMAIL').eq('email_address', email).maybeSingle();
+                const { error } = await saveEmailConnection(mine?.id ?? null, {
                     organization_id: orgId, connected_by: userId, provider: 'GMAIL', email_address: email,
                     auth_mode: 'COMPOSIO', composio_account_id: acc.id,
                     // Composio holds the grant: nothing token-shaped is kept here, even from an earlier DIRECT connection.
                     refresh_token_enc: null, access_token_enc: null, access_token_expires_at: null,
                     status: 'ACTIVE', last_error: null, last_history_id: null, updated_at: new Date().toISOString(),
-                }, { onConflict: 'provider,email_address' });
-                if (error) return fail(error.message);
+                });
+                if (error) return fail(error.code === '23505' ? `${email} is already connected to another organisation, and this server can't connect it twice yet.` : error.message);
                 labels.push(email);
             }
             return { ok: true, labels };
@@ -176,8 +174,8 @@ async function saveMessagingConnection(
  */
 export async function disconnectComposioConnection(kind: 'email' | 'messaging', id: string, orgId: string): Promise<boolean> {
     const table = kind === 'email' ? 'email_connections' : 'messaging_connections';
-    const { data: row } = await supabase.from(table).select('id, auth_mode, composio_account_id')
-        .eq('id', id).eq('organization_id', orgId).maybeSingle();
+    const { data: row } = await supabase.from(table).select(kind === 'email' ? 'id, auth_mode, composio_account_id, email_address' : 'id, auth_mode, composio_account_id')
+        .eq('id', id).eq('organization_id', orgId).maybeSingle() as { data: any };
     if (!row || row.auth_mode !== 'COMPOSIO') return false;
 
     await supabase.from(table).update({ status: 'DISCONNECTED', composio_account_id: null, updated_at: new Date().toISOString() })
@@ -189,7 +187,9 @@ export async function disconnectComposioConnection(kind: 'email' | 'messaging', 
             supabase.from('email_connections').select('id', { count: 'exact', head: true }).eq('composio_account_id', acct).neq('status', 'DISCONNECTED'),
             supabase.from('messaging_connections').select('id', { count: 'exact', head: true }).eq('composio_account_id', acct).neq('status', 'DISCONNECTED'),
         ]);
-        if (!(a.count ?? 0) && !(b.count ?? 0)) {
+        // Deleting the account can revoke Google's grant for the mailbox: not while another organisation still uses it.
+        const shared = kind === 'email' && row.email_address ? await mailboxUsedElsewhere(row.email_address, id) : false;
+        if (!(a.count ?? 0) && !(b.count ?? 0) && !shared) {
             try { await (await client()).connectedAccounts.delete(acct); }
             catch (e) { console.warn('[Composio] could not delete connected account (continuing):', reason(e)); }
         }
@@ -213,13 +213,16 @@ async function markFailure(table: string, id: string, message: string) {
  * Fetches pages of mail for one Gmail query and STORES them (bulk writes, no AI), so running out of time never loses mail. Returns the token to resume
  * from, or null when Gmail has no further page. Shared by the regular sync and by the deeper look back (mailboxBackfill).
  */
-export async function pullEmailPages(conn: any, query: string, startToken: string | null, deadline: number, result: ComposioSyncResult, fresh: { id: string; organization_id: string }[]): Promise<string | null> {
+export async function pullEmailPages(
+    conn: any, query: string, startToken: string | null, deadline: number, result: ComposioSyncResult, fresh: { id: string; organization_id: string }[],
+    opts: { pages?: number; perPage?: number } = {},
+): Promise<string | null> {
     let pageToken: string | null = startToken;
-    for (let page = 0; page < MAX_EMAIL_PAGES && Date.now() < deadline - 3_000; page++) {
+    for (let page = 0; page < (opts.pages ?? MAX_EMAIL_PAGES) && Date.now() < deadline - 3_000; page++) {
         const data = await runTool(conn.organization_id, 'GMAIL_FETCH_EMAILS', conn.composio_account_id, {
             user_id: 'me',
             query,
-            max_results: MAX_EMAILS_PER_PAGE, include_payload: true, verbose: true,
+            max_results: opts.perPage ?? MAX_EMAILS_PER_PAGE, include_payload: true, verbose: true,
             ...(pageToken ? { page_token: pageToken } : {}),
         });
             const { messages, nextPageToken } = gmailPage(data);
@@ -267,7 +270,7 @@ export async function pullEmailPages(conn: any, query: string, startToken: strin
     return pageToken;
 }
 
-async function syncEmail(conn: any, deadline: number): Promise<ComposioSyncResult> {
+export async function syncEmail(conn: any, deadline: number): Promise<ComposioSyncResult> {
     const result: ComposioSyncResult = { connectionId: conn.id, kind: 'email', fetched: 0, stored: 0, classified: 0 };
     try {
         if (!conn.composio_account_id) throw new Error('Composio connection is missing; reconnect it.');
@@ -289,10 +292,10 @@ async function syncEmail(conn: any, deadline: number): Promise<ComposioSyncResul
             : { last_history_id: null, last_synced_at: new Date(startedMs).toISOString(), last_error: null }).eq('id', conn.id);
 
         // Phase 2 — classify what is new while time allows; the rest is picked up by classifyBacklog().
-        for (const f of fresh) {
-            if (Date.now() > deadline - 3_000) break;
+        await inParallel(fresh, 4, async (f) => {
+            if (Date.now() > deadline - 3_000) return;
             if (await classifyEmail(f.id, f.organization_id)) result.classified++;
-        }
+        });
     } catch (e) {
         result.error = reason(e);
         await markFailure('email_connections', conn.id, result.error);
@@ -301,35 +304,41 @@ async function syncEmail(conn: any, deadline: number): Promise<ComposioSyncResul
     return result;
 }
 
-async function syncSocial(conn: any, deadline: number): Promise<ComposioSyncResult> {
-    const result: ComposioSyncResult = { connectionId: conn.id, kind: 'messaging', fetched: 0, stored: 0, classified: 0 };
-    try {
-        if (!conn.composio_account_id) throw new Error('Composio connection is missing; reconnect it.');
-        const fb = conn.platform === 'FACEBOOK';
-        const own = { ids: [String(conn.external_id)], username: fb ? undefined : conn.display_name ?? undefined };
-        const orgId = conn.organization_id;
-        const since = conn.last_synced_at ? Date.parse(conn.last_synced_at) - 3_600_000 : Date.now() - 2 * 86_400_000;
+/**
+ * Reads the recent conversations of a Composio Page / Instagram account and stores their incoming messages (no AI).
+ * Conversations are read a few at a time. `complete` is false when time ran out before every conversation was read.
+ */
+export async function pullSocial(
+    conn: any, since: number, deadline: number, opts: { conversations?: number; messages?: number } = {},
+): Promise<{ fetched: number; inserted: { id: string; organization_id: string }[]; complete: boolean }> {
+    if (!conn.composio_account_id) throw new Error('Composio connection is missing; reconnect it.');
+    const fb = conn.platform === 'FACEBOOK';
+    const own = { ids: [String(conn.external_id)], username: fb ? undefined : conn.display_name ?? undefined };
+    const orgId = conn.organization_id;
+    const limit = opts.conversations ?? 25, per = opts.messages ?? 20;
 
-        const convs = fb
-            ? await runTool(orgId, 'FACEBOOK_GET_PAGE_CONVERSATIONS', conn.composio_account_id, { page_id: conn.external_id, limit: 25, fields: 'id,updated_time,participants' })
-            : await runTool(orgId, 'INSTAGRAM_LIST_ALL_CONVERSATIONS', conn.composio_account_id, { ig_user_id: conn.external_id, platform: 'instagram', limit: 25, fields: 'id,updated_time,participants' });
+    const convs = fb
+        ? await runTool(orgId, 'FACEBOOK_GET_PAGE_CONVERSATIONS', conn.composio_account_id, { page_id: conn.external_id, limit, fields: 'id,updated_time,participants' })
+        : await runTool(orgId, 'INSTAGRAM_LIST_ALL_CONVERSATIONS', conn.composio_account_id, { ig_user_id: conn.external_id, platform: 'instagram', limit, fields: 'id,updated_time,participants' });
 
-        const batch: InboundMessage[] = [];
-        let complete = true;
-        for (const conv of extractList(convs)) {
-            const updated = Date.parse(String(conv.updated_time ?? ''));
-            if (Number.isFinite(updated) && updated < since) continue;
-            const contact = otherParticipant(conv, own);
-            if (!contact || !conv.id) continue;
-            if (Date.now() > deadline - 3_000) { complete = false; break; }
-
+    const todo = extractList(convs).filter((conv) => {
+        const updated = Date.parse(String(conv.updated_time ?? ''));
+        return !(Number.isFinite(updated) && updated < since) && conv.id && otherParticipant(conv, own);
+    });
+    const batch: InboundMessage[] = [];
+    let fetched = 0, complete = true, next = 0;
+    // Up to four conversations at once: one slow conversation no longer holds up the rest.
+    await Promise.all(Array.from({ length: Math.min(4, todo.length) }, async () => {
+        while (next < todo.length) {
+            const conv = todo[next++];
+            if (Date.now() > deadline - 3_000) { complete = false; return; }
+            const contact = otherParticipant(conv, own)!;
             const msgs = fb
-                ? await runTool(orgId, 'FACEBOOK_GET_CONVERSATION_MESSAGES', conn.composio_account_id, { page_id: conn.external_id, conversation_id: String(conv.id), limit: 20, fields: 'id,message,from,created_time' })
-                : await runTool(orgId, 'INSTAGRAM_LIST_ALL_MESSAGES', conn.composio_account_id, { conversation_id: String(conv.id), limit: 20, fields: 'id,message,from,created_time' });
-
+                ? await runTool(orgId, 'FACEBOOK_GET_CONVERSATION_MESSAGES', conn.composio_account_id, { page_id: conn.external_id, conversation_id: String(conv.id), limit: per, fields: 'id,message,from,created_time' })
+                : await runTool(orgId, 'INSTAGRAM_LIST_ALL_MESSAGES', conn.composio_account_id, { conversation_id: String(conv.id), limit: per, fields: 'id,message,from,created_time' });
             for (const m of inboundMessages(msgs, own)) {
                 if (m.at < since) continue;
-                result.fetched++;
+                fetched++;
                 batch.push({
                     platform: conn.platform, externalAccountId: String(conn.external_id), externalMessageId: m.id,
                     // Same key the webhook uses (the sender's page-scoped id), so both routes agree on who the contact is.
@@ -338,14 +347,22 @@ async function syncSocial(conn: any, deadline: number): Promise<ComposioSyncResu
                 });
             }
         }
+    }));
+    return { fetched, inserted: await ingestMessages(batch), complete };
+}
 
-        const inserted = await ingestMessages(batch);
+export async function syncSocial(conn: any, deadline: number): Promise<ComposioSyncResult> {
+    const result: ComposioSyncResult = { connectionId: conn.id, kind: 'messaging', fetched: 0, stored: 0, classified: 0 };
+    try {
+        const since = conn.last_synced_at ? Date.parse(conn.last_synced_at) - 3_600_000 : Date.now() - 2 * 86_400_000;
+        const { fetched, inserted, complete } = await pullSocial(conn, since, deadline);
+        result.fetched = fetched;
         result.stored = inserted.length;
-        for (const m of inserted) {
-            if (Date.now() > deadline - 2_000) break;
+        await inParallel(inserted, 4, async (m) => {
+            if (Date.now() > deadline - 2_000) return;
             await classifyMessage(m.id, m.organization_id);
             result.classified++;
-        }
+        });
         // An unfinished pass leaves the cursor where it was; the next run repeats the window (duplicates are ignored).
         await supabase.from('messaging_connections').update({ last_error: null, ...(complete ? { last_synced_at: new Date().toISOString() } : {}) }).eq('id', conn.id);
     } catch (e) {

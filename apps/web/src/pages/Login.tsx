@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Loader2, Search, Eye, EyeOff, Mail } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { trackSignupViewed, trackSignupSubmitted, trackSignupCompleted, trackSignupFailed } from '../lib/onboardingAnalytics';
 
 export const Login: React.FC = () => {
     // A link such as /login?signup=1&type=individual (the "keep your receipt" card on a paid page) opens on sign-up for a person, not a business.
@@ -10,6 +11,10 @@ export const Login: React.FC = () => {
     const [isSignup, setIsSignup] = useState(startParams.get('signup') === '1');
     const [individual, setIndividual] = useState(startParams.get('type') === 'individual');
     const [signupMode, setSignupMode] = useState<'CREATE' | 'JOIN'>('CREATE');
+    // One "viewed" per sign-up screen shown (business/personal × create/join).
+    useEffect(() => {
+        if (isSignup) trackSignupViewed(individual ? 'INDIVIDUAL' : 'BUSINESS', signupMode);
+    }, [isSignup, individual, signupMode]);
     const [forgotMode, setForgotMode] = useState(false);
     const [forgotEmail, setForgotEmail] = useState('');
     const [forgotSent, setForgotSent] = useState(false);
@@ -18,7 +23,6 @@ export const Login: React.FC = () => {
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');
     const [username, setUsername] = useState('');
-    const [organizationName, setOrganizationName] = useState('');
     const [organizationId, setOrganizationId] = useState('');
 
     // Organization Search State
@@ -28,7 +32,7 @@ export const Login: React.FC = () => {
     const [showDropdown, setShowDropdown] = useState(false);
 
     const [message, setMessage] = useState('');
-    const [suggestion, setSuggestion] = useState('');
+    const [, setSuggestion] = useState(''); // only the org-join search sets it now; kept so errors still parse
     const [loading, setLoading] = useState(false);
     const [loadingOrg, setLoadingOrg] = useState<string | null>(null);
     const [showOrgSelector, setShowOrgSelector] = useState(false);
@@ -152,7 +156,13 @@ export const Login: React.FC = () => {
 
         try {
             if (signupMode === 'CREATE') {
-                await signUp(loginIdentifier, password, name, individual ? `${name.trim()}'s Workspace` : organizationName, username);
+                // Business name and username are no longer asked here: onboarding asks for the business name on its first step,
+                // and a username isn't needed to use MoneyWise.
+                const accountType = individual ? 'INDIVIDUAL' : 'BUSINESS';
+                trackSignupSubmitted(accountType, 'CREATE', 'email');
+                const startedAt = Date.now();
+                await signUp(loginIdentifier, password, name, individual ? `${name.trim()}'s Workspace` : '', '', accountType);
+                trackSignupCompleted(accountType, 'email', Date.now() - startedAt);
                 setSuggestion('');
                 // Sign the user straight in — the home redirect then routes new
                 // organizations into the onboarding wizard automatically, so the
@@ -179,6 +189,7 @@ export const Login: React.FC = () => {
             if (error.suggestion) {
                 setSuggestion(error.suggestion);
             }
+            trackSignupFailed(individual ? 'INDIVIDUAL' : 'BUSINESS', signupMode, errorMsg);
             setMessage('Error signing up: ' + errorMsg);
         } finally {
             setLoading(false);
@@ -191,7 +202,7 @@ export const Login: React.FC = () => {
             <div className="min-h-screen bg-brand-gray flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans relative">
                 <div className="absolute top-0 left-0 w-full p-6 sm:p-8">
                     <div className="flex items-center space-x-3">
-                        <img src="/logo.png" alt="MoneyWise" className="h-8 w-8" />
+                        <img src="/logo-mark.svg" alt="MoneyWise" className="h-5 w-auto shrink-0" />
                         <h1 className="text-xl font-bold text-[#1F1F1F] tracking-tight leading-tight">MoneyWise Pro</h1>
                     </div>
                 </div>
@@ -275,7 +286,7 @@ export const Login: React.FC = () => {
             <div className="min-h-screen bg-brand-gray flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans relative">
                 <div className="absolute top-0 left-0 w-full p-6 sm:p-8">
                     <div className="flex items-center space-x-3">
-                        <img src="/logo.png" alt="MoneyWise" className="h-8 w-8" />
+                        <img src="/logo-mark.svg" alt="MoneyWise" className="h-5 w-auto shrink-0" />
                         <h1 className="text-xl font-bold text-[#1F1F1F] tracking-tight leading-tight">MoneyWise Pro</h1>
                     </div>
                 </div>
@@ -364,7 +375,7 @@ export const Login: React.FC = () => {
             {/* Navbar-style Branding */}
             <div className="absolute top-0 left-0 w-full p-6 sm:p-8">
                 <div className="flex items-center space-x-3">
-                    <img src="/logo.png" alt="MoneyWise" className="h-8 w-8" />
+                    <img src="/logo-mark.svg" alt="MoneyWise" className="h-5 w-auto shrink-0" />
                     <div>
                         <h1 className="text-xl font-bold text-[#1F1F1F] tracking-tight leading-tight">{individual ? 'MoneyWise' : 'MoneyWise Pro'}</h1>
                     </div>
@@ -417,6 +428,7 @@ export const Login: React.FC = () => {
                                         />
                                     </div>
                                 </div>
+                                {signupMode === 'JOIN' && !individual && (
                                 <div>
                                     <label htmlFor="username" className="block text-sm font-bold text-[#1F1F1F] mb-1">
                                         Username
@@ -434,6 +446,7 @@ export const Login: React.FC = () => {
                                         />
                                     </div>
                                 </div>
+                                )}
 
                                 {individual ? (
                                     <p className="rounded-xl bg-[#0B57D0]/5 p-3 text-xs text-gray-600">
@@ -441,44 +454,9 @@ export const Login: React.FC = () => {
                                         <button type="button" className="font-bold text-[#0B57D0]" onClick={() => setIndividual(false)}>Setting up a business instead?</button>
                                     </p>
                                 ) : signupMode === 'CREATE' ? (
-                                    <div>
-                                        <label htmlFor="org-name" className="block text-sm font-bold text-[#1F1F1F] mb-1">
-                                            Organization Name
-                                        </label>
-                                        <div className="mt-1">
-                                            <input
-                                                id="org-name"
-                                                name="organizationName"
-                                                type="text"
-                                                required={signupMode === 'CREATE'}
-                                                className="appearance-none block w-full px-4 py-3 border border-gray-200 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0B57D0]/20 focus:border-[#0B57D0] sm:text-sm transition-all"
-                                                value={organizationName}
-                                                onChange={(e) => {
-                                                    setOrganizationName(e.target.value);
-                                                    setSuggestion('');
-                                                }}
-                                                placeholder="e.g. Acme Corp"
-                                            />
-                                        </div>
-                                        {suggestion && (
-                                            <div className="mt-2 p-3 bg-[#0B57D0]/5 border border-[#0B57D0]/20 rounded-xl flex items-center justify-between">
-                                                <div className="text-sm">
-                                                    <span className="text-gray-500 font-medium">Suggestion: </span>
-                                                    <span className="text-[#0B57D0] font-bold">{suggestion}</span>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOrganizationName(suggestion);
-                                                        setSuggestion('');
-                                                    }}
-                                                    className="text-xs font-bold text-[#0B57D0] hover:bg-[#0B57D0]/10 px-2 py-1 rounded-md transition-colors"
-                                                >
-                                                    Use this
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
+                                    <p className="rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
+                                        You’ll name your business and set it up in the next few steps.
+                                    </p>
                                 ) : (
                                     <div className="relative">
                                         <label htmlFor="org-search" className="block text-sm font-bold text-[#1F1F1F] mb-1">
@@ -637,7 +615,7 @@ export const Login: React.FC = () => {
                                     type="button"
                                     disabled={!!socialBusy}
                                     onClick={() => handleSocial(provider)}
-                                    className={`flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all disabled:opacity-60 ${provider === 'apple' ? 'bg-[#0B57D0] text-white hover:bg-[#0842A0]' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
+                                    className={`flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all disabled:opacity-60 ${provider === 'apple' ? 'bg-black text-white hover:bg-gray-800' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'}`}
                                 >
                                     {socialBusy === provider ? <Loader2 className="h-4 w-4 animate-spin" /> : provider === 'apple'
                                         ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M16.37 1.43c0 1.14-.46 2.22-1.2 3-.78.84-2.06 1.5-3.1 1.41-.13-1.1.42-2.25 1.15-3 .8-.86 2.17-1.5 3.15-1.41zM20.9 17.1c-.55 1.27-.81 1.84-1.52 2.96-1 1.56-2.4 3.5-4.13 3.51-1.55.02-1.95-1-4.05-.99-2.1.01-2.54 1.01-4.09.99-1.73-.02-3.06-1.77-4.06-3.33C-.25 15.6-.54 10.5 1.2 7.9c1.24-1.85 3.2-2.94 5.04-2.94 1.87 0 3.05 1.02 4.6 1.02 1.5 0 2.41-1.02 4.58-1.02 1.64 0 3.37.9 4.6 2.44-4.04 2.2-3.38 7.95.88 9.7z"/></svg>
