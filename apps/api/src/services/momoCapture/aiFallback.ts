@@ -15,6 +15,10 @@ import { detectProvider, institutionOf, isPersonalNumber, parseMomoMessage, type
 export const AI_MIN_CONFIDENCE = 0.8;
 
 // Anything that is a code, a failure or a request is never sent to a model and never accepted from one.
+// Data/airtime bundle notices ("You have successfully purchased K10: 7GB 24hrs … valid until …") are not money moving: the
+// payment for the bundle arrives as its own confirmation, so booking the notice too would count it twice. The rules drop
+// them on purpose (parser.ts NOT_A_TRANSACTION) and the model must not bring them back.
+const BUNDLE_NOTICE = /\b(valid until|[0-9]+(\.[0-9]+)?\s?(gb|mb)\b|[0-9]+\s?min(s|utes)?\b.*\bsms\b|data bundle|bundle)\b|\b[0-9]+\s?(gb|mb)\b/i;
 const NEVER = /\b(otp|one[- ]time|verification code|pin\b|password|fail(ed|ure)?|unsuccessful|declined|cancel(l)?ed|insufficient|has requested|requests? (you|payment)|wants you to pay|approve the)\b/i;
 const MONEY_HINT = /(?:\b(?:ZMW|ZK)\s?|(?<![A-Za-z0-9])K\s?)[0-9]|\b(?:amount|amt)\b|[0-9]\s?(?:ZMW|ZK)\b/i;
 
@@ -31,10 +35,10 @@ export interface Likeness { score: number; signals: string[] }
 export function paymentLikeness(text: string, sender?: string | null): Likeness {
     const t = (text || '').replace(/\s+/g, ' ').trim();
     const none: Likeness = { score: 0, signals: [] };
-    if (t.length < 20 || t.length > 600 || isPersonalNumber(sender) || NEVER.test(t) || !MONEY_HINT.test(t)) return none;
+    if (t.length < 20 || t.length > 600 || isPersonalNumber(sender) || NEVER.test(t) || BUNDLE_NOTICE.test(t) || !MONEY_HINT.test(t)) return none;
     const signals: string[] = [];
     let score = 0.25; signals.push('amount');
-    if (/\b(paid|received|sent|debited|credited|deposit(ed)?|withdr[ae]w[an]?|transfer(red)?|purchase[ds]?|payment|charged)\b/i.test(t)) { score += 0.25; signals.push('payment word'); }
+    if (/\b(paid|received|sent|debited|credited|deposit(ed)?|withdr[ae]w[an]?|transfer(red)?|purchase[ds]?|payment|charged|loaded|top(?:ped)?[ -]?up)\b/i.test(t)) { score += 0.25; signals.push('payment word'); }
     if (detectProvider(t, sender) !== 'OTHER' || institutionOf(t, sender)) { score += 0.2; signals.push('known provider or bank'); }
     if (sender && /[a-z]/i.test(sender) && !/^[+0-9 ().-]+$/.test(sender)) { score += 0.1; signals.push('brand-style sender'); }
     if (/\b(ref(erence)?|txn|tid|trans(action)?\.? ?id|a\/c|acc(ount)?|card)\b/i.test(t)) { score += 0.1; signals.push('reference or account'); }
@@ -96,6 +100,7 @@ export function judgeAiReading(reading: AiReading | null, text: string, sender?:
     if (!reading) return { accepted: false, reason: 'The AI reading could not be understood, so nothing was booked' };
     if (!reading.is_transaction) return { accepted: false, reason: `AI read it as not a payment${reading.reason ? `: ${reading.reason}` : ''}` };
     if (NEVER.test(text)) return { accepted: false, reason: 'Looks like a code, failure or request, which is never read by AI' };
+    if (BUNDLE_NOTICE.test(text)) return { accepted: false, reason: 'A data or airtime bundle notice, not money moving (the payment arrives as its own message)' };
     if (reading.confidence < AI_MIN_CONFIDENCE) return { accepted: false, reason: `AI was not sure enough (${Math.round(reading.confidence * 100)}%)${reading.reason ? `: ${reading.reason}` : ''}` };
     if (!reading.direction) return { accepted: false, reason: 'AI could not tell whether the money came in or went out' };
     if (!reading.amount || !amountAppearsInText(reading.amount, text)) return { accepted: false, reason: 'The amount the AI gave is not in the message, so it was not trusted' };

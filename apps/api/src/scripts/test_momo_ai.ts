@@ -44,6 +44,13 @@ check('payment-likeness: a bank payment in unfamiliar wording clears the bar, pr
         assert.ok(lo.score < AI_TRIGGER_SCORE, `${t} -> ${JSON.stringify(lo)}`);
     }
 });
+check('data bundle notices are never read by AI, whatever the model says', () => {
+    for (const m of ["Y'ello! You have successfully purchased K10: 7GB 24hrs for 260961883412 valid until 2026-12-10 13:30:25.846.", "Y'ello! You have received K5: 11Min + 12MB + 100SMS from 260966283117 valid until 2027-01-07."]) {
+        assert.strictEqual(paymentLikeness(m, 'MTN-ZM').score, 0);
+        assert.ok(!judgeAiReading(reading({ provider: 'MTN', bank: null, amount: Number(/K(\d+)/.exec(m)![1]) }), m, 'MTN-ZM').accepted);
+    }
+});
+check('a card load with no id is worth a look', () => assert.ok(paymentLikeness('SUCCESS! TID . Your card ****2863 has been loaded with ZMW500.00  on 07-12-2026 13:48. New card bal: 500.05.').score >= AI_TRIGGER_SCORE));
 check('payment-likeness: personal numbers and failures are always zero', () => {
     assert.strictEqual(paymentLikeness('You have received ZMW 1000 from Mary', '+260971234567').score, 0);
     assert.strictEqual(paymentLikeness('Payment of ZMW 300 failed', 'MoMo').score, 0);
