@@ -7,6 +7,7 @@
 import { supabase } from '../../lib/supabase';
 import { decisionRouter } from '../ai/decision.router';
 import { memoryService } from '../ai/memory.service';
+import { inParallel } from '../gmail.service';
 
 export interface PreviewItem { id: string; description: string; amount: number; direction: 'in' | 'out' | null }
 export interface PreviewResult { id: string; accountId: string | null; accountName: string | null; confidence: number; reasoning: string | null; method: string | null }
@@ -27,16 +28,27 @@ export async function classifyPreview(orgId: string, raw: unknown): Promise<Prev
     const byCode = new Map(all.map((a) => [String(a.code ?? '').toLowerCase(), a]));
     const side = (dir: PreviewItem['direction']) => (dir ? all.filter((a) => (dir === 'in' ? INCOME_SIDE : SPEND_SIDE).includes(a.type)) : all);
 
-    return Promise.all(items.map(async (it): Promise<PreviewResult> => {
+    const none = (id: string): PreviewResult => ({ id, accountId: null, accountName: null, confidence: 0, reasoning: null, method: null });
+    const attempt = async (it: PreviewItem, pool: any[]): Promise<PreviewResult | null> => {
         try {
-            const d = await decisionRouter.classify(side(it.direction), { description: it.description, amount: it.amount }, orgId);
-            const acc = d.account_code ? byCode.get(d.account_code.toLowerCase()) : null;
-            return { id: it.id, accountId: acc?.id ?? null, accountName: acc?.name ?? null, confidence: Number(d.confidence) || 0, reasoning: d.reasoning ?? null, method: d.decision_path ?? null };
+            const d = await decisionRouter.classify(pool, { description: it.description, amount: it.amount }, orgId);
+            const acc = d.account_code ? byCode.get(String(d.account_code).toLowerCase()) : null;
+            if (!acc) return null;
+            return { id: it.id, accountId: acc.id, accountName: acc.name, confidence: Number(d.confidence) || 0, reasoning: d.reasoning ?? null, method: d.decision_path ?? null };
         } catch (e: any) {
             console.warn('[ClassifyPreview]', e?.message);
-            return { id: it.id, accountId: null, accountName: null, confidence: 0, reasoning: null, method: null };
+            return null;
         }
-    }));
+    };
+
+    // Two at a time (many parallel model calls get rate-limited and come back empty); an empty answer is retried once,
+    // the second time against the whole chart in case the money-in/money-out side held nothing suitable.
+    const out: PreviewResult[] = [];
+    await inParallel(items, 2, async (it) => {
+        const r = (await attempt(it, side(it.direction))) ?? (await attempt(it, all)) ?? none(it.id);
+        out.push(r);
+    });
+    return items.map((it) => out.find((r) => r.id === it.id) ?? none(it.id));
 }
 
 /** The owner confirmed these categories: remember them for this business (only its own accounts). */

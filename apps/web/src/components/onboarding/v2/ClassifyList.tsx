@@ -158,6 +158,8 @@ export const ClassifyList: React.FC<{
                                 <Sparkles className="mt-[2px] h-3 w-3 shrink-0" />
                                 <span className="line-clamp-2">Suggested by AI · {Math.round(s.confidence * 100)}%{s.reasoning ? ` — ${s.reasoning}` : ''}</span>
                             </p>
+                        ) : s && !s.accountId && !picks[it.id] ? (
+                            <p className="mw-font-dmsans text-[11.5px] text-gray-500">The AI couldn’t decide this one. Pick a category yourself; it learns from your choice.</p>
                         ) : null}
                     </div>
                 );
