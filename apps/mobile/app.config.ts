@@ -178,7 +178,9 @@ const config: ExpoConfig = {
         ...(MOMO_SMS_CAPTURE ? { permissions: ['android.permission.RECEIVE_SMS', 'android.permission.READ_SMS'] } : {}),
         // Not used by the app: the React Native template adds the overlay permission and expo-contacts adds write access.
         // Blocking them keeps the Play permission review (and the install prompt) to what the app really does.
-        blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.WRITE_CONTACTS'],
+        // expo-video adds media-playback foreground service access for background playback, which only the iPhone
+        // Shortcuts guide video uses (picture in picture); the Android player never stays active in the background.
+        blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.WRITE_CONTACTS', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
         intentFilters: [
             {
                 action: 'VIEW',
