@@ -337,9 +337,21 @@ X-Api-Key: mwp_live_YOUR_API_KEY
   "customer_name": "Mutale Banda",
   "customer_phone": "+260977112233",
   "customer_email": "mutale@example.com",
-  "amount": 750.00
+  "amount": 750.00,
+  "redirect_url": "https://shop.example.com/return",
+  "callback_url": "https://shop.example.com/api/moneywise-callback"
 }
 \`\`\`
+- Optional body fields \`redirect_url\` and \`callback_url\` (both default to null; omit them and the link behaves exactly as before):
+  - Each must be https:// (http://localhost and http://127.0.0.1 only outside production), at most 500 characters, with no credentials in the URL.
+  - Its origin (scheme + host + port) must be on your organisation's allowed origins, otherwise the request fails with 400. Manage them with \`PUT /developer/payment-link-settings\` (signed-in admin session, body \`{ "allowed_origins": ["https://shop.example.com"] }\`; \`GET\` returns the list and the signing secret; \`{ "rotate_secret": true }\` issues a new secret). Alternatively set \`organizations.link_allowed_origins\`.
+  - Both fields are returned in the link object (\`null\` when not set).
+- Return redirect: once the hosted checkout has confirmed the payment as PAID, it shows a "Back to <business>" button and redirects automatically after 5 seconds (the payer can cancel it) to \`redirect_url\` with \`?moneywise_link=<link id>&moneywise_status=paid\` appended. This is only a convenience: always verify with \`GET /v1/payment-links/:id\`.
+- Paid callback: when the link turns PAID, MoneyWise POSTs JSON to \`callback_url\` exactly once per link, whichever path settled it:
+\`\`\`json
+{ "id": "673f8d22-d790-449e-b9bb-2287e02b7931", "status": "PAID", "amount": 750.00, "currency": "ZMW", "reference": "REF-123", "paid_at": "2026-10-14T10:20:00Z" }
+\`\`\`
+  Header \`X-MoneyWise-Signature: t=<unix seconds>,v1=<hex>\` where v1 = HMAC-SHA256(secret, \`<t>.<raw request body>\`) and the secret is your organisation's signing secret (\`whsec_...\`). Recompute it over the raw body, compare in constant time and reject old timestamps. Delivery has a 5 s timeout and up to 4 attempts (waits of 1 s, 4 s, 15 s); any 2xx is success; redirects are not followed. Delivery never delays or affects the payment. Treat the callback only as a signal to re-check the link with \`GET /v1/payment-links/:id\`, and make your handler idempotent (a retry after a slow 2xx can deliver twice).
 - Response (201 Created):
 \`\`\`json
 {
@@ -354,6 +366,8 @@ X-Api-Key: mwp_live_YOUR_API_KEY
   "reference": null,
   "created_at": "2026-10-14T10:15:00Z",
   "paid_at": null,
+  "redirect_url": "https://shop.example.com/return",
+  "callback_url": "https://shop.example.com/api/moneywise-callback",
   "currency": "ZMW",
   "url": "https://moneywise.blueopus.cloud/pl/dGhpc19pc19hX3VuaXF1ZV90b2tlbl9leGFtcGxl"
 }
@@ -1096,7 +1110,9 @@ const ENDPOINTS: EndpointDoc[] = [
             { name: 'customer_name', type: 'string', required: true, description: 'Full name of the payer.' },
             { name: 'customer_phone', type: 'string', required: true, description: 'Payer mobile phone number (e.g. +26097... or 097...).' },
             { name: 'amount', type: 'number', required: true, description: 'Payment amount in ZMW (positive decimal).' },
-            { name: 'customer_email', type: 'string', required: false, description: 'Payer email address for automated receipts.' }
+            { name: 'customer_email', type: 'string', required: false, description: 'Payer email address for automated receipts.' },
+            { name: 'redirect_url', type: 'string', required: false, description: 'Where the hosted checkout sends the payer after the payment is confirmed PAID (a "Back to the business" button plus an automatic redirect after 5 seconds, with ?moneywise_link=<id>&moneywise_status=paid appended). https:// only (http://localhost allowed outside production), max 500 characters, no credentials, and its origin must be on your organisation\'s allowed origins (400 otherwise). Convenience only: always verify with GET /v1/payment-links/:id.' },
+            { name: 'callback_url', type: 'string', required: false, description: 'Server-to-server URL that receives a signed POST when the link turns PAID, exactly once: { id, status: "PAID", amount, currency, reference, paid_at }. Same URL rules and allowed-origins check as redirect_url. Header X-MoneyWise-Signature: t=<unix>,v1=<hex>, where v1 = HMAC-SHA256(organisation signing secret, "<t>.<raw body>"). 5 s timeout, up to 4 attempts (1 s, 4 s, 15 s backoff), 2xx = success; never delays the payment. Treat it as a signal to re-check GET /v1/payment-links/:id and keep your handler idempotent. Manage allowed origins and the signing secret with PUT/GET /developer/payment-link-settings.' }
         ],
         exampleCurl: `curl -X POST "https://moneywise.blueopus.cloud/api/v1/payment-links" \\
   -H "Authorization: Bearer mwp_live_..." \\

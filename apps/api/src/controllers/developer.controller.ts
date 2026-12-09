@@ -2,6 +2,7 @@ import { randomBytes, createHash } from 'crypto';
 import { supabase } from '../lib/supabase';
 import { invalidateApiKeyCache } from '../middleware/apiKey';
 import { revokeGrant } from '../services/oauth.service';
+import { normalizeOrigin, getOrCreateCallbackSecret, generateCallbackSecret } from '../services/paymentLinkCallback.service';
 
 const MAX_ACTIVE_KEYS = 10;
 
@@ -152,4 +153,39 @@ export const revokeConnectedApp = async (req: any, res: any) => {
 
     await revokeGrant(data.id);
     res.json({ message: 'App disconnected' });
+};
+
+// ── Payment-link return/callback settings (allowed origins + signing secret) ──
+
+const MAX_ALLOWED_ORIGINS = 20;
+
+export const getPaymentLinkSettings = async (req: any, res: any) => {
+    const orgId = req.user.organization_id;
+    const { data, error } = await supabase.from('organizations').select('link_allowed_origins').eq('id', orgId).maybeSingle();
+    if (error) return res.status(500).json({ error: 'Failed to load settings' });
+    const secret = await getOrCreateCallbackSecret(orgId);
+    res.json({ allowed_origins: (data as any)?.link_allowed_origins ?? [], callback_secret: secret });
+};
+
+export const updatePaymentLinkSettings = async (req: any, res: any) => {
+    const orgId = req.user.organization_id;
+    const { allowed_origins, rotate_secret } = req.body ?? {};
+    const patch: Record<string, any> = {};
+    if (allowed_origins !== undefined) {
+        if (!Array.isArray(allowed_origins) || allowed_origins.length > MAX_ALLOWED_ORIGINS) {
+            return res.status(400).json({ error: `\`allowed_origins\` must be an array of at most ${MAX_ALLOWED_ORIGINS} origins` });
+        }
+        const origins: string[] = [];
+        for (const raw of allowed_origins) {
+            const n = normalizeOrigin(raw);
+            if (!n.ok) return res.status(400).json({ error: n.error.replace('`origin`', `\`${String(raw).slice(0, 80)}\``) });
+            if (!origins.includes(n.origin)) origins.push(n.origin);
+        }
+        patch.link_allowed_origins = origins;
+    }
+    if (rotate_secret === true) patch.link_callback_secret = generateCallbackSecret();
+    if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
+    const { error } = await supabase.from('organizations').update(patch).eq('id', orgId);
+    if (error) return res.status(500).json({ error: 'Failed to save settings' });
+    return getPaymentLinkSettings(req, res);
 };

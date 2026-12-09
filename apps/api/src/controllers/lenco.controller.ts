@@ -1090,6 +1090,10 @@ export const getPaymentLinkContext = async (req: Request, res: Response) => {
 
         res.json({
             status: link.status,
+            // Integrator return target (already validated against the org allowlist at creation). The checkout only
+            // offers it after the payment is confirmed PAID; integrators must still verify via GET /v1/payment-links/:id.
+            link_id: link.id,
+            redirect_url: link.redirect_url ?? null,
             organization: {
                 id: link.organization_id,
                 name: org.name,

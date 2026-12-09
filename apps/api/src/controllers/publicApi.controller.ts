@@ -8,6 +8,7 @@
 import { randomBytes } from 'crypto';
 import { supabase } from '../lib/supabase';
 import { cashbookService } from '../services/cashbook.service';
+import { validateLinkUrl, getOrCreateCallbackSecret } from '../services/paymentLinkCallback.service';
 import { getFrontendUrl } from '../utils/frontendUrl';
 import { isBlueOpus, ingestProjectGeniusUsers, ingestProjectGeniusPayments, listUnattributedProductReceipts } from '../services/blueOpusCrm.service';
 
@@ -404,7 +405,7 @@ export const updateProduct = async (req: any, res: any) => {
 
 // ── Payment Links ─────────────────────────────────────────────────────────────
 
-const LINK_COLUMNS = 'id, token, product_id, customer_name, customer_phone, customer_email, amount, status, reference, created_at, paid_at';
+const LINK_COLUMNS = 'id, token, product_id, customer_name, customer_phone, customer_email, amount, status, reference, created_at, paid_at, redirect_url, callback_url';
 
 const shapeLink = (l: any, baseUrl: string) => ({
     ...l,
@@ -456,7 +457,7 @@ export const getPaymentLinkById = async (req: any, res: any) => {
 
 export const createPaymentLink = async (req: any, res: any) => {
     const orgId = req.user.organization_id;
-    const { product_id, customer_name, customer_phone, customer_email, amount } = req.body ?? {};
+    const { product_id, customer_name, customer_phone, customer_email, amount, redirect_url, callback_url } = req.body ?? {};
 
     if (!product_id || !UUID_RE.test(String(product_id))) return fail(res, 400, '`product_id` (UUID) is required');
     if (typeof customer_name !== 'string' || !customer_name.trim()) return fail(res, 400, '`customer_name` is required');
@@ -466,6 +467,22 @@ export const createPaymentLink = async (req: any, res: any) => {
     }
     if (customer_email !== undefined && (typeof customer_email !== 'string' || !/^\S+@\S+\.\S+$/.test(customer_email))) {
         return fail(res, 400, '`customer_email` must be a valid email address');
+    }
+
+    // Optional return/callback URLs: only checked (and the allowlist only read) when supplied.
+    const urls: { redirect_url?: string; callback_url?: string } = {};
+    if (redirect_url !== undefined || callback_url !== undefined) {
+        const { data: orgRow, error: orgErr } = await supabase.from('organizations').select('link_allowed_origins').eq('id', orgId).maybeSingle();
+        if (orgErr) return fail(res, 500, 'Failed to create payment link', orgErr);
+        const allowed = (orgRow as any)?.link_allowed_origins as string[] | undefined;
+        for (const [field, raw] of [['redirect_url', redirect_url], ['callback_url', callback_url]] as const) {
+            if (raw === undefined) continue;
+            const v = validateLinkUrl(raw, field, allowed);
+            if (!v.ok) return fail(res, 400, v.error);
+            urls[field] = v.value;
+        }
+        // Make sure the integrator can fetch a signing secret before the first callback is ever sent.
+        if (urls.callback_url) await getOrCreateCallbackSecret(orgId);
     }
 
     const { data: product, error: productError } = await supabase
@@ -505,6 +522,7 @@ export const createPaymentLink = async (req: any, res: any) => {
             wallet_id: walletId,
             status: 'ACTIVE',
             created_by: null,
+            ...urls,
         })
         .select(LINK_COLUMNS)
         .single();

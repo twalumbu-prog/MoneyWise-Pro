@@ -24,6 +24,7 @@ import { calculatePlatformFee } from 'shared';
 import { CheckoutErrorInfo, diagnoseCheckoutError } from '../utils/checkoutError';
 import { PaymentWaitingScreen, PaymentPhase } from '../components/PaymentWaitingScreen';
 import { isValidZambiaMobile, normalizeZambiaPhone } from '../lib/zambiaPhone';
+import { buildReturnUrl } from '../lib/returnToMerchant';
 import { StoreMoneyWisePay } from '../components/StoreMoneyWisePay';
 import { savePendingPayment, loadPendingPayment, clearPendingPayment, initiateMobileMoneyCollection } from '../lib/paymentRecovery';
 
@@ -89,7 +90,32 @@ interface LinkContext {
     usd_rate?: number | null;
     collections_api_enabled?: boolean;
     card_enabled?: boolean;
+    /** Set by an integrating app; the payer is offered a way back once the payment is confirmed. */
+    link_id?: string;
+    redirect_url?: string | null;
 }
+
+const RETURN_SECONDS = 5;
+
+/** "Back to the merchant" after a confirmed payment: a button plus an automatic redirect after a few seconds. */
+const ReturnToMerchant: React.FC<{ href: string; merchant: string }> = ({ href, merchant }) => {
+    const [left, setLeft] = useState(RETURN_SECONDS);
+    const [stopped, setStopped] = useState(false);
+    useEffect(() => {
+        if (stopped) return;
+        if (left <= 0) { window.location.assign(href); return; }
+        const t = setTimeout(() => setLeft(l => l - 1), 1000);
+        return () => clearTimeout(t);
+    }, [left, stopped, href]);
+    return (
+        <div data-testid="return-to-merchant" className="fixed inset-x-0 bottom-0 z-50 bg-white border-t border-slate-200 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] px-5 py-4 flex flex-col items-center gap-2">
+            <a href={href} className="w-full max-w-md text-center bg-[#0B57D0] text-white font-bold text-sm rounded-2xl py-3">Back to {merchant}</a>
+            {stopped
+                ? <span className="text-[11px] text-slate-400">Automatic return cancelled.</span>
+                : <button type="button" onClick={() => setStopped(true)} className="text-[11px] text-slate-500 underline">Returning in {left}s — stay here</button>}
+        </div>
+    );
+};
 
 export const PublicPaymentLink: React.FC<{ tokenOverride?: string }> = ({ tokenOverride }) => {
     const { token: routeToken } = useParams<{ token: string }>();
@@ -1552,6 +1578,12 @@ export const PublicPaymentLink: React.FC<{ tokenOverride?: string }> = ({ tokenO
                     </p>
                 </div>
             )}
+
+            {(() => {
+                const paid = (step === 'VERIFYING' && paymentPhase === 'success') || step === 'SUCCESS';
+                const back = paid && ctx ? buildReturnUrl(ctx.redirect_url, ctx.link_id) : null;
+                return back && ctx ? <ReturnToMerchant href={back} merchant={ctx.organization.name || 'the merchant'} /> : null;
+            })()}
         </div>
     );
 };

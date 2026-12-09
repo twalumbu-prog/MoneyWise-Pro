@@ -19,6 +19,7 @@
         "test:capture-flow": "tsc && node dist/scripts/test_capture_flow.js",
         "test:onboarding": "tsc && node dist/scripts/test_personal_onboarding.js",
         "test:sales": "tsc && node dist/scripts/test_public_sales.js",
+        "test:link-callback": "tsc && node dist/scripts/test_payment_link_callback.js",
         "test:transfers": "tsc && node dist/scripts/test_deposit_transfer.js",
         "test:subref": "tsc && node dist/scripts/test_subscription_ref.js",
         "test:onus": "tsc && node dist/scripts/test_onus_pairing.js",
