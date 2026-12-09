@@ -18,6 +18,8 @@ export interface ParsedMomoMessage {
     balanceAfter: number | null;
     counterparty: string | null;
     reference: string | null;
+    /** The bank the message came from ("FNB", "Zanaco"…), when it is a bank rather than a mobile money service. */
+    institution?: string | null;
 }
 
 const clean = (s: string) => s.replace(/\u0000/g, '').replace(/\s+/g, ' ').trim();
@@ -44,6 +46,39 @@ export function detectProvider(text: string, sender?: string | null): MomoProvid
     if (/zamtel|kwacha\b/.test(hay)) return 'ZAMTEL';
     return 'OTHER';
 }
+
+/**
+ * Banks that text their customers. A bank message is not mobile money: it has no MTN/Airtel/Zamtel wallet to land in, and
+ * it usually carries no transaction id (FNB: "…paid from Acc..681243 @ Cellphone Banking. Ref.B2w"), so it is read by its
+ * sender, amount and wording instead of by an id.
+ */
+const INSTITUTIONS: [string, RegExp][] = [
+    ['FNB', /\bfnb\b|first national bank/i], ['Zanaco', /\bzanaco\b/i], ['Stanbic', /\bstanbic\b/i], ['Absa', /\babsa\b/i],
+    ['Indo Zambia Bank', /\bindo\s?zambia\b|\bizb\b/i], ['Atlas Mara', /\batlas\s?mara\b/i], ['Ecobank', /\becobank\b/i], ['UBA', /\buba\b/i],
+    ['Natsave', /\bnatsave\b/i], ['Investrust', /\binvestrust\b/i], ['First Capital Bank', /\bfirst\s?capital\b/i], ['Access Bank', /\baccess bank\b/i],
+    ['Cavmont', /\bcavmont\b/i], ['BancABC', /\bbancabc\b/i], ['Standard Chartered', /\bstandard\s?chartered\b/i], ['Citibank', /\bciti(?:bank)?\b/i],
+];
+const findInstitution = (s: string): string | null => INSTITUTIONS.find(([, re]) => re.test(s))?.[0] ?? null;
+
+/**
+ * Which bank sent a message, or null. The sender and the opening words ("FNB:-) …") are trusted; a bank named later in the
+ * text only counts when no mobile money service is named, so "Airtel Money: paid to ZANACO" stays Airtel and a bank
+ * message that merely mentions "Zamtel" as the payee stays the bank's.
+ */
+export function institutionOf(text: string, sender?: string | null): string | null {
+    const lead = findInstitution(clean(text).slice(0, 24));
+    const bySender = findInstitution(sender ?? '');
+    if (bySender || lead) {
+        // A mobile money service naming itself in the sender wins ("MTNZM" relaying a bank's name is not a bank).
+        return detectProvider('', sender) !== 'OTHER' ? null : (bySender ?? lead);
+    }
+    return detectProvider(text, sender) === 'OTHER' ? findInstitution(text) : null;
+}
+
+// Bank texts that name an amount without moving money: offers, limits, statements, reminders.
+const BANK_NOT_A_MOVEMENT = /\b(pre-?approved|loan offer|apply now|you qualify|qualif(y|ies)|eligible|up to|interest rate|statement|due date|minimum payment|overdue|reminder|limit)\b/i;
+// An account written as the thing the money left ("from Next Transact Acc..681243", "A/C *1234") is not a counterparty.
+const OWN_ACCOUNT = /\b(acc(?:ount)?|a\/c)\b|\.\.\d{3,}|\*{3,}/i;
 
 // Messages that mention money but don't move it: failures, OTPs, payment *requests*.
 // Also data/airtime bundle notices ("You have received K10: 1GB - 30Days from 26096… valid until …"): the "K10" there
@@ -184,25 +219,31 @@ export function parseMomoMessage(rawText: string, sender?: string | null): Parse
     else direction = (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : /has sent you|sent you/i.test(text) ? 'IN' : inAt < outAt ? 'IN' : 'OUT';
 
     const reference = findReference(text);
+    const institution = institutionOf(full, sender);
     // A mobile money confirmation always carries a transaction id. Without one, this is read as a promo, a balance
-    // reminder, or some other message that merely mentions an amount — never as money that actually moved.
-    if (!reference) return null;
+    // reminder, or some other message that merely mentions an amount — never as money that actually moved. A bank's
+    // message is the exception: banks rarely print an id, so a message that names the bank, an amount and a clear
+    // direction is accepted without one (ingest tells repeats apart by wording and time).
+    if (!reference && !(institution && !BANK_NOT_A_MOVEMENT.test(text))) return null;
 
     const balance = hits.find((h) => h !== main && isBalance(h.before));
     const fee = hits.find((h) => h !== main && isFee(h.before));
     const till = TILL_NAME.exec(text);
 
+    const counterparty = direction === 'IN'
+        ? counterpartyAfter(text, 'from')
+        // A till payment names the shop after "Till Number"; a withdrawal names the agent after "from".
+        : counterpartyAfter(text, 'to') ?? (till ? clean(till[1]).slice(0, 80) : null) ?? counterpartyAfter(text, 'from');
     return {
-        provider: detectProvider(text, sender),
+        // A bank is never filed under a mobile money wallet, whatever else the text names.
+        provider: institution ? 'OTHER' : detectProvider(text, sender),
         direction,
         amount: Math.round(main.value * 100) / 100,
         fee: fee ? fee.value : null,
         balanceAfter: balance ? balance.value : null,
-        counterparty: direction === 'IN'
-            ? counterpartyAfter(text, 'from')
-            // A till payment names the shop after "Till Number"; a withdrawal names the agent after "from".
-            : counterpartyAfter(text, 'to') ?? (till ? clean(till[1]).slice(0, 80) : null) ?? counterpartyAfter(text, 'from'),
+        counterparty: institution && counterparty && OWN_ACCOUNT.test(counterparty) ? null : counterparty,
         reference,
+        institution,
     };
 }
 
@@ -312,7 +353,13 @@ export function diagnoseMessage(rawText: string, sender?: string | null): Diagno
     if (!hits.some((h) => !isBalance(h.before) && !isFee(h.before))) {
         return { kind: 'IGNORED', reason: hits.filter((h) => isBalance(h.before)).length > 1 ? 'Several balances in one message, so it is unclear which to compare' : 'Only a fee or balance amount, no money movement', sensitive: false };
     }
-    return { kind: 'IGNORED', reason: 'No "received" or "sent/paid" wording found next to the amount', sensitive: false };
+    const noted = withoutPromo(text.replace(SENDER_NOTE, ''));
+    if (firstMatchIndex(IN_WORDS, noted) === -1 && firstMatchIndex(OUT_WORDS, noted) === -1) {
+        return { kind: 'IGNORED', reason: 'No "received" or "sent/paid" wording found next to the amount', sensitive: false };
+    }
+    const bank = institutionOf(text, sender);
+    if (bank && BANK_NOT_A_MOVEMENT.test(noted)) return { kind: 'IGNORED', reason: `A ${bank} message that reads like an offer, limit or statement, not a payment`, sensitive: false };
+    return { kind: 'IGNORED', reason: 'Has an amount and a received/sent word, but no transaction ID — mobile money messages always carry one, so this was treated as a promo or reminder', sensitive: false };
 }
 
 /** Same balance reply arriving by SMS and by notification collapses; a later check of the same figure does not. */
@@ -329,8 +376,9 @@ export function dedupeKey(parsed: ParsedMomoMessage, rawText: string): string {
 }
 
 /** Ledger description for a captured movement, e.g. "MTN MoMo · Received from John Banda". */
-export function describe(p: ParsedMomoMessage): string {
-    const label = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' }[p.provider];
+export function describe(p: ParsedMomoMessage & { raw_text?: string | null; sender?: string | null }): string {
+    const bank = p.institution ?? (p.provider === 'OTHER' && p.raw_text ? institutionOf(p.raw_text, p.sender) : null);
+    const label = bank ?? { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' }[p.provider];
     const what = p.direction === 'IN'
         ? (p.counterparty ? `Received from ${p.counterparty}` : 'Money received')
         : (p.counterparty ? `Paid to ${p.counterparty}` : 'Money sent');

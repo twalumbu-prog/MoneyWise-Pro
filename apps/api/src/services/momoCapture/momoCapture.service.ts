@@ -20,9 +20,10 @@ import { recordManualEntry, ensureCashWallet, listExternalWallets, categoriesFor
 import { cashbookService } from '../cashbook.service';
 import { moveEntryToWallet, logCorrection } from '../ledgerCorrections/ledgerCorrections.service';
 import { ledgerService } from '../ledger.service';
-import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, BALANCE_CORRECTION_TEXT, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
+import { PROVIDER_WALLET, walletProvider, pickProviderWallet, pickBankWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, BALANCE_CORRECTION_TEXT, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
 import { planChain } from './chain';
-import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
+import { aiSecondOpinion, withinAiBudget, type AiVerdict } from './aiFallback';
+import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, institutionOf, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
@@ -251,13 +252,22 @@ export async function ingest(input: IngestInput) {
         return { accepted: false as const, reason: 'PERSONAL_NUMBER' as const };
     }
 
-    const parsed = parseMomoMessage(text, sender);
+    const rules = parseMomoMessage(text, sender);
+    // The rules turned it away. If it still looks like a payment (aiFallback.paymentLikeness), a model gets a second look, automatically; what it says is checked in
+    // aiFallback.ts and an accepted reading only ever waits for confirmation (it is never booked on arrival).
+    let aiVerdict: AiVerdict | null = null;
+    if (!rules && !parseBalanceMessage(text, sender) && withinAiBudget(input.userId)) {
+        aiVerdict = await aiSecondOpinion(text, sender);
+    }
+    const parsed = rules ?? (aiVerdict?.accepted ? aiVerdict.parsed : null);
+    const readByAi = !rules && !!parsed;
     await supabase.from('momo_capture_settings')
         .update({ last_capture_at: new Date().toISOString(), last_capture_source: source }).eq('user_id', input.userId);
     // A message that doesn't name its provider is filed under the one this phone number is on.
     const fallbackProvider = async (found: MomoProvider): Promise<MomoProvider> =>
         found !== 'OTHER' ? found : (((await settingsRow(input.userId, input.orgId)).default_provider as MomoProvider | null) ?? 'OTHER');
-    if (parsed) parsed.provider = await fallbackProvider(parsed.provider);
+    // A bank's message never takes the phone's mobile money provider: it waits for (or finds) the bank account instead.
+    if (parsed && !parsed.institution) parsed.provider = await fallbackProvider(parsed.provider);
     if (!parsed) {
         // Not a transaction. A balance enquiry reply is compared with the ledger and offers a one-tap adjustment, but
         // is never booked by itself: an account's balance only moves when the person records something.
@@ -268,7 +278,7 @@ export async function ingest(input: IngestInput) {
             if ('duplicate' in balanceCheck) await logIgnored(input.deviceId ?? null, input.userId, input.orgId, source, text, sender, 'Balance reading already captured (same figure within a few minutes)');
             return { accepted: true as const, balanceCheck };
         }
-        await logIgnored(input.deviceId ?? null, input.userId, input.orgId, source, text, sender);
+        await logIgnored(input.deviceId ?? null, input.userId, input.orgId, source, text, sender, aiVerdict && !aiVerdict.accepted ? aiVerdict.reason : undefined);
         return { accepted: false as const, reason: reading ? 'BALANCE_ONLY' as const : 'NOT_A_TRANSACTION' as const };
     }
 
@@ -302,7 +312,7 @@ export async function ingest(input: IngestInput) {
         organization_id: input.orgId, user_id: input.userId, device_id: input.deviceId ?? null, source, provider: parsed.provider, sender,
         raw_text: text.slice(0, 1200), direction: parsed.direction, amount: parsed.amount, fee: parsed.fee,
         balance_after: parsed.balanceAfter, counterparty: parsed.counterparty, provider_reference: parsed.reference,
-        occurred_at: occurredAt, dedupe_key,
+        occurred_at: occurredAt, dedupe_key, ...(readByAi ? { read_by: 'AI' } : {}),
         status: twin ? 'MATCHED' : 'PENDING', matched_entry_id: twin,
     }).select('*').single();
     let { data: row, error } = await insert(key);
@@ -318,7 +328,7 @@ export async function ingest(input: IngestInput) {
         throw new MomoCaptureError(`Could not save the message: ${error?.message}`, 500);
     }
 
-    if (!twin) {
+    if (!twin && !readByAi) {
         const settings = await settingsRow(input.userId, input.orgId);
         // Every captured movement goes into its provider's account the moment it arrives, so the account always shows
         // everything that happened. With auto-record ON the category is chosen as before (learnt, then suggested); with
@@ -669,7 +679,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
     try {
         const settings = await settingsRow(userId, orgId);
         // The account it lands in: the one chosen in the review, else the one saved on the capture, else its provider's default.
-        const chosenWalletId = typeof overrides.walletId === 'string' && overrides.walletId ? overrides.walletId : (claimed.external_wallet_id as string | null);
+        // A message from a bank goes to the person's account for that bank when they have exactly one.
+        const bankWalletId = !overrides.walletId && !claimed.external_wallet_id && claimed.provider === 'OTHER'
+            ? pickBankWallet(await listExternalWallets(orgId), institutionOf(String(claimed.raw_text ?? ''), claimed.sender))?.id ?? null : null;
+        const chosenWalletId = typeof overrides.walletId === 'string' && overrides.walletId ? overrides.walletId : ((claimed.external_wallet_id as string | null) ?? bankWalletId);
         const wallet = chosenWalletId
             ? ((await listExternalWallets(orgId)).find((w) => w.id === chosenWalletId) ?? (() => { throw new MomoCaptureError('That account no longer exists. Choose another.', 400); })())
             : await walletFor(orgId, claimed.provider, settings.destination);
