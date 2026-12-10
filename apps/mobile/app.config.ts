@@ -210,8 +210,9 @@ const config: ExpoConfig = {
         supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
         supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
         webOrigin: WEB_ORIGIN,
-        // PostHog (usage analytics). Unset → analytics are simply off. Public project key, safe to ship in the app.
-        posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '',
+        // PostHog (usage analytics). Public project key, safe to ship in the app. Defaulted here because an update published without
+        // the env var once switched analytics off on every phone.
+        posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY || 'phc_mMEW6tf48STKDEcUZPqLxkbVp8P5pTeaQwRfHsf4pogz',
         posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com',
         // iCloud link to the hand-made "MoneyWise MoMo Capture" shortcut — only used by binaries older than 0.6.0's App Intent.
         momoShortcutUrl: process.env.EXPO_PUBLIC_MOMO_SHORTCUT_URL ?? '',
