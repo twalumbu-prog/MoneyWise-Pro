@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { FEATURE_CATALOGUE, FEATURE_LABELS, matchFeature } from '../lib/usageTracking';
 import { statementClosing, balancesAgree } from '../services/reconciliationRecord.service';
-import { booksAreCurrent, healthStatus, isExcludedOrg, jobsFromGroups, type HealthInputs } from '../services/businessHealth.service';
+import { booksAreCurrent, healthStatus, isExcludedOrg, jobsFromGroups, withRetry, type HealthInputs } from '../services/businessHealth.service';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => { fn(); passed++; console.log(`  ok  ${name}`); };
@@ -89,4 +89,15 @@ test('jobs and excluded workspaces', () => {
     assert.ok(!isExcludedOrg({ id: 'a', name: 'Contest Traders' }, ''));
 });
 
-console.log(`\n${passed} passed`);
+(async () => {
+    let calls = 0;
+    assert.strictEqual(await withRetry(async () => { if (++calls < 3) throw new Error('busy'); return 'ok'; }, [0, 0]), 'ok');
+    assert.strictEqual(calls, 3);
+    calls = 0;
+    await assert.rejects(withRetry(async () => { calls++; throw new Error('down'); }, [0, 0]), /down/);
+    assert.strictEqual(calls, 3);
+    passed++;
+    console.log('  ok  a failed read is tried again, then given up on');
+    console.log(`\n${passed} passed`);
+    process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -97,6 +97,17 @@ async function loadActivity(): Promise<Map<string, ActivityRow> | null> {
     }]));
 }
 
+/** PostHog now and then fails a query for a moment, so try again after a short pause before giving up. */
+export async function withRetry<T>(read: () => Promise<T>, pausesMs: number[] = [1000, 3000]): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        try { return await read(); }
+        catch (e) {
+            if (attempt >= pausesMs.length) throw e;
+            await new Promise((r) => setTimeout(r, pausesMs[attempt]));
+        }
+    }
+}
+
 const count = async (q: any): Promise<number | null> => { const { count: c, error } = await q; return error ? null : (c ?? 0); };
 const head = (t: string) => supabase.from(t).select('*', { count: 'exact', head: true });
 const daysBetween = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / DAY));
@@ -223,8 +234,12 @@ export async function runBusinessHealth(budgetMs = 38_000) {
     const todo = ((data || []) as BusinessOrg[]).filter((o) => !done.has(o.id) && !isExcludedOrg(o));
 
     let activity: Map<string, ActivityRow> | null = null;
-    try { activity = todo.length ? await loadActivity() : null; }
-    catch (e: any) { console.warn('[BusinessHealth] PostHog activity unavailable:', e?.message ?? e); }
+    let activityFailed = false;
+    try { activity = todo.length ? await withRetry(loadActivity) : null; }
+    catch (e: any) {
+        activityFailed = true;
+        console.warn('[BusinessHealth] PostHog activity unavailable:', e?.message ?? e);
+    }
 
     let sent = 0, failed = 0;
     const queue = [...todo];
@@ -245,7 +260,8 @@ export async function runBusinessHealth(budgetMs = 38_000) {
                         $process_person_profile: false,
                     },
                 });
-                done.add(org.id);
+                // Sent without activity after a failed read: leave it open so a later run this morning sends it again, complete.
+                if (!activityFailed) done.add(org.id);
                 sent++;
             } catch (e: any) {
                 failed++;
