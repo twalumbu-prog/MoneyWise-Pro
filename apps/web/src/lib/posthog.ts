@@ -11,10 +11,10 @@ const configuredHost =
     import.meta.env.NEXT_PUBLIC_POSTHOG_HOST ||
     import.meta.env.VITE_POSTHOG_HOST ||
     'https://us.i.posthog.com';
-// Send through our own domain (the /ingest rewrite in vercel.json) instead of straight to posthog.com. Direct calls to a third-party
-// analytics host are blocked by some mobile carriers, ad blockers and corporate networks, which silently drops every event (browser
-// events from signed-in users have been near zero since mid-August). The dev server has no rewrite, so it keeps the direct host.
-const apiHost = import.meta.env.PROD && /posthog\.com/.test(configuredHost) ? '/ingest' : configuredHost;
+// In production always send through our own domain (the /ingest rewrite in vercel.json). Direct calls to a third-party analytics host are
+// blocked by some mobile carriers, ad blockers and corporate networks, and a separate proxy domain set in the environment once stopped
+// resolving, which silently lost every browser event. The dev server has no rewrite, so it uses the configured host.
+const apiHost = import.meta.env.PROD ? '/ingest' : configuredHost;
 
 if (key) {
     posthog.init(key, {
