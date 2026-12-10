@@ -1070,14 +1070,20 @@ export const analyzeDisbursementProof = async (req: any, res: Response) => {
 /**
  * Shared helper to revert a disbursement and cleanup related database records
  */
+/** Lenco's own explanation for a failed transfer (never log secrets: only the status payload is passed in). */
+function lencoFailureReason(status: any): string {
+    return String(status?.reasonForFailure || status?.failureReason || status?.message || 'no reason given by Lenco');
+}
+
 async function revertDisbursementAndCleanup(
     requisitionId: string,
     organizationId: string,
     paymentMethod: string = 'MONEYWISE_WALLET',
     provider: string = 'Lenco',
-    failureType: FailureType = 'declined'
+    failureType: FailureType = 'declined',
+    failureReason?: string
 ): Promise<void> {
-    console.warn(`[Revert Disbursement] Starting revert and cleanup for requisition: ${requisitionId}`);
+    console.warn(`[Revert Disbursement] Starting revert and cleanup for requisition: ${requisitionId}${failureReason ? ` — ${provider} reason: ${failureReason}` : ''}`);
     // Money-flow telemetry. Looked up before the disbursement row is deleted below. A transfer Lenco no longer
     // knows about is not "declined", it is lost; everything else that reaches here failed on Lenco.
     await trackPayoutFailure(requisitionId, failureType, failureType === 'declined' ? `transfer_failed_on_${provider.toLowerCase()}` : `transfer_not_found_on_${provider.toLowerCase()}`);
@@ -1141,7 +1147,7 @@ async function revertDisbursementAndCleanup(
         .from('requisition_messages')
         .insert({
             requisition_id: requisitionId,
-            content: `Transfer failed. The ${provider} payout could not be confirmed and the disbursement has been automatically reversed. The requisition is back to AUTHORISED — please retry the disbursement.`,
+            content: `Transfer failed. The ${provider} payout could not be confirmed and the disbursement has been automatically reversed. The requisition is back to AUTHORISED — please retry the disbursement.${failureReason ? ` ${provider} reported: ${failureReason}` : ''}`,
             type: 'SYSTEM',
             metadata: { stage: 'TRANSFER_FAILED' }
         });
@@ -1401,8 +1407,9 @@ export const verifyDisbursementStatus = async (req: any, res: any): Promise<any>
 
         if (statusCheck.status === 'failed') {
             // CRITICAL: Revert everything if Lenco now reports failure
-            console.warn(`[Lenco Verify] Transaction FAILED for ${id}. Reverting records.`);
-            await revertDisbursementAndCleanup(id, targetOrgId, disbursement.payment_method);
+            const failReason = lencoFailureReason(statusCheck);
+            console.warn(`[Lenco Verify] Transaction FAILED for ${id}. Reason: ${failReason}. Lenco response: ${JSON.stringify(statusCheck)}. Reverting records.`);
+            await revertDisbursementAndCleanup(id, targetOrgId, disbursement.payment_method, 'Lenco', 'declined', failReason);
 
             return res.status(400).json({ 
                 status: 'failed', 
@@ -1488,7 +1495,8 @@ function scheduleDeferredLedgerFinalization(
             }
 
             if (statusCheck?.status === 'failed') {
-                console.error(`[Deferred Finalization] Transfer ${reference} reported FAILED by Lenco. Reverting records for ${requisitionId}.`);
+                const failReason = lencoFailureReason(statusCheck);
+                console.error(`[Deferred Finalization] Transfer ${reference} reported FAILED by Lenco. Reason: ${failReason}. Lenco response: ${JSON.stringify(statusCheck)}. Reverting records for ${requisitionId}.`);
                 const { data: disb } = await supabase
                     .from('disbursements')
                     .select('organization_id, payment_method')
@@ -1497,7 +1505,7 @@ function scheduleDeferredLedgerFinalization(
                 
                 const orgId = disb?.organization_id;
                 if (orgId) {
-                    await revertDisbursementAndCleanup(requisitionId, orgId, disb.payment_method);
+                    await revertDisbursementAndCleanup(requisitionId, orgId, disb.payment_method, 'Lenco', 'declined', failReason);
                 } else {
                     console.error(`[Deferred Finalization] Could not find disbursement record for ${requisitionId} to revert.`);
                 }
@@ -2907,8 +2915,9 @@ export const pollProcessingDisbursements = async (req: any, res: any): Promise<a
                 }
 
                 if (statusCheck.status === 'failed') {
-                    console.warn(`[Poll-Processing] Transfer ${ref} FAILED on Lenco for req ${reqId}. Reverting.`);
-                    await revertDisbursementAndCleanup(reqId, orgId, row.payment_method);
+                    const failReason = lencoFailureReason(statusCheck);
+                    console.warn(`[Poll-Processing] Transfer ${ref} FAILED on Lenco for req ${reqId}. Reason: ${failReason}. Lenco response: ${JSON.stringify(statusCheck)}. Reverting.`);
+                    await revertDisbursementAndCleanup(reqId, orgId, row.payment_method, 'Lenco', 'declined', failReason);
                     results.push({ requisitionId: reqId, action: 'reverted', reason: 'failed_on_lenco' });
                     continue;
                 }

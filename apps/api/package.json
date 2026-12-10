@@ -13,6 +13,7 @@
         "test:ai": "tsc && node dist/scripts/sanity_ai.js",
         "oauth:create-client": "ts-node --transpile-only src/scripts/create_oauth_client.ts",
         "test:momo": "tsc && node dist/scripts/test_momo_parser.js",
+        "test:momo-ai": "tsc && node dist/scripts/test_momo_ai.js",
         "test:momo-chain": "tsc && node dist/scripts/test_momo_chain.js",
         "test:capture": "tsc && node dist/scripts/test_capture_logic.js",
         "test:capture-chat": "tsc && node dist/scripts/test_capture_chat.js",
