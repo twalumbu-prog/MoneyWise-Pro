@@ -350,3 +350,15 @@ export const trackingHealthCron = async (req: any, res: any) => {
         return res.status(500).json({ error: e.message });
     }
 };
+
+/** Daily customer-success snapshot of every business workspace, sent to PostHog. Safe to call repeatedly: each is sent once a day. */
+export const businessHealthCron = async (req: any, res: any) => {
+    if (!isCronCall(req)) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+        const { runBusinessHealth } = await import('../services/businessHealth.service');
+        return res.json(await runBusinessHealth());
+    } catch (e: any) {
+        console.error('[Cron] business-health failed:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+};

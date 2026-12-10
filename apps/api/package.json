@@ -7,6 +7,7 @@
         "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
         "start": "node dist/index.js",
         "lint": "eslint .",
+        "test:business-metrics": "ts-node src/scripts/test_business_metrics.ts",
         "test:ledger": "tsc && node dist/scripts/test_ledger_scenarios.js",
         "test:journals": "tsc && node dist/scripts/test_journal_entries.js",
         "audit:ledger": "tsc && node dist/scripts/ledger_audit.js --all",

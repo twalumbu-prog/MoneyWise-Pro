@@ -12,6 +12,7 @@ import {
     dailyReconCron,
     mtnPayoutsCron,
     trackingHealthCron,
+    businessHealthCron,
     momoConfirmDigest,
     progressWeekly,
     progressDaily,
@@ -39,6 +40,7 @@ router.post('/fund-feeds', fundFeeds);
 router.post('/daily-recon', dailyReconCron);
 router.post('/mtn-payouts', mtnPayoutsCron);
 router.post('/tracking-health', trackingHealthCron);
+router.post('/business-health', businessHealthCron);
 router.post('/momo-confirm-digest', momoConfirmDigest);
 router.post('/progress-weekly', progressWeekly);
 router.post('/progress-daily', progressDaily);
