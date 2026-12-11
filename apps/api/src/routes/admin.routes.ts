@@ -28,6 +28,7 @@ import {
     getPaymentLinkAnalyticsHandler,
     getPaymentLinkAttemptsHandler,
     setPostHogKeyHandler,
+    getMetricsHandler,
 } from '../controllers/admin.analytics.controller';
 import { getVercelLogs } from '../controllers/admin.logs.controller';
 import { getLedgerAudit, healLedger } from '../controllers/admin.ledger.controller';
@@ -63,6 +64,8 @@ router.get('/test-collection/status/:reference', testCollectionStatusCheck);
 router.get('/analytics/payment-links', getPaymentLinkAnalyticsHandler);
 router.get('/analytics/payment-links/attempts', getPaymentLinkAttemptsHandler);
 router.put('/analytics/posthog-key', setPostHogKeyHandler);
+
+router.get('/metrics/:scope', getMetricsHandler);
 
 router.get('/logs', getVercelLogs);
 

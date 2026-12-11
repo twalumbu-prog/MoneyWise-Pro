@@ -1,4 +1,5 @@
 import { getPaymentLinkAnalytics, getPaymentLinkAttempts, setPersonalApiKey } from '../services/posthogQuery.service';
+import { getMetricsCached } from '../services/adminMetrics.service';
 
 /**
  * GET /admin/analytics/payment-links
@@ -46,5 +47,20 @@ export const setPostHogKeyHandler = async (req: any, res: any) => {
     } catch (err: any) {
         console.error('[AdminAnalytics] saving PostHog key failed:', err?.message || err);
         res.status(500).json({ error: 'Failed to save PostHog API key', details: err?.message });
+    }
+};
+
+/**
+ * GET /admin/metrics/:scope  (business | personal)
+ * Live usage metrics for the dashboard. Cached for a minute; ?fresh=1 recomputes.
+ */
+export const getMetricsHandler = async (req: any, res: any) => {
+    const scope = req.params.scope;
+    if (scope !== 'business' && scope !== 'personal') return res.status(400).json({ error: 'scope must be business or personal' });
+    try {
+        res.json(await getMetricsCached(scope, req.query.fresh === '1'));
+    } catch (err: any) {
+        console.error('[AdminAnalytics] metrics failed:', err?.message || err);
+        res.status(500).json({ error: 'Failed to load metrics', details: err?.message });
     }
 };

@@ -11,6 +11,7 @@ import PaymentLinkAnalytics from './pages/PaymentLinkAnalytics';
 import Logs from './pages/Logs';
 import Ads from './pages/Ads';
 import Imports from './pages/Imports';
+import Metrics from './pages/Metrics';
 
 export default function App() {
     return (
@@ -34,6 +35,16 @@ export default function App() {
                             <ProtectedRoute>
                                 <Layout>
                                     <OrgDetail />
+                                </Layout>
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/metrics"
+                        element={
+                            <ProtectedRoute>
+                                <Layout>
+                                    <Metrics />
                                 </Layout>
                             </ProtectedRoute>
                         }

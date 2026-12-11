@@ -2,10 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 
 // Auth/session client ONLY. The admin tool never reads financial tables directly
 // with the anon key — every figure is fetched from the API behind super-admin auth.
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://klfeluphcutgppkhaxyl.supabase.co';
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://ahatvfmvhecakpxtpnay.supabase.co';
 // Public anon key (auth/session only) — same publishable key the main web app ships.
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-    || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtsZmVsdXBoY3V0Z3Bwa2hheHlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1OTQwNDUsImV4cCI6MjA4MDE3MDA0NX0.8h15ZYRJlQDiG_m7N03f0WoamR4bq7CMROT62sg3qZ4';
+    || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoYXR2Zm12aGVjYWtweHRwbmF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1OTQzOTMsImV4cCI6MjEwNDE3MDM5M30.ithDfGCcfpg-43qrEgWdJnaGg9wMXux3ZGGlXEKt1Oo';
 
 if (!supabaseUrl || !supabaseKey) {
     // eslint-disable-next-line no-console
@@ -18,7 +18,7 @@ if (!supabaseUrl || !supabaseKey) {
 // forever" bug. Dropping a dead session here means the user simply lands on the login
 // form and a fresh sign-in starts from a clean state.
 try {
-    const ref = (supabaseUrl.match(/https?:\/\/([^.]+)\./) || [])[1] || 'klfeluphcutgppkhaxyl';
+    const ref = (supabaseUrl.match(/https?:\/\/([^.]+)\./) || [])[1] || 'ahatvfmvhecakpxtpnay';
     const authKey = `sb-${ref}-auth-token`;
     const raw = localStorage.getItem(authKey);
     if (raw) {
