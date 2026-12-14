@@ -11,6 +11,8 @@ import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { HomeCard } from './HomeCard';
 import { OverviewSlide } from './insights/OverviewSlide';
 import { UpdatesSlide } from './insights/UpdatesSlide';
+import { InboxSlide, useInboxAttention } from './insights/InboxSlide';
+import { OrdersSlide, useCustomerOrders } from './insights/OrdersSlide';
 import { SavingsSlide } from './insights/SavingsSlide';
 import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
@@ -28,11 +30,11 @@ const AUTO_ADVANCE_MS = 6500;
 const PUSH_MS = 520;
 const PUSH_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
-type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | '/progress?tab=progress' | '/savings?tab=challenges' | ToDoTask['href'];
+type Route = '/reporting' | '/inbox' | '/inbox?mode=inflows' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | '/progress?tab=progress' | '/savings?tab=challenges' | ToDoTask['href'];
 
 /**
  * The Home information card. One white card whose header (title + "See more") follows the slide on show:
- * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Leaderboard → Progress → Challenges → Updates → Savings → Investments (only when the person has invested). The card keeps the
+ * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Leaderboard → Progress → Challenges → Updates → Savings → Investments (only when the person has invested). Business accounts skip everything from Leaderboard to Savings, and get an Inbox slide (requisitions needing attention): before Coming up when there are some, after Financial Overview when not. An Orders slide (customer sales and Marketplace orders) follows the same rule. The card keeps the
  * height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, like the highlights on
  * Reporting, and stops for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
  */
@@ -63,24 +65,37 @@ export const HomeInsightsCard: React.FC = () => {
     const hasToDo = firstTask !== null;
     const firstTaskKey = JSON.stringify(firstTask);
 
+    // Business only: requisitions waiting on this person. With some waiting, Inbox sits up front; empty, it moves back.
+    const inboxWaiting = useInboxAttention(!isPersonal).items.length > 0;
+
+    const hasOrders = useCustomerOrders(!isPersonal).items.length > 0;
+
     const slides = useMemo(() => {
+        const orders = { key: 'orders', title: 'Orders', route: '/inbox?mode=inflows' as Route, node: <OrdersSlide /> };
+        const inbox = { key: 'inbox', title: 'Inbox', route: '/inbox' as Route, node: <InboxSlide /> };
         const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
             ...(hasToDo ? [{ key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> }] : []),
+            ...(!isPersonal && inboxWaiting ? [inbox] : []),
+            ...(!isPersonal && hasOrders ? [orders] : []),
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
             { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
-            // Personal only — the way to these is on Home. Business (Pro) accounts have no use for the game-like slides or personal savings goals.
+            ...(!isPersonal && !inboxWaiting ? [inbox] : []),
+            ...(!isPersonal && !hasOrders ? [orders] : []),
+            // Personal only — the way to these is on Home. Business (Pro) accounts have no use for the game-like slides, Updates or personal savings goals.
             ...(isPersonal ? [
                 { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard' as Route, node: <LeaderboardSlide /> },
                 { key: 'progress', title: 'Progress', route: '/progress?tab=progress' as Route, node: <ProgressSlide /> },
                 { key: 'challenges', title: 'Challenges', route: '/savings?tab=challenges' as Route, node: <ChallengeSlide /> },
             ] : []),
-            { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
-            ...(isPersonal ? [{ key: 'savings', title: 'Savings', route: '/savings' as Route, node: <SavingsSlide /> }] : []),
+            ...(isPersonal ? [
+                { key: 'updates', title: 'Updates', route: '/inbox' as Route, node: <UpdatesSlide /> },
+                { key: 'savings', title: 'Savings', route: '/savings' as Route, node: <SavingsSlide /> },
+            ] : []),
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         return list;
-    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal, inboxWaiting, hasOrders]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const count = slides.length;
     const looping = count > 1;

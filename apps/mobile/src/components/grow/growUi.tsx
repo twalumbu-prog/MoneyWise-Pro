@@ -2,6 +2,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Check, Clock3, X, CalendarClock, TrendingUp, TrendingDown } from 'lucide-react-native';
 import type { GrowMonthStatus, GrowTargetStatus, GrowTargetKey } from 'core';
 import { colors, fonts } from '../../theme/tokens';
+import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 
 export const GROW_COLORS = {
     success: '#16A34A',
@@ -42,6 +43,12 @@ export const TARGET_META: Record<GrowTargetKey, { emoji: string; label: string; 
     savings: { emoji: '💰', label: 'Savings target', short: 'Savings' },
     investment: { emoji: '🏦', label: 'Investment target', short: 'Investing' },
 };
+
+/** A business (MoneyWise Pro) talks about sales rather than income. */
+export function useTargetMeta(): typeof TARGET_META {
+    const { isPersonal } = usePersonalAccount();
+    return isPersonal ? TARGET_META : { ...TARGET_META, income: { emoji: '💷', label: 'Sales target', short: 'Sales' } };
+}
 
 export const MONTH_STATUS_META: Record<GrowMonthStatus, { label: string; bg: string; fg: string }> = {
     UPCOMING: { label: 'Upcoming', bg: '#F4F4F5', fg: '#52525B' },

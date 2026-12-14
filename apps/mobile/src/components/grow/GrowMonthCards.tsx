@@ -9,7 +9,7 @@ import { monthName, GROW_TARGET_KEYS } from 'core';
 import type { GrowMonthActuals, GrowMonthResult, GrowTargetKey } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { hapticTick } from '../../lib/haptics';
-import { GROW_COLORS, MonthStatusPill, TargetStatusIcon, TARGET_META, formatK, compactK } from './growUi';
+import { GROW_COLORS, MonthStatusPill, TargetStatusIcon, useTargetMeta, formatK, compactK } from './growUi';
 import type { GrowPeriod } from './useGrow';
 
 /** What moved recently in one month (the current one). */
@@ -188,7 +188,7 @@ function MonthBody({ result: r, width, compact, recent, before }: BodyProps) {
 }
 
 function TargetRow({ k, result: r, compact, running, change, shift, from }: { k: GrowTargetKey; result: GrowMonthResult; compact?: boolean; running: boolean; change?: number; shift: ReturnType<typeof useTabShift>; from?: number }) {
-    const meta = TARGET_META[k];
+    const meta = useTargetMeta()[k];
     const actual = r.actuals?.[k];
     const status = r.targetStatus[k];
     return (

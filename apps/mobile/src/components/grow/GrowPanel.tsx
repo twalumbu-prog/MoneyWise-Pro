@@ -10,6 +10,7 @@ import { monthLabelWithYear, monthsBetween, monthKeyOf } from 'core';
 import type { GrowPlan } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { useSystemTabBar } from '../../theme/platform';
+import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import { useGrowPlan, useGrowState, useGrowChange, type GrowSource, type GrowPeriod } from './useGrow';
 import { GrowChart } from './GrowChart';
@@ -186,17 +187,18 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
 }
 
 function GrowEmpty({ onSetup, bottomInset }: { onSetup: () => void; bottomInset: number }) {
+    const { isPersonal } = usePersonalAccount();
     const steps = [
-        { Icon: Target, title: 'Set four targets', body: 'Income, spending, saving and investing — daily, weekly or monthly.' },
+        { Icon: Target, title: 'Set four targets', body: `${isPersonal ? 'Income' : 'Sales'}, spending, saving and investing — daily, weekly or monthly.` },
         { Icon: LineChart, title: 'See your path', body: 'We plot where your net worth should be, month by month, up to your goal.' },
         { Icon: CalendarCheck2, title: 'Track every month', body: 'Your books fill in the actuals automatically. Ticks show what you hit.' },
     ];
     return (
         <ScrollView contentContainerStyle={[styles.empty, { paddingBottom: bottomInset + 32 }]}>
             <GrowIllustration />
-            <Text style={styles.emptyTitle}>Grow your net worth</Text>
+            <Text style={styles.emptyTitle}>{isPersonal ? 'Grow your net worth' : 'Grow your business'}</Text>
             <Text style={styles.emptyBody}>
-                Turn your money goals into a clear path — and see at a glance whether you're on track.
+                {isPersonal ? 'Turn your money goals' : 'Turn your business targets'} into a clear path — and see at a glance whether you're on track.
             </Text>
 
             <Pressable onPress={onSetup} style={({ pressed }) => [styles.setupBtn, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]} accessibilityRole="button">

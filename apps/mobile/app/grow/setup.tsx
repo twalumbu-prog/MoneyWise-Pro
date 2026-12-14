@@ -17,7 +17,8 @@ import type { GrowFrequency, GrowPlan, GrowTarget, GrowLedgerRow, GrowTargetKey 
 import { colors, fonts } from '../../src/theme/tokens';
 import { hapticSuccess, hapticTick } from '../../src/lib/haptics';
 import { useGrowPlan, useNetWorthToday } from '../../src/components/grow/useGrow';
-import { GROW_COLORS, TARGET_META, formatK } from '../../src/components/grow/growUi';
+import { GROW_COLORS, useTargetMeta, formatK } from '../../src/components/grow/growUi';
+import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 
 type Step = GrowTargetKey | 'goal' | 'review';
 const STEPS: Step[] = ['income', 'expense', 'savings', 'investment', 'goal', 'review'];
@@ -34,6 +35,14 @@ const COPY: Record<GrowTargetKey, { q: string; help: string }> = {
     expense: { q: "What's your spending limit?", help: 'Rent, food, transport, fun — everything going out.' },
     savings: { q: 'How much will you save?', help: 'Money you set aside and keep — an emergency fund or a goal.' },
     investment: { q: 'How much will you invest?', help: 'Money put to work — shares, T-bills, a business, a pension.' },
+};
+
+/** The same questions, asked of a business. */
+const BUSINESS_COPY: typeof COPY = {
+    income: { q: 'How much do you plan to sell?', help: 'Sales, fees and anything else the business earns.' },
+    expense: { q: "What's the spending limit?", help: 'Stock, wages, rent, transport — everything the business pays out.' },
+    savings: { q: 'How much will the business save?', help: 'Money set aside and kept — a cash buffer, tax, or a big purchase.' },
+    investment: { q: 'How much will the business invest?', help: 'Money put to work — equipment, expansion, shares or T-bills.' },
 };
 
 const parseAmount = (s: string) => Number(s.replace(/[^0-9.]/g, '')) || 0;
@@ -261,15 +270,17 @@ function TargetStep(props: {
     const { k, value, onChange, freq, onFreq, suggestion, suggestionMonth, onUseSuggestion, percentOf, onPercent, extra } = props;
     const inputRef = useRef<TextInput>(null);
     useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 320); return () => clearTimeout(t); }, [k]);
-    const meta = TARGET_META[k];
+    const meta = useTargetMeta()[k];
+    const { isPersonal } = usePersonalAccount();
+    const copy = (isPersonal ? COPY : BUSINESS_COPY)[k];
     const amount = parseAmount(value);
 
     return (
         <View style={{ gap: 18 }}>
             <View style={{ gap: 6 }}>
                 <Text style={styles.emojiBig}>{meta.emoji}</Text>
-                <Text style={styles.question}>{COPY[k].q}</Text>
-                <Text style={styles.help}>{COPY[k].help}</Text>
+                <Text style={styles.question}>{copy.q}</Text>
+                <Text style={styles.help}>{copy.help}</Text>
             </View>
 
             <Pressable style={styles.amountBox} onPress={() => inputRef.current?.focus()}>
@@ -301,7 +312,7 @@ function TargetStep(props: {
 
             {percentOf > 0 && (
                 <View style={{ gap: 8 }}>
-                    <Text style={styles.subLabel}>Quick pick — share of your income</Text>
+                    <Text style={styles.subLabel}>Quick pick — share of your {isPersonal ? 'income' : 'sales'}</Text>
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                         {[0.05, 0.1, 0.15, 0.2, 0.3].map((p) => (
                             <Pressable key={p} onPress={() => onPercent(p)} style={[styles.chip, styles.pctChip]}>
@@ -429,6 +440,8 @@ function ReviewStep({ draft, monthly, projection, startNw, onEdit }: {
     onEdit: (s: Step) => void;
 }) {
     const keys: GrowTargetKey[] = ['income', 'expense', 'savings', 'investment'];
+    const targetMeta = useTargetMeta();
+    const { isPersonal } = usePersonalAccount();
     return (
         <View style={{ gap: 18 }}>
             <View style={{ gap: 6 }}>
@@ -439,9 +452,9 @@ function ReviewStep({ draft, monthly, projection, startNw, onEdit }: {
             <View style={styles.reviewCard}>
                 {keys.map((k, i) => (
                     <Pressable key={k} onPress={() => onEdit(k)} style={[styles.reviewRow, i < keys.length - 1 && styles.reviewDivider]}>
-                        <Text style={styles.reviewEmoji}>{TARGET_META[k].emoji}</Text>
+                        <Text style={styles.reviewEmoji}>{targetMeta[k].emoji}</Text>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.reviewLabel}>{TARGET_META[k].label}</Text>
+                            <Text style={styles.reviewLabel}>{targetMeta[k].label}</Text>
                             <Text style={styles.reviewSub}>
                                 {draft[k].amount > 0 ? `${formatK(draft[k].amount)} ${GROW_FREQUENCY_UNIT[draft[k].frequency]}` : 'Not set'}
                                 {draft[k].frequency !== 'MONTHLY' && draft[k].amount > 0 ? ` · ≈ ${formatK(monthly[k])}/mo` : ''}
@@ -468,7 +481,7 @@ function ReviewStep({ draft, monthly, projection, startNw, onEdit }: {
                 </Text>
             )}
             <Text style={styles.footnote}>
-                Grow reads your actual income, spending, savings and investments from your MoneyWise books every month — nothing to log by hand.
+                Grow reads your actual {isPersonal ? 'income' : 'sales'}, spending, savings and investments from your MoneyWise books every month — nothing to log by hand.
             </Text>
         </View>
     );

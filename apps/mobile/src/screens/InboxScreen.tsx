@@ -5,7 +5,7 @@ import {
     RefreshControl, TextInput, Pressable, ScrollView, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Plus, User, X, CalendarDays, ArrowDownLeft, ArrowUpRight, Trophy, ChevronLeft, CheckCheck } from 'lucide-react-native';
 import {
@@ -58,7 +58,9 @@ export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => voi
     const { employers } = useEmployers();
     const qc = useQueryClient();
     const [markingAll, setMarkingAll] = useState(false);
-    const [mode, setMode] = useState<InboxMode>('outflows');
+    // Home's Orders card opens straight on money coming in.
+    const { mode: initialMode } = useLocalSearchParams<{ mode?: string }>();
+    const [mode, setMode] = useState<InboxMode>(initialMode === 'inflows' ? 'inflows' : 'outflows');
     const [tab, setTab] = useState('ALL');
     const [inflowTab, setInflowTab] = useState('ALL');
     const [search, setSearch] = useState('');

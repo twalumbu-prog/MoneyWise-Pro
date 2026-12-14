@@ -16,10 +16,12 @@ import { AccountsCard } from '../components/home/AccountsCard';
 import { HomeInsightsCard } from '../components/home/HomeInsightsCard';
 import { PartnerApprovalsCard } from '../components/home/PartnerApprovalsCard';
 import { OtherServicesCard } from '../components/home/OtherServicesCard';
+import { QuickActionsCard } from '../components/home/QuickActionsCard';
 import { ReceiveMoneySheet } from '../components/home/ReceiveMoneySheet';
 import { QuickAddMenu } from '../components/home/QuickAddSheet';
 import { cardShadow } from '../components/home/HomeCard';
 import { useAuth } from '../context/AuthContext';
+import { isRequestorRole } from 'core';
 import { usePersonalOnboarding } from '../hooks/usePersonalOnboarding';
 import { usePersonalAccount } from '../hooks/usePersonalAccount';
 import { UserAvatar } from '../components/UserAvatar';
@@ -52,10 +54,11 @@ export function HomeScreen() {
     const qc = useQueryClient();
     const attention = useAttentionCount();
     const friendRequests = useFriendRequests().data?.incoming.length ?? 0;
-    const { userName } = useAuth();
+    const { userName, userRole } = useAuth();
     // The person's own picture: the photo or character they chose, else the sign-in photo, else their initial.
     const { logoUrl, isPersonal } = usePersonalAccount();
-    // MoneyWise Pro (business) accounts get the same Home without the personal, social parts: Grow, Friends, partner approvals, streaks.
+    // MoneyWise Pro (business) accounts get the same Home without the personal, social parts: Friends, partner approvals, streaks.
+    // Grow is there for them too, worded for a business: the same plan, chart and month cards.
     const isPro = !isPersonal;
     const { state: profileState } = usePersonalOnboarding();
     const myAvatar = logoUrl ?? profileState?.profile.avatarUrl ?? profileState?.profile.providerPhotoUrl ?? null;
@@ -66,7 +69,9 @@ export function HomeScreen() {
     const [question, setQuestion] = useState('');
     const [refreshing, setRefreshing] = useState(false);
     const [modeState, setMode] = useState<HomeMode>('home');
-    const mode: HomeMode = isPro ? 'home' : modeState; // Grow is a personal net-worth plan
+    // Staff who only raise requests don't see the business's figures.
+    const canGrow = !isPro || !isRequestorRole(userRole);
+    const mode: HomeMode = canGrow ? modeState : 'home';
     const navigation = useNavigation();
     // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
     const joined = !systemBar && mode === 'home';
@@ -140,7 +145,7 @@ export function HomeScreen() {
             <View style={styles.header}>
                 {/* The emoji sits in its own Text in the system font: inside the title's custom font Android drew it over the word. */}
                 <View style={styles.titleRow}>
-                    {mode !== 'grow' && <Text style={styles.titleEmoji}>📮</Text>}
+                    {mode !== 'grow' && !isPro && <Text style={styles.titleEmoji}>📮</Text>}
                     <Text style={styles.title}>{mode === 'grow' ? 'Grow' : 'Home'}</Text>
                 </View>
                 {/* One white pill: the actions, then the account avatar */}
@@ -171,8 +176,8 @@ export function HomeScreen() {
                 </View>
             </View>
 
-            {/* Home | Grow (personal accounts only) */}
-            {!isPro && <View style={styles.toggleWrap}>
+            {/* Home | Grow */}
+            {canGrow && <View style={styles.toggleWrap}>
                 <AnimatedSegmented
                     value={mode}
                     onChange={(v) => setMode(v as HomeMode)}
@@ -225,7 +230,7 @@ export function HomeScreen() {
                 {!isPro && <PartnerApprovalsCard />}
 
                 <HomeInsightsCard />
-                <OtherServicesCard />
+                {isPro ? <QuickActionsCard /> : <OtherServicesCard />}
             </ScrollView>
 
             {!glass && (
