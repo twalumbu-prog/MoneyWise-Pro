@@ -7,48 +7,22 @@
 import { supabase } from '../../lib/supabase';
 import { decisionRouter } from '../ai/decision.router';
 import { memoryService } from '../ai/memory.service';
-import { inParallel } from '../gmail.service';
+import { ensureChartOfAccounts } from './ensureChart';
+import { resolveItems, tidyItems, type PreviewResult } from './classifyPreviewCore';
 
-export interface PreviewItem { id: string; description: string; amount: number; direction: 'in' | 'out' | null }
-export interface PreviewResult { id: string; accountId: string | null; accountName: string | null; confidence: number; reasoning: string | null; method: string | null }
-
-const INCOME_SIDE = ['INCOME', 'EQUITY', 'LIABILITY'];
-const SPEND_SIDE = ['EXPENSE', 'EQUITY', 'ASSET', 'LIABILITY'];
-const MAX_ITEMS = 12;
+export type { PreviewItem, PreviewResult } from './classifyPreviewCore';
 
 export async function classifyPreview(orgId: string, raw: unknown): Promise<PreviewResult[]> {
-    const items = (Array.isArray(raw) ? raw : []).slice(0, MAX_ITEMS).map((x: any): PreviewItem => ({
-        id: String(x?.id ?? ''), description: String(x?.description ?? '').slice(0, 300), amount: Number(x?.amount) || 0,
-        direction: x?.direction === 'in' || x?.direction === 'out' ? x.direction : null,
-    })).filter((x) => x.id && x.description.trim());
+    const items = tidyItems(raw);
     if (!items.length) return [];
-
+    await ensureChartOfAccounts(orgId);
     const { data: accounts } = await supabase.from('accounts').select('*').eq('organization_id', orgId).eq('is_active', true);
-    const all = (accounts ?? []) as any[];
-    const byCode = new Map(all.map((a) => [String(a.code ?? '').toLowerCase(), a]));
-    const side = (dir: PreviewItem['direction']) => (dir ? all.filter((a) => (dir === 'in' ? INCOME_SIDE : SPEND_SIDE).includes(a.type)) : all);
-
-    const none = (id: string): PreviewResult => ({ id, accountId: null, accountName: null, confidence: 0, reasoning: null, method: null });
-    const attempt = async (it: PreviewItem, pool: any[]): Promise<PreviewResult | null> => {
-        try {
-            const d = await decisionRouter.classify(pool, { description: it.description, amount: it.amount }, orgId);
-            const acc = d.account_code ? byCode.get(String(d.account_code).toLowerCase()) : null;
-            if (!acc) return null;
-            return { id: it.id, accountId: acc.id, accountName: acc.name, confidence: Number(d.confidence) || 0, reasoning: d.reasoning ?? null, method: d.decision_path ?? null };
-        } catch (e: any) {
-            console.warn('[ClassifyPreview]', e?.message);
-            return null;
-        }
-    };
-
-    // Two at a time (many parallel model calls get rate-limited and come back empty); an empty answer is retried once,
-    // the second time against the whole chart in case the money-in/money-out side held nothing suitable.
-    const out: PreviewResult[] = [];
-    await inParallel(items, 2, async (it) => {
-        const r = (await attempt(it, side(it.direction))) ?? (await attempt(it, all)) ?? none(it.id);
-        out.push(r);
-    });
-    return items.map((it) => out.find((r) => r.id === it.id) ?? none(it.id));
+    return resolveItems(
+        items,
+        (accounts ?? []) as any[],
+        (pool, it) => decisionRouter.classify(pool, { description: it.description, amount: it.amount }, orgId),
+        (msg) => console.warn(`[ClassifyPreview] org ${orgId}: ${msg}`),
+    );
 }
 
 /** The owner confirmed these categories: remember them for this business (only its own accounts). */

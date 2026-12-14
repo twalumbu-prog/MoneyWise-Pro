@@ -13,7 +13,7 @@ import { AnimatedCheckbox } from './AnimatedCheckbox';
 import { BankAvatar } from '../../BankSelect';
 import { ClassifyList, classifyItemsFrom } from './ClassifyList';
 import { PagePicker, QuickConnectButton, useQuickConnect } from './QuickConnectButton';
-import { trackDataSourceConnected, trackStoreLinkShared, trackChecklistItemCompleted } from '../../../lib/onboardingAnalytics';
+import { trackDataSourceConnected, trackStoreLinkShared, trackChecklistItemCompleted, trackFirstLookShown, trackFirstLookRetried, trackFindingsOpened } from '../../../lib/onboardingAnalytics';
 
 /** App Store listing (the same app id as the Safari smart banner in index.html). TODO: add the Android download link. */
 export const MOBILE_APP_URL = 'https://apps.apple.com/app/id6818773296';
@@ -214,6 +214,8 @@ export const StepFirstFindings: React.FC<{
     const [f, setF] = useState<BusinessFindings | null>(null);
     const [error, setError] = useState(false);
     const [watching, setWatching] = useState(true);
+    const [attempt, setAttempt] = useState(0);
+    const [slow, setSlow] = useState(false);
     const [open, setOpen] = useState<'payments' | 'contacts' | 'banks' | 'bills' | null>(null);
     const [classifyError, setClassifyError] = useState<string | null>(null);
     // Everything found starts ticked; unticked banks and bills are left out.
@@ -224,19 +226,30 @@ export const StepFirstFindings: React.FC<{
     useEffect(() => {
         let stop = false, timer = 0;
         const started = Date.now();
+        setError(false); setWatching(true); setSlow(false);
+        const slowTimer = window.setTimeout(() => { if (!stop) setSlow(true); }, 30_000);
         const busy = (r: BusinessFindings) => (r.sources ?? []).some((x) => x.state === 'looking' || x.state === 'syncing') || (!r.sources && r.totalRecorded === 0);
         const again = (r: BusinessFindings) => {
             if (stop) return;
             if (busy(r) && Date.now() - started < WATCH_MS) timer = window.setTimeout(() => void onboardingService.getFindings().then(show).catch(() => undefined), 5000);
             else setWatching(false);
         };
-        const show = (r: BusinessFindings) => { if (!stop) { setF(r); again(r); } };
-        onboardingService.firstLook()
+        let reported = false;
+        const show = (r: BusinessFindings) => {
+            if (stop) return;
+            if (!reported && !busy(r)) {
+                reported = true;
+                trackFirstLookShown({ payments: r.totalRecorded + (r.captured?.length ?? 0), contacts: r.contacts?.length ?? 0, sources: r.sources?.length ?? 0, sourcesWithError: (r.sources ?? []).filter((x) => x.state === 'error').length, waitedMs: Date.now() - started });
+            }
+            setF(r); again(r);
+        };
+        if (attempt > 0) trackFirstLookRetried();
+        onboardingService.firstLook(attempt > 0)
             .catch(() => onboardingService.getFindings())
             .then(show)
             .catch(() => { if (!stop) setError(true); });
-        return () => { stop = true; window.clearTimeout(timer); };
-    }, []);
+        return () => { stop = true; window.clearTimeout(timer); window.clearTimeout(slowTimer); };
+    }, [attempt]);
 
     const captured = f?.captured ?? [];
     const contacts = f?.contacts ?? [];
@@ -258,7 +271,13 @@ export const StepFirstFindings: React.FC<{
                     <p className="mw-font-dmsans mt-1 text-[13px] text-gray-500">Reading today’s emails and your latest chats. This takes a few seconds — everything older keeps syncing in the background.</p>
                 </div>
             )}
-            {error && <p className="text-sm text-gray-500">We couldn’t load this right now. You’ll see everything in your Cash Ledger.</p>}
+            {error && (
+                <div className={`${card} p-5`}>
+                    <p className="text-[15px] font-bold text-gray-900">We couldn’t take a look right now</p>
+                    <p className="mw-font-dmsans mt-1 text-[13px] text-gray-500">Nothing is lost. You can try again, or carry on and everything will appear in your Cash Ledger as it syncs.</p>
+                    <button type="button" onClick={() => { setF(null); setAttempt((n) => n + 1); }} className="mt-3 rounded-full bg-[#F0F1F5] px-4 py-2 text-sm font-medium text-gray-900 hover:bg-[#E6E8EE]">Try again</button>
+                </div>
+            )}
             {f && (
                 <div className="space-y-5">
                     {f.profile && (f.profile.pictureUrl || f.profile.about) && (
@@ -274,7 +293,7 @@ export const StepFirstFindings: React.FC<{
                     )}
 
                     {sources.length > 0 && (
-                        <div className={`${card} divide-y divide-[#F0F1F5]`}>
+                        <div className={`${card} divide-y divide-[#F0F1F5]`} role="status" aria-live="polite">
                             {sources.map((x) => (
                                 <div key={x.id} className="flex items-center gap-3 px-4 py-3">
                                     {SOURCE_LOGO[x.kind] ? <img src={SOURCE_LOGO[x.kind]} alt="" className="h-6 w-6 shrink-0 object-contain" /> : <span className="h-6 w-6 shrink-0 rounded-md bg-[#F4F5F7]" />}
@@ -282,12 +301,19 @@ export const StepFirstFindings: React.FC<{
                                         <p className="truncate text-[14px] font-medium text-gray-900">{x.label}</p>
                                         <p className={`mw-font-dmsans text-[12px] ${x.state === 'error' ? 'text-red-600' : 'text-gray-500'}`}>{sourceLine(x)}</p>
                                     </div>
+                                    {x.state === 'error' && (
+                                        <button type="button" onClick={() => setAttempt((n) => n + 1)} className="shrink-0 rounded-full bg-[#F0F1F5] px-3 py-1.5 text-xs font-medium text-gray-900 hover:bg-[#E6E8EE]">Try again</button>
+                                    )}
                                     {x.state === 'looking' || (x.state === 'syncing' && watching)
                                         ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gray-400" />
                                         : x.state === 'live' ? <Check className="h-4 w-4 shrink-0 text-green-600" /> : null}
                                 </div>
                             ))}
                         </div>
+                    )}
+
+                    {slow && syncing && (
+                        <p className="mw-font-dmsans text-[12.5px] text-gray-500">This is taking longer than usual. You don’t have to wait: press Continue and it keeps syncing while you finish setting up.</p>
                     )}
 
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -299,7 +325,7 @@ export const StepFirstFindings: React.FC<{
                                     type="button"
                                     disabled={x.n === 0}
                                     aria-expanded={on}
-                                    onClick={() => setOpen(on ? null : x.k)}
+                                    onClick={() => { if (!on) trackFindingsOpened(x.k, x.n); setOpen(on ? null : x.k); }}
                                     className={`group ${card} flex flex-col p-4 text-left transition-colors disabled:cursor-default ${on ? 'border-black' : 'hover:border-gray-300 disabled:hover:border-[#ECEDF1]'}`}
                                 >
                                     <p className="text-2xl font-bold text-gray-900">{x.n}</p>

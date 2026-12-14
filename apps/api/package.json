@@ -27,7 +27,8 @@
         "test:onus": "tsc && node dist/scripts/test_onus_pairing.js",
         "test:own-transfers": "tsc && node dist/scripts/test_own_transfer_rules.js",
         "test:classify-reward": "tsc && node dist/scripts/test_classify_reward.js",
-        "test:savings-edit": "tsc && node dist/scripts/test_savings_edit.js"
+        "test:savings-edit": "tsc && node dist/scripts/test_savings_edit.js",
+        "test:onboarding-look": "tsc && node dist/scripts/test_onboarding_first_look.js"
     },
     "dependencies": {
         "@composio/core": "0.18.0",

@@ -7,6 +7,7 @@ import {
 } from '../services/businessOnboarding/activation';
 import { importRecords, undoImport, ImportError } from '../services/businessOnboarding/recordsImport';
 import { firstLook } from '../services/businessOnboarding/firstLook';
+import { ensureChartOfAccounts } from '../services/businessOnboarding/ensureChart';
 import { classifyPreview, confirmCategories } from '../services/businessOnboarding/classifyPreview';
 
 /**
@@ -74,7 +75,8 @@ export const getFindings = async (req: any, res: Response) => {
 export const postFirstLook = async (req: any, res: Response) => {
     const orgId = orgOf(req, res); if (!orgId) return;
     try {
-        const look = await firstLook(orgId);
+        // The chart of accounts is built alongside, so the findings have categories to choose from.
+        const [look] = await Promise.all([firstLook(orgId, { retryErrors: req.body?.retry === true }), ensureChartOfAccounts(orgId)]);
         res.json({ ...(await businessFindings(orgId)), look });
     } catch (e) { fail(res, e, 'take a first look at your sources'); }
 };

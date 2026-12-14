@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Loader2, Sparkles } from 'lucide-react';
 import { accountService, cashbookService, onboardingService, type Account, type BusinessFindings, type ClassifyPreviewResult } from 'core';
 import { SearchableAccountSelect } from '../../accounting/SearchableAccountSelect';
+import { trackClassifyRun, trackCategoriesSaved } from '../../../lib/onboardingAnalytics';
 
 /**
  * Payments, invoices and orders found in a new business's mail, chats and wallet, each in the desktop Wallets page's
@@ -79,16 +80,18 @@ export const ClassifyList: React.FC<{
 
     const classify = async () => {
         setClassifying(true); onError?.(null);
+        const t0 = Date.now();
         try {
             const results = await onboardingService.classifyPreview(items.map((i) => ({
                 id: i.id, description: [i.title, i.counterparty].filter(Boolean).join(' — '), amount: i.amount ?? 0, direction: i.direction,
             })));
+            trackClassifyRun({ items: items.length, classified: results.filter((r) => r.accountId).length, ms: Date.now() - t0 });
             const byId = Object.fromEntries(results.map((r) => [r.id, r]));
             setAi(byId);
             // Fill only the dropdowns nobody has chosen yet.
             setPicks((p) => ({ ...Object.fromEntries(results.filter((r) => r.accountId).map((r) => [r.id, r.accountId as string])), ...p }));
             if (!results.some((r) => r.accountId)) onError?.('The AI wasn’t sure about these. Pick the categories yourself; it learns from what you choose.');
-        } catch (e: any) { onError?.(e?.message || 'Could not classify those payments.'); }
+        } catch (e: any) { trackClassifyRun({ items: items.length, classified: 0, ms: Date.now() - t0, failed: true }); onError?.(e?.message || 'Could not classify those payments.'); }
         setClassifying(false);
     };
 
@@ -106,6 +109,7 @@ export const ClassifyList: React.FC<{
             }
             // Every confirmed category teaches the business's AI memory, so the next payment like it is categorised on its own.
             await onboardingService.classifyConfirm(learn);
+            trackCategoriesSaved(done.length, done.filter((d) => ai[d.item.id]?.accountId && ai[d.item.id]?.accountId !== d.accountId).length);
             setSaved((s) => ({ ...s, ...Object.fromEntries(done.map((d) => [d.item.id, d.accountId])) }));
             onSaved?.(done);
         } catch (e: any) { onError?.(e?.message || 'Could not save those categories.'); }
@@ -159,7 +163,7 @@ export const ClassifyList: React.FC<{
                                 <span className="line-clamp-2">Suggested by AI · {Math.round(s.confidence * 100)}%{s.reasoning ? ` — ${s.reasoning}` : ''}</span>
                             </p>
                         ) : s && !s.accountId && !picks[it.id] ? (
-                            <p className="mw-font-dmsans text-[11.5px] text-gray-500">The AI couldn’t decide this one. Pick a category yourself; it learns from your choice.</p>
+                            <p className="mw-font-dmsans text-[11.5px] text-gray-500">{s.reasoning ? `${s.reasoning} ` : 'The AI couldn’t decide this one. '}Pick a category yourself; it learns from your choice.</p>
                         ) : null}
                     </div>
                 );

@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase';
 import { captureEvent } from '../utils/analytics';
 import { isBusinessStepKey, cleanStepData, parseBusinessSteps, checkSourcesAnswer } from '../services/businessOnboarding/steps';
 import { emailService } from '../services/email.service';
+import { waitUntil } from '@vercel/functions';
+import { ensureChartOfAccounts } from '../services/businessOnboarding/ensureChart';
 import { generateOnboardingCoa, PL_SECTIONS, PlSection } from '../services/onboarding-coa.service';
 
 /**
@@ -351,6 +353,9 @@ export const saveBusinessOnboardingStep = async (req: any, res: Response): Promi
             .update({ steps: raw, flow: 'BUSINESS_V2', updated_at: new Date().toISOString() })
             .eq('organization_id', organization_id);
         if (error) throw error;
+
+        // Built after the reply once the business profile (industry) is known, if the first look hasn't already.
+        if (key === 'profile') waitUntil(ensureChartOfAccounts(organization_id));
 
         // Server-side copy of the answer events, so they land even when an ad blocker drops the browser's.
         captureEvent('onboarding_step_saved', {

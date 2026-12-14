@@ -33,8 +33,18 @@ export const SearchableAccountSelect: React.FC<{
     return (
         <div className="relative w-full" ref={dropdownRef}>
             <div
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                aria-label={placeholder}
+                tabIndex={isSaving ? -1 : 0}
                 onClick={(e) => { e.stopPropagation(); if (!isSaving) setIsOpen(!isOpen); }}
-                className={`flex items-center justify-between px-3 py-2 bg-[#F8FAFD]/50 border rounded-xl transition-all text-xs font-medium
+                onKeyDown={(e) => {
+                    if (isSaving) return;
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setIsOpen(!isOpen); }
+                    else if (e.key === 'Escape' && isOpen) { e.stopPropagation(); setIsOpen(false); }
+                }}
+                className={`focus-visible:ring-4 focus-visible:ring-[#E8F0FE] focus-visible:outline-none flex items-center justify-between px-3 py-2 bg-[#F8FAFD]/50 border rounded-xl transition-all text-xs font-medium
                     ${isSaving ? 'opacity-60 cursor-wait' : 'cursor-pointer'}
                     ${isOpen ? 'border-blue-400 ring-4 ring-[#E8F0FE] bg-white' : 'border-[rgba(116,119,117,0.14)] hover:border-[#AECBFA]'}`}
             >

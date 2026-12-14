@@ -323,8 +323,8 @@ export const onboardingService = {
         return (await r.json()).learned ?? 0;
     },
     /** A quick sample from every newly connected source (a few seconds), then the findings. The full sync continues in the background. */
-    async firstLook(): Promise<BusinessFindings> {
-        const r = await apiFetch('/onboarding/business/first-look', { method: 'POST' });
+    async firstLook(retry = false): Promise<BusinessFindings> {
+        const r = await apiFetch('/onboarding/business/first-look', { method: 'POST', ...(retry ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retry: true }) } : {}) });
         if (!r.ok) throw new Error('first look failed');
         return r.json();
     },

@@ -46,6 +46,12 @@ export const ONBOARDING_EVENTS = {
     firstTransactionCaptured: 'first_transaction_captured',
     checklistItemCompleted: 'checklist_item_completed',
     activationReached: 'activation_reached',
+    // The first look and the AI classification during onboarding
+    firstLookShown: 'onboarding_first_look_shown',
+    firstLookRetried: 'onboarding_first_look_retried',
+    findingsOpened: 'onboarding_findings_opened',
+    classifyRun: 'onboarding_classify_run',
+    categoriesSaved: 'onboarding_categories_saved',
 } as const;
 
 export type OnboardingFlow = 'BUSINESS_V2' | 'PERSONAL_V2' | 'LEGACY';
@@ -208,3 +214,12 @@ export const trackChecklistItemCompleted = (item: string) =>
 
 export const trackActivationReached = (props: { sources: string[]; transactions: number; days_since_signup: number }) =>
     capture(ONBOARDING_EVENTS.activationReached, props);
+
+// ── First look and classification (counts only, never what the payments say) ──
+
+export const trackFirstLookShown = (p: { payments: number; contacts: number; sources: number; sourcesWithError: number; waitedMs: number }) =>
+    capture(ONBOARDING_EVENTS.firstLookShown, p);
+export const trackFirstLookRetried = () => capture(ONBOARDING_EVENTS.firstLookRetried);
+export const trackFindingsOpened = (tile: string, count: number) => capture(ONBOARDING_EVENTS.findingsOpened, { tile, count });
+export const trackClassifyRun = (p: { items: number; classified: number; ms: number; failed?: boolean }) => capture(ONBOARDING_EVENTS.classifyRun, p);
+export const trackCategoriesSaved = (count: number, changedFromAi: number) => capture(ONBOARDING_EVENTS.categoriesSaved, { count, changed_from_ai: changedFromAi });

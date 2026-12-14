@@ -479,7 +479,8 @@ export function businessFlow(steps: BusinessStepsMap): BusinessStepKey[] {
     connect.push(...task('task_books', !!tasks.books));
     const money: BusinessStepKey[] = [];
     if (hasRecordsToImport(a) || steps.import) money.push('import');
-    money.push('accounts');
+    // The chart of accounts is now built in the background (API ensureChart); only a business that already saw the step keeps it.
+    if (steps.accounts) money.push('accounts');
     const store: BusinessStepKey[] = wantsStore(a) || steps.categories || steps.products ? ['categories', 'products', 'store_share'] : [];
     const middle = [...(businessFocus(a) === 'store' ? [...store, ...money] : [...money, ...store]), ...task('task_paid', !!tasks.paid)];
     const machine: BusinessStepKey[] = ['recurring', ...(hasTeam(a) || steps.team ? ['team' as const] : []), ...task('task_control', !!tasks.control)];

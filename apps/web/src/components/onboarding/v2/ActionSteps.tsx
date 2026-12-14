@@ -5,7 +5,6 @@ import { apiJson, userService, onboardingService, packSourceBoost, channelSource
 import { StepFooter } from '../ui';
 import { ConnectMetaButton } from '../../settings/integrations/ConnectMetaButton';
 import { ImportRecords } from './ImportRecords';
-import { AnimatedCheckbox } from './AnimatedCheckbox';
 import { PagePicker, QuickConnectButton, useQuickConnect } from './QuickConnectButton';
 import { MOBILE_APP_URL } from './StartSteps';
 import { trackDataSourceConnectStarted, trackDataSourceConnected, trackImportStarted, trackTeamInviteSent, type DataSourceType } from '../../../lib/onboardingAnalytics';
@@ -320,15 +319,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Shown only when the business has more than one person. Sends real invites (the same call as Settings → Users). */
 export const StepTeam: React.FC<{
-    onSave: (data: { invited: number; approvalAbove: number | null }) => void;
+    onSave: (data: { invited: number }) => void;
     onBack?: () => void;
     saving: boolean;
 }> = ({ onSave, onBack, saving }) => {
     const [rows, setRows] = useState<Invitee[]>([{ name: '', email: '', role: 'REQUESTOR', status: 'idle' }]);
     const [sending, setSending] = useState(false);
-    const [ruleOn, setRuleOn] = useState(true);
-    const [ruleAmount, setRuleAmount] = useState('5000');
-    const [ruleError, setRuleError] = useState<string | null>(null);
 
     const update = (i: number, patch: Partial<Invitee>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
     const pending = rows.filter((r) => r.status !== 'sent' && (r.email.trim() || r.name.trim()));
@@ -357,12 +353,7 @@ export const StepTeam: React.FC<{
             await sendAll();
             return; // stay so they can see each result; the next press continues
         }
-        let approvalAbove: number | null = null;
-        if (ruleOn && Number(ruleAmount) > 0) {
-            try { approvalAbove = (await onboardingService.setApprovalRule(Number(ruleAmount))).amount; }
-            catch (e: any) { setRuleError(e?.message || 'Could not save the approval rule.'); return; }
-        }
-        onSave({ invited: sentCount, approvalAbove });
+        onSave({ invited: sentCount });
     };
 
     return (
@@ -401,29 +392,11 @@ export const StepTeam: React.FC<{
                 <Plus className="h-4 w-4" /> Add another person
             </button>
 
-            <div className="mt-6 rounded-[20px] border border-[#ECEDF1] p-4">
-                <label className="flex items-start gap-3">
-                    <input type="checkbox" checked={ruleOn} onChange={(e) => setRuleOn(e.target.checked)} className="sr-only" />
-                    <AnimatedCheckbox checked={ruleOn} size={22} className="mt-0.5" />
-                    <span className="flex-1">
-                        <span className="block text-[15px] font-bold text-gray-900">Big spending needs my approval</span>
-                        <span className="mw-font-dmsans mt-0.5 block text-[13px] text-gray-500">Requests above this amount can only be approved by you (an admin). Smaller ones your approvers can handle.</span>
-                    </span>
-                </label>
-                {ruleOn && (
-                    <div className="mt-3 flex items-center gap-2 pl-7">
-                        <span className="text-sm font-semibold text-gray-700">Above K</span>
-                        <input value={ruleAmount} onChange={(e) => setRuleAmount(e.target.value.replace(/[^0-9.]/g, ''))} inputMode="decimal" aria-label="Approval amount"
-                            className="w-32 rounded-xl border border-[#ECEDF1] px-3 py-2 text-sm focus:border-black focus:outline-none" />
-                    </div>
-                )}
-                {ruleError && <p className="mt-2 pl-7 text-xs font-medium text-red-600">{ruleError}</p>}
-            </div>
             <StepFooter
                 onBack={onBack}
                 loading={saving || sending}
                 disabled={pending.length > 0 && !valid}
-                continueLabel={pending.length ? `Send ${pending.length === 1 ? 'invite' : `${pending.length} invites`}` : sentCount || ruleOn ? 'Continue' : 'Skip for now'}
+                continueLabel={pending.length ? `Send ${pending.length === 1 ? 'invite' : `${pending.length} invites`}` : sentCount ? 'Continue' : 'Skip for now'}
                 onContinue={continueNow}
             />
         </>

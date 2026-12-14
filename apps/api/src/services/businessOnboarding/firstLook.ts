@@ -18,12 +18,12 @@ import { firstLookGmail, inParallel, isGmailConfigured, syncConnection } from '.
 import { isComposioConfigured, pullEmailPages, pullSocial, syncEmail, syncSocial, type ComposioSyncResult } from '../composio.service';
 import { fetchPageProfile, fetchWhatsAppProfile, recentPageMessages } from '../meta.service';
 import { drainCaptureJobs } from '../capture/capture.worker';
+import { needsLook } from './lookRules';
 
 const LOOK_MS = 9_000;        // fetching the sample
 const READ_MS = 16_000;       // fetching + reading, in all (the API function stops at 45 s; the background sync gets the rest)
 const BACKGROUND_MS = 18_000;
 const CHAT_DAYS = 3;
-const RUNNING_FOR_MS = 60_000; // a look marked running for longer than this is assumed to have died
 
 const NOISE = '-in:spam -in:trash -in:drafts';
 const EMAIL_SAMPLE = [
@@ -106,13 +106,10 @@ async function connections(orgId: string): Promise<Conn[]> {
  * Runs the first look for every connection of the org that hasn't had one, reads what it found, and starts the full sync
  * of those connections in the background. Returns how many connections were looked at now.
  */
-export async function firstLook(orgId: string): Promise<{ looked: number; stored: number; read: number }> {
+export async function firstLook(orgId: string, opts: { retryErrors?: boolean } = {}): Promise<{ looked: number; stored: number; read: number }> {
     const started = Date.now();
     const [conns, records] = await Promise.all([connections(orgId), lookRecords(orgId)]);
-    const todo = conns.filter((c) => {
-        const rec = records.get(c.row.id);
-        return !rec || (rec.state === 'running' && Date.now() - Date.parse(rec.at) > RUNNING_FOR_MS);
-    });
+    const todo = conns.filter((c) => needsLook(records.get(c.row.id), Date.now(), opts.retryErrors));
     if (!todo.length) return { looked: 0, stored: 0, read: 0 };
 
     const at = new Date().toISOString();
