@@ -12,6 +12,7 @@ import { ScreenHeader } from '../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { celebrate } from '../src/engagement/celebrate';
+import { useFinishToGrow } from '../src/lib/goToGrow';
 
 const ACCOUNT_TYPES = [
     { value: 'CASH', label: 'Cash' },
@@ -29,6 +30,7 @@ const ACCOUNT_TYPES = [
 export default function LogReceivedScreen() {
     const insets = useSafeAreaInsets();
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
 
     const [personName, setPersonName] = useState('');
@@ -54,7 +56,7 @@ export default function LogReceivedScreen() {
         onSuccess: () => {
             celebrate({ tier: 'burst', title: 'Money received logged', detail: personName.trim() ? `From ${personName.trim()}` : undefined, activity: 'LOG' });
             qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
-            safeBack();
+            finishToGrow(safeBack);
         },
         onError: (e: Error) => Alert.alert('Not logged', e.message),
     });

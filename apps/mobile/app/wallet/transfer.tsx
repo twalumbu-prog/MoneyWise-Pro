@@ -14,6 +14,7 @@ import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
 import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { InlineSearchSelect } from '../../src/components/InlineSearchSelect';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 type Mode = 'BETWEEN' | 'INTO';
 
@@ -34,6 +35,7 @@ const CASH_SOURCES = [
 export default function TransferScreen() {
     const insets = useSafeAreaInsets();
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
 
     const { isPersonal } = usePersonalAccount();
@@ -73,7 +75,7 @@ export default function TransferScreen() {
                 : cashbookService.transferToWallet(numericAmount, reference.trim(), sourceType),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
-            safeBack();
+            finishToGrow(safeBack);
         },
         onError: (e: Error) => Alert.alert('Transfer failed', e.message),
     });

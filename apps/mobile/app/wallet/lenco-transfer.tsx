@@ -16,6 +16,7 @@ import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
 import { useMobileMoneyCollection } from '../../src/hooks/useMobileMoneyCollection';
 import { phoneFromPrefixedInput, prefixedInputValue } from '../../src/lib/phone';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 /**
  * Native port of apps/web/src/components/TransferToWalletModal.tsx — moves
@@ -32,6 +33,7 @@ import { phoneFromPrefixedInput, prefixedInputValue } from '../../src/lib/phone'
  */
 export default function LencoTransferScreen() {
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const { organizationId } = useAuth();
 
@@ -163,7 +165,7 @@ export default function LencoTransferScreen() {
                     onRecheck={collection.recheck}
                     onRetry={collection.reset}
                     onCancel={collection.cancel}
-                    onDone={() => { collection.reset(); safeBack(); }}
+                    onDone={() => { const ok = collection.phase === 'success'; collection.reset(); if (ok) finishToGrow(safeBack); else safeBack(); }}
                 />
             </View>
         );

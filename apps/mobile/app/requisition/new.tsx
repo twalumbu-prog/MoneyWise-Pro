@@ -33,6 +33,7 @@ import { SavedRecipientsStrip, FavoriteStar, useSavedRecipients, sameRecipient, 
 import { celebrate } from '../../src/engagement/celebrate';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import type { ContactNumber } from '../../src/lib/contacts';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 const PREF_USE_MY_ACCOUNT = 'reqwizard_use_my_account';
 const PREF_MAKE_EXPENSE_LIST = 'reqwizard_make_expense_list';
@@ -107,6 +108,7 @@ export default function NewRequisitionScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const { userName, userRole, organizationId, organizationName, userOrganizations } = useAuth();
 
@@ -668,7 +670,7 @@ export default function NewRequisitionScreen() {
             // A personal payment that has gone out: show the "money sent" popup (account it was filed under + budget left) on the
             // screen we return to.
             if (isPersonal && sentRequisitionId) showSendResult({ requisitionId: sentRequisitionId, amount: getTotal(), recipient: sentRecipientName });
-            safeBack();
+            finishToGrow(safeBack);
         } catch (e: any) {
             setError(e?.message ?? 'Submission failed. Please try again.');
             if (e?.activeRequisitionId) setActiveRequisitionId(e.activeRequisitionId);

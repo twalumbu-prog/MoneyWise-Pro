@@ -18,6 +18,7 @@ import { WEB_ORIGIN } from '../../platform';
 import { SlideToPay } from './SlideToPay';
 import { SuccessMark } from './SuccessMark';
 import { colors, fonts, radius } from '../../theme/tokens';
+import { useFinishToGrow } from '../../lib/goToGrow';
 
 /**
  * The "pay with MoneyWise" overlay, opened when a pay link is tapped on a phone that has the app (universal link → /pl/<token> or
@@ -67,12 +68,17 @@ export const PayLinkOverlay: React.FC<{ token?: string; username?: string; fromS
         Linking.openURL(`x-safari-https://${host}${path}`).catch(() => Linking.openURL(`${WEB_ORIGIN.replace(/\/$/, '')}${path}`).catch(() => {}));
     };
 
-    const close = () => {
+    const finishToGrow = useFinishToGrow();
+    // `sent`: a payment just went out (the pay handler's own `phase` is still the old one).
+    const close = (sent?: unknown) => {
         Keyboard.dismiss();
         Animated.parallel([
             Animated.timing(fade, { toValue: 0, duration: 160, useNativeDriver: true }),
             Animated.timing(rise, { toValue: 0, duration: 200, useNativeDriver: true }),
-        ]).start(() => { if (Platform.OS === 'android' && openedFromOutside) BackHandler.exitApp(); else { if (Platform.OS === 'ios' && fromSafari) backToSafari(); goBack(); } });
+        ]).start(() => { if (Platform.OS === 'android' && openedFromOutside) BackHandler.exitApp(); else if (Platform.OS === 'ios' && fromSafari) { backToSafari(); goBack(); }
+            // Paid from the wallet: show what it did.
+            else if (sent === true || phase === 'paid' || phase === 'processing') finishToGrow(goBack);
+            else goBack(); });
     };
 
     // Opened from Safari on iPhone: once the money is sent, go back to Safari by itself (the person sees the receipt there). A payment
@@ -114,7 +120,7 @@ export const PayLinkOverlay: React.FC<{ token?: string; username?: string; fromS
                 hapticSuccess();
                 paidSummary.current = { to: target.recipient.name, amount: r.total };
                 // A personal account gets the "money sent" popup (account it was filed under, budget left) on the screen it returns to.
-                if (isPersonal) { showSendResult({ requisitionId: r.requisitionId, amount: r.total, recipient: r.recipient }); close(); return; }
+                if (isPersonal) { showSendResult({ requisitionId: r.requisitionId, amount: r.total, recipient: r.recipient }); close(true); return; }
                 setPhase('paid');
                 Animated.sequence([Animated.delay(200), Animated.timing(draw, { toValue: 1, duration: 300, easing: Easing.bezier(0, 0, 0.58, 1), useNativeDriver: false })]).start();
             } else {

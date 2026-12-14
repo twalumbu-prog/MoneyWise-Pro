@@ -16,6 +16,7 @@ import { PaymentWaitingScreen, type PaymentPhase } from '../payments/PaymentWait
 import { useMobileMoneyCollection } from '../../hooks/useMobileMoneyCollection';
 import { colors, fonts, radius } from '../../theme/tokens';
 import { phoneFromPrefixedInput, prefixedInputValue } from '../../lib/phone';
+import { useFinishToGrow } from '../../lib/goToGrow';
 
 type Step = 'METHOD' | 'AMOUNT' | 'PAY' | 'WAITING' | 'ACTIVATING' | 'SUCCESS';
 type Method = 'AUTO_INVEST' | 'DEPOSIT';
@@ -274,6 +275,7 @@ export const InvestPaymentFlow: React.FC<{
         setStep('PAY');
     };
 
+    const finishToGrow = useFinishToGrow();
     const handleClose = () => { cancelledRef.current = true; clearTimers(); if (collection.phase !== 'confirm' && collection.phase !== 'polling') collection.reset(); onClose(); };
 
     const ctaLabel = method === 'DEPOSIT' ? 'Proceed to Payment' : 'Activate Auto-Invest';
@@ -568,7 +570,7 @@ export const InvestPaymentFlow: React.FC<{
                             </View>
                         </View>
 
-                        <Pressable style={styles.successDoneBtn} onPress={handleClose}>
+                        <Pressable style={styles.successDoneBtn} onPress={() => { handleClose(); finishToGrow(() => undefined); }}>
                             <Text style={styles.successDoneBtnText}>Done</Text>
                         </Pressable>
                     </View>

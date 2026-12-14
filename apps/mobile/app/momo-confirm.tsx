@@ -21,6 +21,7 @@ import { PROGRESS_QUERY_KEY, STREAK_QUERY_KEY } from '../src/engagement/Celebrat
 import { useGoBack } from '../src/hooks/useGoBack';
 import { hapticTick, hapticSuccess } from '../src/lib/haptics';
 import { pushIn, pushOut } from '../src/lib/pagePush';
+import { useFinishToGrow } from '../src/lib/goToGrow';
 
 const SWIPE_DISTANCE = 60;
 const SWIPE_VELOCITY = 600;
@@ -46,6 +47,7 @@ export default function MomoConfirmScreen() {
     const qc = useQueryClient();
     const insets = useSafeAreaInsets();
     const goBack = useGoBack('/(tabs)/wallet');
+    const finishToGrow = useFinishToGrow();
     const reduced = useReducedMotion();
     const dirSV = useSharedValue(1);
     const { wallet, source } = useLocalSearchParams<{ wallet?: string; source?: string }>();
@@ -275,7 +277,7 @@ export default function MomoConfirmScreen() {
                     done={summary.done}
                     beforeBoards={beforeBoards}
                     settled={settled}
-                    onDone={goBack}
+                    onDone={() => finishToGrow(goBack)}
                 />
             ) : items === null ? (
                 <ActivityIndicator style={{ marginTop: 60 }} color={colors.blue} />

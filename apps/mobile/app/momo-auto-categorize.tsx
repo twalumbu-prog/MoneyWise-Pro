@@ -8,6 +8,7 @@ import type { MomoAutoProposal, MomoCapture, MomoCaptureKind } from 'core';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { MOMO_CAPTURES_KEY } from '../src/lib/momoCapture';
 import { colors, fonts, radius } from '../src/theme/tokens';
+import { useFinishToGrow } from '../src/lib/goToGrow';
 
 const KIND_LABEL = new Map(MOMO_CAPTURE_KINDS.map((k) => [k.key, k.label]));
 const WEEK = 7 * 86400_000;
@@ -35,6 +36,7 @@ interface PersonGroup { key: string; direction: 'IN' | 'OUT'; name: string; item
  */
 export default function MomoAutoCategorizeScreen() {
     const router = useRouter();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const plan = useQuery({ queryKey: ['momo-capture', 'auto-plan'], queryFn: () => momoCaptureService.autoCategorize(), retry: false, staleTime: 0, gcTime: 0 });
     const pending = useQuery({ queryKey: [...MOMO_CAPTURES_KEY, 'PENDING'], queryFn: () => momoCaptureService.list('PENDING') });
@@ -118,8 +120,8 @@ export default function MomoAutoCategorizeScreen() {
             `${filed} transaction${filed === 1 ? '' : 's'} filed`,
             rest > 0 ? `${rest} still waiting${failed ? ` (${failed} couldn’t be filed just now)` : ''}.` : 'All caught up.',
             rest > 0
-                ? [{ text: 'Later', style: 'cancel', onPress: () => router.back() }, { text: 'Confirm the rest', onPress: () => router.replace('/momo-confirm' as any) }]
-                : [{ text: 'Done', onPress: () => router.back() }],
+                ? [{ text: 'Later', style: 'cancel', onPress: () => (filed > 0 ? finishToGrow(() => router.back()) : router.back()) }, { text: 'Confirm the rest', onPress: () => router.replace('/momo-confirm' as any) }]
+                : [{ text: 'Done', onPress: () => (filed > 0 ? finishToGrow(() => router.back()) : router.back()) }],
         );
         setFiling(null);
     };

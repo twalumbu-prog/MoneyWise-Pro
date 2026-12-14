@@ -39,6 +39,7 @@ import { hasLiquidGlass, useSystemTabBar } from '../theme/platform';
 import { GlassDock } from '../components/home/GlassDock';
 import { DailyBrief } from '../components/home/DailyBrief';
 import { colors, fonts, radius } from '../theme/tokens';
+import { useGrowRequest } from '../lib/goToGrow';
 
 type HomeMode = 'home' | 'grow';
 
@@ -72,6 +73,8 @@ export function HomeScreen() {
     // Staff who only raise requests don't see the business's figures.
     const canGrow = !isPro || !isRequestorRole(userRole);
     const mode: HomeMode = canGrow ? modeState : 'home';
+    // A finished money task lands here on Grow.
+    useGrowRequest(useCallback(() => setMode('grow'), []));
     const navigation = useNavigation();
     // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
     const joined = !systemBar && mode === 'home';

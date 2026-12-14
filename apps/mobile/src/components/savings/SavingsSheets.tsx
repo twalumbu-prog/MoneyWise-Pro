@@ -20,6 +20,7 @@ import { MobileMoneyNumberField, useMomoHolder } from '../payments/MobileMoneyNu
 import { SheetModal } from '../SheetModal';
 import { usePartnerApproval, ApprovalWaiting, needsApproval } from '../../hooks/usePartnerApproval';
 import { celebrate } from '../../engagement/celebrate';
+import { useFinishToGrow } from '../../lib/goToGrow';
 
 /* ── Shared bottom sheet ─────────────────────────────────────────────────── */
 
@@ -273,6 +274,7 @@ function celebrateSaving(item: SavingsItem, value: number) {
 }
 
 export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | null; onClose: () => void; onDone: () => void }> = ({ visible, item, onClose, onDone }) => {
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const isOwner = item?.role === 'OWNER';
     const wallets = useSpendWallets(item?.walletId);
@@ -381,7 +383,7 @@ export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | nul
                     onRecheck={collection.recheck}
                     onRetry={collection.reset}
                     onCancel={collection.cancel}
-                    onDone={() => { const ok = collection.phase === 'success'; collection.reset(); refreshLists(); if (ok) onDone(); else onClose(); }}
+                    onDone={() => { const ok = collection.phase === 'success'; collection.reset(); refreshLists(); if (ok) { onDone(); finishToGrow(() => undefined); } else onClose(); }}
                 />
             </Modal>
         );
@@ -394,7 +396,7 @@ export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | nul
                     <CheckCircle2 size={44} color={colors.positiveInk} />
                     <Text style={styles.doneTitle}>{formatKwacha(value)} added</Text>
                     <Text style={styles.hint}>It's now in {item?.name}.</Text>
-                    <View style={{ alignSelf: 'stretch', marginTop: 8 }}><PrimaryBtn label="Done" onPress={() => { refreshLists(); onDone(); }} /></View>
+                    <View style={{ alignSelf: 'stretch', marginTop: 8 }}><PrimaryBtn label="Done" onPress={() => { refreshLists(); onDone(); finishToGrow(() => undefined); }} /></View>
                 </View>
             ) : (
                 <>
@@ -435,6 +437,7 @@ export const AddMoneySheet: React.FC<{ visible: boolean; item: SavingsItem | nul
 /* ── Transfer out ────────────────────────────────────────────────────────── */
 
 export const TransferOutSheet: React.FC<{ visible: boolean; item: SavingsItem | null; onClose: () => void; onDone: () => void }> = ({ visible, item, onClose, onDone }) => {
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const wallets = useSpendWallets(item?.walletId);
     const [amount, setAmount] = useState('');
@@ -465,6 +468,7 @@ export const TransferOutSheet: React.FC<{ visible: boolean; item: SavingsItem | 
             qc.invalidateQueries({ queryKey: ['savings'] });
             qc.invalidateQueries({ queryKey: ['wallets-payment-flow'] });
             onDone();
+            finishToGrow(() => undefined);
         } catch (e: any) { setError(e?.message || 'Could not transfer.'); }
         finally { setBusy(false); }
     };

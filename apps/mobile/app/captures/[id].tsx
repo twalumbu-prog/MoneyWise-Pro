@@ -7,6 +7,7 @@ import { captureService, formatKwacha } from 'core';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useAuth } from '../../src/context/AuthContext';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 const CAPTURES_KEY = ['captures'];
 
@@ -29,6 +30,7 @@ type Form = { amount: string; occurred_on: string; direction: 'IN' | 'OUT'; wall
 export default function CaptureReviewScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const qc = useQueryClient();
+    const finishToGrow = useFinishToGrow();
     const { userRole } = useAuth();
     const canReview = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(userRole || '');
 
@@ -59,6 +61,8 @@ export default function CaptureReviewScreen() {
         void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
         if (leave) router.back();
     };
+    // Recorded in the books (not just dismissed).
+    const recorded = () => { done(false); finishToGrow(() => router.back()); };
     const act = useMutation({
         mutationFn: (fn: () => Promise<unknown>) => fn(),
         onError: (e: Error) => Alert.alert('That did not work', e.message),
@@ -137,7 +141,7 @@ export default function CaptureReviewScreen() {
                 {matched && <Text style={styles.match}>Matches wallet {Number(matched.debit) > 0 ? 'inflow' : 'payment'} {formatKwacha(Number(matched.debit) || Number(matched.credit))} on {matched.date}. No new entry is created.</Text>}
                 {editable && candidates.length > 0 && <Text style={styles.sub}>Possible matches in your MoneyWise wallet</Text>}
                 {editable && candidates.map((m: any) => (
-                    <Pressable key={m.id} disabled={act.isPending} onPress={() => act.mutate(() => captureService.merge(c.id, { cashbookEntryId: m.id, accountId: form.account_id || undefined }), { onSuccess: () => done(true) })} style={styles.card}>
+                    <Pressable key={m.id} disabled={act.isPending} onPress={() => act.mutate(() => captureService.merge(c.id, { cashbookEntryId: m.id, accountId: form.account_id || undefined }), { onSuccess: recorded })} style={styles.card}>
                         <Text style={styles.candidate} numberOfLines={2}>{m.entry.description}{m.phoneMatch ? ' · same phone' : ''}</Text>
                         <Text style={styles.link}>Merge</Text>
                     </Pressable>

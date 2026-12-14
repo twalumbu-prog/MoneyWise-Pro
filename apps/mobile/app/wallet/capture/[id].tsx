@@ -10,6 +10,7 @@ import { MOMO_CAPTURES_KEY } from '../../../src/lib/momoCapture';
 import { bookCapture } from '../../../src/lib/cashWithdrawal';
 import { useGoBack } from '../../../src/hooks/useGoBack';
 import { colors, fonts, radius } from '../../../src/theme/tokens';
+import { useFinishToGrow } from '../../../src/lib/goToGrow';
 
 const PROVIDER: Record<string, string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Money', OTHER: 'Bank / other' };
 
@@ -22,6 +23,7 @@ export default function CaptureDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const qc = useQueryClient();
     const goBack = useGoBack('/(tabs)/wallet');
+    const finishToGrow = useFinishToGrow();
     const [open, setOpen] = useState(false);
     const [overviewOpen, setOverviewOpen] = useState(true);
     const [itemsOpen, setItemsOpen] = useState(true);
@@ -32,7 +34,7 @@ export default function CaptureDetailScreen() {
     const book = useMutation({
         // A transfer or a cash withdrawal is booked as such (bookCapture), not only a category.
         mutationFn: (c: MomoReviewChoice) => bookCapture({ id: String(id), occurred_at: capture?.occurred_at ?? new Date().toISOString() }, c),
-        onSuccess: () => { void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); goBack(); },
+        onSuccess: () => { void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); finishToGrow(goBack); },
         onError: (e: Error) => { Alert.alert('Could not record it', e.message); void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); },
     });
 

@@ -20,6 +20,7 @@ import { useMobileMoneyCollection } from '../../src/hooks/useMobileMoneyCollecti
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
 import { MobileMoneyNumberField, useMomoHolder } from '../../src/components/payments/MobileMoneyNumberField';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 /**
  * Wallet → Deposit. Real money in through Lenco, the same way the web wallet deposit and QuickPay
@@ -31,6 +32,7 @@ import { MobileMoneyNumberField, useMomoHolder } from '../../src/components/paym
 export default function DepositScreen() {
     const insets = useSafeAreaInsets();
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const { organizationId, userRole } = useAuth();
     const router = useRouter();
@@ -73,7 +75,7 @@ export default function DepositScreen() {
             try {
                 const d = await lipilaService.status(cardRef);
                 if (stop) return;
-                if (d.verified) { setCardRef(null); qc.invalidateQueries(); safeBack(); }
+                if (d.verified) { setCardRef(null); qc.invalidateQueries(); finishToGrow(safeBack); }
                 else if (d.status === 'failed') { setCardRef(null); setCardError(d.message || 'The card payment did not go through. Nothing was charged.'); }
             } catch { /* keep waiting */ }
         }, 3000);
@@ -149,7 +151,7 @@ export default function DepositScreen() {
                     onRecheck={collection.recheck}
                     onRetry={collection.reset}
                     onCancel={collection.cancel}
-                    onDone={() => { collection.reset(); safeBack(); }}
+                    onDone={() => { const ok = collection.phase === 'success'; collection.reset(); if (ok) finishToGrow(safeBack); else safeBack(); }}
                 />
             </View>
         );

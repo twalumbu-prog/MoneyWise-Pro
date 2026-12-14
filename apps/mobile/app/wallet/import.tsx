@@ -14,6 +14,7 @@ import {
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
+import { useFinishToGrow } from '../../src/lib/goToGrow';
 
 type Stage = 'pick' | 'preview' | 'importing' | 'done';
 
@@ -29,6 +30,7 @@ type Stage = 'pick' | 'preview' | 'importing' | 'done';
 export default function ImportStatementScreen() {
     const insets = useSafeAreaInsets();
     const safeBack = useGoBack();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const { walletId, walletName } = useLocalSearchParams<{ walletId: string; walletName?: string }>();
 
@@ -179,7 +181,7 @@ export default function ImportStatementScreen() {
 
             {stage === 'done' && (
                 <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-                    <Pressable style={styles.submit} onPress={() => safeBack()}>
+                    <Pressable style={styles.submit} onPress={() => finishToGrow(safeBack)}>
                         <Text style={styles.submitText}>Done</Text>
                     </Pressable>
                 </View>

@@ -13,6 +13,7 @@ import { TransferSheet } from '../../../src/components/wallet/TransferSheet';
 import { DebtTagSheet, useDebtTags, debtOptionsFor, type DebtTagDef } from '../../../src/components/wallet/DebtTagSheet';
 import { useAuth } from '../../../src/context/AuthContext';
 import { colors, fonts, radius } from '../../../src/theme/tokens';
+import { useFinishToGrow } from '../../../src/lib/goToGrow';
 
 const AstroidIcon: React.FC<{ size?: number; color?: string }> = ({ size = 13, color = colors.blue }) => (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -23,6 +24,7 @@ const AstroidIcon: React.FC<{ size?: number; color?: string }> = ({ size = 13, c
 export default function EntryDetailScreen() {
     const { id, queue } = useLocalSearchParams<{ id: string; queue?: string }>();
     const router = useRouter();
+    const finishToGrow = useFinishToGrow();
     const qc = useQueryClient();
     const { organizationId, organizationName } = useAuth();
     const isPersonalAccount = isPersonalOrgName(organizationName);
@@ -30,7 +32,7 @@ export default function EntryDetailScreen() {
     // Opened by "Get Started" on a wallet: the ids still to categorize after this one. Once this one has a category, go on to the next.
     const goNext = () => {
         const rest = (queue ?? '').split(',').filter(Boolean);
-        if (rest.length === 0) { router.back(); return; }
+        if (rest.length === 0) { finishToGrow(() => router.back()); return; }
         router.replace(`/wallet/entry/${rest[0]}${rest.length > 1 ? `?queue=${rest.slice(1).join(',')}` : ''}` as any);
     };
     const hasQueue = queue !== undefined;
@@ -208,7 +210,7 @@ export default function EntryDetailScreen() {
             setLocalClassifications((prev) => ({ ...prev, [activePickerTarget]: acc }));
             if (entry?.id && !reqId) {
                 cashbookService.updateAccount(entry.id, acc.id)
-                    .then(() => { qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); if (hasQueue) goNext(); })
+                    .then(() => { qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); if (hasQueue) goNext(); else if (activePickerTarget === 'SINGLE') finishToGrow(() => undefined); })
                     .catch((e: any) => {
                         setLocalClassifications((prev) => { const n = { ...prev }; delete n[activePickerTarget]; return n; });
                         Alert.alert('Couldn’t change the account', e?.message ?? 'Please try again.');
@@ -513,7 +515,7 @@ export default function EntryDetailScreen() {
                     tag={debtTagging}
                     entry={{ id: entry.id, description: entry.description, amount: amount ?? 0 }}
                     onClose={() => setDebtTagging(null)}
-                    onDone={() => { setDebtTagging(null); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['debts'] }); if (hasQueue) goNext(); }}
+                    onDone={() => { setDebtTagging(null); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['debts'] }); if (hasQueue) goNext(); else finishToGrow(() => undefined); }}
                 />
             )}
 
@@ -522,7 +524,7 @@ export default function EntryDetailScreen() {
                 visible={transferring}
                 entryId={String(entry?.id ?? '')}
                 onClose={() => setTransferring(false)}
-                onDone={() => { setLocalClassifications({}); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['external-balances'] }); }}
+                onDone={() => { setLocalClassifications({}); qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); qc.invalidateQueries({ queryKey: ['external-balances'] }); if (hasQueue) goNext(); else finishToGrow(() => undefined); }}
             />
             <AccountPickerSheet
                 visible={!!activePickerTarget}
