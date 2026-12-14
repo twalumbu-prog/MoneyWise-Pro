@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { TrendChart } from './TrendChart';
+import { PersonProfile } from './PersonProfile';
 
 // Mirrors the API's adminMetrics.service types.
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'muted';
 export type Cell = string | number | null | { text: string; tone: Tone } | { strip: string } | { text: string; sub: string };
 export interface Kpi { label: string; value: string | number; detail?: string; tone?: Tone }
 export interface Chart { title: string; type: 'line' | 'bar'; labels: string[]; values: number[] }
+export interface Profile {
+    contact: string;
+    signals: { label: string; ok: boolean }[];
+    blockers: string[];
+    nudge: string;
+    groups: { title: string; items: { label: string; value: string; tone?: Tone }[] }[];
+    features: { label: string; value: number }[];
+}
 export interface Section {
+    profiles?: Profile[];
     kpis?: Kpi[];
     charts?: Chart[];
     id: string;
@@ -26,7 +36,7 @@ export interface Metrics {
     sections: Section[];
 }
 
-const TONE: Record<Tone, string> = {
+export const TONE: Record<Tone, string> = {
     good: 'text-emerald-700', info: 'text-brand-blue', warn: 'text-amber-600', bad: 'text-rose-600', muted: 'text-slate-400',
 };
 /** Long lists that start folded away. */
@@ -59,6 +69,8 @@ function SectionCard({ section }: { section: Section }) {
     const [open, setOpen] = useState(!COLLAPSED.has(section.id));
     const [all, setAll] = useState(false);
     const [query, setQuery] = useState('');
+    // Which person is open, by name and company so it survives the minute-by-minute refresh.
+    const [person, setPerson] = useState<string | null>(null);
 
     const matches = query ? section.rows.filter((r) => r.map(cellText).join(' ').toLowerCase().includes(query.toLowerCase())) : section.rows;
     const rows = all || query ? matches : matches.slice(0, PAGE);
@@ -110,8 +122,16 @@ function SectionCard({ section }: { section: Section }) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {rows.map((row, i) => (
-                                        <tr key={i} className="border-b border-slate-50 align-top hover:bg-slate-50">
+                                    {rows.map((row, i) => {
+                                        const profile = section.profiles?.[section.rows.indexOf(row)];
+                                        const id = profile ? `${cellText(row[0])}|${profile.contact}` : '';
+                                        const expanded = !!profile && person === id;
+                                        return (
+                                        <Fragment key={profile ? id : i}>
+                                        <tr
+                                            className={`border-b border-slate-50 align-top hover:bg-slate-50 ${profile ? 'cursor-pointer' : ''}`}
+                                            onClick={profile ? () => setPerson(expanded ? null : id) : undefined}
+                                        >
                                             {row.map((cell, j) => {
                                                 const shade = section.heat && j && typeof cell === 'number' && cell && !(section.columns[j] === '14d') ? 0.12 + 0.6 * (cell / max) : 0;
                                                 return (
@@ -120,12 +140,24 @@ function SectionCard({ section }: { section: Section }) {
                                                         className={`py-1.5 pr-3 ${section.heat && j ? 'text-center' : ''}`}
                                                         style={shade ? { backgroundColor: `rgba(3, 212, 124, ${shade})` } : undefined}
                                                     >
-                                                        {section.heat && cell === 0 ? '' : <CellView cell={cell} />}
+                                                        {profile && j === 0 ? (
+                                                            <button className="flex items-start gap-1.5 text-left" aria-expanded={expanded}>
+                                                                {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                                                                <span><CellView cell={cell} /></span>
+                                                            </button>
+                                                        ) : section.heat && cell === 0 ? '' : <CellView cell={cell} />}
                                                     </td>
                                                 );
                                             })}
                                         </tr>
-                                    ))}
+                                        {expanded && (
+                                            <tr>
+                                                <td colSpan={row.length} className="py-2"><PersonProfile profile={profile} /></td>
+                                            </tr>
+                                        )}
+                                        </Fragment>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>

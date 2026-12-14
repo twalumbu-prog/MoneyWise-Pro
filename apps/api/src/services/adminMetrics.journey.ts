@@ -28,7 +28,7 @@ export const pct = (label: string, n: number, d: number, of = ''): Kpi =>
     ({ label, value: d ? `${Math.round((n / d) * 100)}%` : '—', detail: `${n.toLocaleString('en-GB')} of ${d.toLocaleString('en-GB')}${of ? ` ${of}` : ''}` });
 const sentence = (k: string) => (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
 const STEP_NAMES: Record<string, string> = { dob: 'Date of birth', kyc: 'Identity check (KYC)', gmail: 'Gmail' };
-const stepName = (k: string) => STEP_NAMES[k] ?? sentence(k);
+export const stepName = (k: string) => STEP_NAMES[k] ?? sentence(k);
 const tone = (text: string, t: 'good' | 'info' | 'warn' | 'bad' | 'muted'): Cell => ({ text, tone: t });
 const median = (list: number[]) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
 const duration = (ms: number | null) => (ms === null ? '—' : ms < 3600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : ms < DAY ? `${Math.round(ms / 3600_000)} h` : `${Math.round(ms / DAY)} days`);

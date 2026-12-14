@@ -7,6 +7,7 @@
 import { supabase } from '../lib/supabase';
 import { FEATURE_LABELS } from '../lib/usageTracking';
 import { posthogRows } from './posthogQuery.service';
+import { peopleSection } from './adminMetrics.people';
 import { growthSection, investingSection, onboardingSections, pct, savingsSection, type JourneyContext } from './adminMetrics.journey';
 
 export type MetricsScope = 'business' | 'personal';
@@ -16,7 +17,19 @@ export type Cell = string | number | null | { text: string; tone: Tone } | { str
 /** A headline ratio shown at the top of a section. */
 export interface Kpi { label: string; value: string | number; detail?: string; tone?: Tone }
 export interface Chart { title: string; type: 'line' | 'bar'; labels: string[]; values: number[] }
+export interface ProfileItem { label: string; value: string; tone?: Tone }
+/** Everything known about one person, shown when their row is opened. */
+export interface Profile {
+    contact: string;
+    signals: { label: string; ok: boolean }[];
+    blockers: string[];
+    nudge: string;
+    groups: { title: string; items: ProfileItem[] }[];
+    features: { label: string; value: number }[];
+}
 export interface Section {
+    /** One per row, when rows can be opened. */
+    profiles?: Profile[];
     kpis?: Kpi[];
     charts?: Chart[];
     id: string;
@@ -76,6 +89,16 @@ const chunked = <T>(list: T[], size = 100): T[][] => Array.from({ length: Math.c
 
 const into = <K, V>(m: Map<K, V>, k: K, make: () => V): V => { let v = m.get(k); if (v === undefined) { v = make(); m.set(k, v); } return v; };
 
+/**
+ * “Completed” and “failed” often come from the provider’s callback, which doesn’t know who was paying, so they are credited
+ * to whoever started the same reference.
+ */
+export function creditStarter(rows: any[][]): any[][] {
+    const starter = new Map<string, string>();
+    for (const r of rows) if (r[3] === 'money_flow_started' && r[8]) starter.set(r[8], r[7]);
+    return rows.map((r) => (starter.has(r[8]) ? [...r.slice(0, 7), starter.get(r[8]), r[8]] : r));
+}
+
 export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     const warnings: string[] = [];
     const isBusiness = scope === 'business';
@@ -125,8 +148,8 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
                 argMax(toString(properties.transactions_30), timestamp), argMax(toString(properties.jobs_used_30), timestamp), argMax(toString(properties.days_since_record), timestamp)
             FROM events WHERE event='business_health_snapshot' AND timestamp > now() - INTERVAL 4 DAY GROUP BY toString(properties.organization_id) LIMIT 2000`) : Promise.resolve([] as any[][]),
         ph(`SELECT toString(properties.organization_id), toString(toDate(toTimeZone(timestamp,'Africa/Lusaka'))), ifNull(toString(properties.flow),'n/a'), event,
-                ifNull(toString(properties.failure_type),''), ifNull(toString(properties.platform),''), count()
-            FROM events WHERE event LIKE 'money_flow_%' AND timestamp > now() - INTERVAL 31 DAY GROUP BY 1,2,3,4,5,6 LIMIT 50000`),
+                ifNull(toString(properties.failure_type),''), ifNull(toString(properties.platform),''), count(), distinct_id, ifNull(toString(properties.reference),'')
+            FROM events WHERE event LIKE 'money_flow_%' AND timestamp > now() - INTERVAL 31 DAY GROUP BY 1,2,3,4,5,6,8,9 LIMIT 50000`),
         ph(`SELECT toString(properties.organization_id), if(event='$pageview','web',ifNull(toString(properties.platform),'app')),
                 if(event='$pageview', replaceRegexpAll(toString(properties.$pathname), '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/[0-9]+', '/:id'), toString(properties.screen)),
                 distinct_id, count()
@@ -137,7 +160,7 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         table('messaging_messages', 'organization_id, platform, intent, created_at', ['id'], (q) => q.eq('direction', 'IN')),
         table('inbound_emails', 'organization_id, intent, intent_amount, scheduled_item_id, created_at'),
         table('capture_inbound_emails', 'organization_id, created_at'),
-        table('transaction_captures', 'organization_id, source, status, intent, created_at, cashbook_entry_id'),
+        table('transaction_captures', 'organization_id, source, status, intent, created_at, cashbook_entry_id, created_by'),
         table('momo_captures', 'organization_id, user_id, source, status, created_at, cashbook_entry_id'),
     ]);
 
@@ -270,41 +293,11 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
             rows: ordered.filter((o) => acted(o)).sort((a, b) => acted(b) - acted(a)).map((o) => [nameOfOrg(o), ...areas.map(([a]) => orgArea.get(o)!.n(a))]),
         });
         sections.push({
-            id: 'people', title: 'People at companies seen in the last 30 days', empty: 'Nobody seen in the last 30 days.',
-            columns: ['Company', 'Person', 'Role', 'Last seen', 'Last 14 days', 'Platforms', 'Top actions (30d)'],
-            rows: ordered.filter((o) => orgSeen.has(o)).sort((a, b) => acted(b) - acted(a)).flatMap((o) =>
-                [...(members.get(o) ?? [])]
-                    .sort(([a], [b]) => (userDays.get(`${o}|${b}`)?.size ?? 0) - (userDays.get(`${o}|${a}`)?.size ?? 0) || userName(a).localeCompare(userName(b)))
-                    .map(([uid, role]): Cell[] => {
-                        const key = `${o}|${uid}`;
-                        const last = [...(userDays.get(key) ?? [])].sort().pop();
-                        return [nameOfOrg(o), { text: userName(uid), sub: users.get(uid)?.email || '' }, role || '—', last ? shortDay(last) : '—',
-                            strip(userDays.get(key)), platText(userPlat.get(key)), topText(userFeat.get(key))];
-                    })),
-        });
-        sections.push({
             id: 'quiet', title: 'Companies with nothing in 30 days', empty: 'Every company was seen.',
             columns: ['Company', 'Health', 'Team', 'Created', 'Days since money was recorded', 'Who to contact'],
             rows: ordered.filter((o) => !orgSeen.has(o)).map((o) => [
                 nameOfOrg(o), health(o), members.get(o)?.size ?? 0, shortDay(lusakaDay(orgs.get(o)!.created_at)), val(snap.get(o)?.daysSinceRecord),
                 [...(members.get(o) ?? [])].slice(0, 2).map(([u]) => `${userName(u)} (${users.get(u)?.email || '—'})`).join(', ') || '—',
-            ]),
-        });
-    } else {
-        const roster = ordered.flatMap((o) => [...(members.get(o) ?? [])].map(([uid]) => ({ o, uid, key: `${o}|${uid}`, last: [...(userDays.get(`${o}|${uid}`) ?? [])].sort().pop() })));
-        const segment = (r: { uid: string; last?: string }): Cell => {
-            const status = users.get(r.uid)?.status;
-            if (status && status !== 'ACTIVE') return { text: status[0] + status.slice(1).toLowerCase(), tone: 'muted' };
-            if (r.last && days7.has(r.last)) return { text: 'Active', tone: 'good' };
-            if (r.last) return { text: 'At risk', tone: 'warn' };
-            return { text: 'Dormant', tone: 'bad' };
-        };
-        sections.push({
-            id: 'people', title: 'People',
-            columns: ['Person', 'Status', 'Last seen', 'Last 14 days', 'Platforms', 'Actions (30d)', 'Top actions (30d)'],
-            rows: roster.sort((a, b) => (b.last || '').localeCompare(a.last || '') || userName(a.uid).localeCompare(userName(b.uid))).map((r) => [
-                { text: userName(r.uid), sub: users.get(r.uid)?.email || '' }, segment(r), r.last ? shortDay(r.last) : '—', strip(userDays.get(r.key)),
-                platText(userPlat.get(r.key)), userFeat.get(r.key)?.total() ?? 0, topText(userFeat.get(r.key)),
             ]),
         });
     }
@@ -450,7 +443,16 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     const everyone = new Set<string>();
     for (const m of members.values()) for (const u of m.keys()) everyone.add(u);
     const journey: JourneyContext = { isBusiness, orgs, users, members, table, ph };
-    const [onboarding, savings, investing] = await Promise.all([onboardingSections(journey), savingsSection(journey), investingSection(journey)]);
+    const [onboarding, savings, investing, people] = await Promise.all([
+        onboardingSections(journey), savingsSection(journey), investingSection(journey),
+        peopleSection({
+            ...journey, userDays, userFeat, userPlat, featureName, momo, tcaps, txnTotal, suspenseIds, days14,
+            flowRows: creditStarter(flowRows).map(([org, d, flow, event, failure, platform, count, who]) => [who, org, d, flow, event, failure, platform, count]),
+        }),
+    ]);
+    // People sit right after "coming back" (and the company table, where there is one).
+    const before = sections.findIndex((x) => x.id === (isBusiness ? 'quiet' : 'sources'));
+    sections.splice(before, 0, people);
     sections.unshift(growthSection(journey), ...onboarding);
     sections.splice(sections.findIndex((x) => x.id === 'features'), 0, savings, investing);
 
@@ -487,7 +489,6 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
             pct('companies using 3+ areas', orgList.filter((o) => AREAS.filter(([a]) => orgArea.get(o)?.n(a)).length >= 3).length, orgs.size),
             num('actions per active company', active30.length ? orgList.reduce((a, o) => a + acted(o), 0) / active30.length : 0),
         ],
-        people: activeUsers,
         quiet: [pct('companies with nothing (30d)', orgs.size - inOrgs(orgSeen), orgs.size)],
         sources: [
             classifiedKpi, pct('extracted that are booked', bookedAll, extractedAll, 'extracted'), pct('waiting for review', waitingAll, extractedAll, 'extracted'),
