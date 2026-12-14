@@ -47,6 +47,7 @@ const PHRASES: Record<string, string[]> = {
     update_scheduled_item: ['Preparing the schedule changes'],
     list_automations: ['Reading your automations'],
     create_automation: ['Verifying the bank account', 'Preparing the automation'],
+    create_sale_matching_automation: ['Preparing the automation'],
     update_automation: ['Preparing the automation changes'],
     categorize_transaction: ['Matching it to an account', 'Preparing the classification'],
     categorize_requisition_expense: ['Matching the line item to an account', 'Preparing the classification'],

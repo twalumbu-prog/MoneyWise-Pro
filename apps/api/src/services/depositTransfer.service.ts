@@ -34,6 +34,8 @@ const COLUMNS = 'id, organization_id, deposit_entry_id, sale_external_reference,
 export interface LinkDepositInput {
     organizationId: string;
     saleExternalReference: string;
+    /** Other sales paid by the same deposit (one deposit covering several receipts). */
+    additionalSaleReferences?: string[];
     /** One of these names the wallet deposit. A bare receipt number matches the deposit whose description is that number. */
     depositId?: string | null;
     depositReference?: string | null;
@@ -133,11 +135,15 @@ async function bookedLegs(orgId: string, depositRef: string) {
 
 export async function linkDepositTransfer(input: LinkDepositInput): Promise<LinkDepositResult> {
     const orgId = input.organizationId;
-    const { sale, sourceType, gross } = await loadSale(orgId, input.saleExternalReference);
+    const { sale, sourceType, gross: firstGross } = await loadSale(orgId, input.saleExternalReference);
+    const others = await Promise.all((input.additionalSaleReferences ?? []).map(r => loadSale(orgId, r)));
+    if (others.some(o => o.sourceType !== sourceType)) throw new DepositTransferError('Those sales were not all paid into the same account', 409);
+    const gross = Math.round(others.reduce((t, o) => t + o.gross, firstGross) * 100) / 100;
+    const sales = [sale, ...others.map(o => o.sale)];
     const deposit = await findDeposit(input);
     const depositRef: string = deposit.external_reference || deposit.reference_number || deposit.id;
-    const saleReceipt: string | null = sale.receipt_number ?? null;
-    const receiptNo = /:r(\d+)$/i.exec(sale.external_reference)?.[1] ?? null;
+    const saleReceipt: string | null = sales.map(s => s.receipt_number).filter(Boolean).join(' + ') || null;
+    const receiptNo = sales.map(s => /:r(\d+)$/i.exec(s.external_reference)?.[1]).filter(Boolean).join(', #') || null;
     const done = (row: any, created: boolean): LinkDepositResult => ({ created, dryRun: false, transfer: view(row, { saleReceipt, deposit }) });
 
     // Already linked? Same pair → answer with it; a different pair → conflict.
@@ -191,7 +197,7 @@ export async function linkDepositTransfer(input: LinkDepositInput): Promise<Link
     }
 
     const srcLabel = TRANSFER_SOURCE_LABELS[sourceType] ?? sourceType;
-    const tag = `${receiptNo ? `Receipt #${receiptNo} | ` : ''}${saleReceipt ? `Sale ${saleReceipt} | ` : ''}Deposit ${deposit.reference_number ?? depositRef}`;
+    const tag = `${receiptNo ? `Receipt${others.length ? 's' : ''} #${receiptNo} | ` : ''}${saleReceipt ? `Sale${others.length ? 's' : ''} ${saleReceipt} | ` : ''}Deposit ${deposit.reference_number ?? depositRef}`;
     const legsPlan = [
         { kind: 'transfer', account_type: sourceType, credit: net, account: null as string | null, description: `Transfer to MoneyWise: ${srcLabel} ➡️ MoneyWise Wallet (Outflow) | ${tag}`, external_reference: cashOutReference(depositRef) },
         ...(fee > 0 ? [{ kind: 'fee', account_type: sourceType, credit: fee, account: feeAcct?.name ?? null, description: `Collection fee — ${srcLabel} ➡️ MoneyWise Wallet | ${tag}`, external_reference: feeReference(depositRef) }] : []),

@@ -12,7 +12,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-    AlertCircle, ArrowRight, Check, ChevronDown, Clock, Loader2, Mail, MoreVertical,
+    AlertCircle, ArrowRight, Check, ChevronDown, Clock, Link2, Loader2, Mail, MoreVertical,
     Play, Plus, RotateCcw, Send, Sparkles, Wallet, X, Zap,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -38,6 +38,10 @@ const when = (iso?: string | null) => {
 
 function forwardTarget(a: Automation) {
     return a.actions.find(x => x.type === 'FORWARD_PAYMENT');
+}
+function linkedSource(a: Automation) {
+    const source = a.actions.find(x => x.type === 'LINK_SALES')?.source_account_type;
+    return source ? { AIRTEL_MONEY: 'Mobile Money', CASH: 'Cash', BANK: 'Bank' }[source] : null;
 }
 function popEmail(a: Automation) {
     return a.actions.find(x => x.type === 'SEND_POP_EMAIL')?.to;
@@ -162,6 +166,7 @@ const DetailPanel: React.FC<DetailProps> = ({ automation, isAdmin, running, onRu
 
     const forward = forwardTarget(automation);
     const email = popEmail(automation);
+    const source = linkedSource(automation);
 
     const retry = async (runId: string) => {
         setRetryingId(runId);
@@ -200,6 +205,13 @@ const DetailPanel: React.FC<DetailProps> = ({ automation, isAdmin, running, onRu
                                     <Send size={10} className="flex-shrink-0" />
                                     <span className="font-semibold">Forward to</span>
                                     <span className="truncate">{forward.recipient_name} · {forward.recipient_bank_name ?? forward.recipient_bank_code} {forward.recipient_account}</span>
+                                </div>
+                            )}
+                            {source && (
+                                <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-50 rounded-xl text-[10px] text-gray-600">
+                                    <Link2 size={10} className="flex-shrink-0" />
+                                    <span className="font-semibold">Match to</span>
+                                    <span className="truncate">{source} sales, and record the charge</span>
                                 </div>
                             )}
                             {email && (
@@ -353,6 +365,7 @@ export const AutomationsTab: React.FC<{ onCreate: () => void }> = ({ onCreate })
                             const fwd = forwardTarget(a);
                             const last = a.last_run;
                             const lastCfg = last ? RUN_STATUS[last.status] : null;
+                            const source = linkedSource(a);
                             return (
                                 <div key={a.id}
                                     className={`flex items-center gap-5 px-4 py-4 cursor-pointer hover:bg-gray-50 transition ${idx < automations.length - 1 ? 'border-b border-gray-100' : ''}`}
@@ -369,6 +382,11 @@ export const AutomationsTab: React.FC<{ onCreate: () => void }> = ({ onCreate })
                                             {fwd && (
                                                 <span className="flex items-center gap-1 text-[11px] text-gray-500 truncate">
                                                     <Send size={10} /> {fwd.recipient_name}
+                                                </span>
+                                            )}
+                                            {source && (
+                                                <span className="flex items-center gap-1 text-[11px] text-gray-500">
+                                                    <Link2 size={10} /> Match to {source} sales
                                                 </span>
                                             )}
                                             {lastCfg && last && (

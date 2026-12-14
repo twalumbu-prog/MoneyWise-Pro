@@ -5,7 +5,8 @@ export type AutomationStatus = 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
 export type AutomationRunStatus = 'RUNNING' | 'AWAITING_CONFIRMATION' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
 
 export interface AutomationAction {
-    type: 'FORWARD_PAYMENT' | 'SEND_POP_EMAIL';
+    type: 'FORWARD_PAYMENT' | 'SEND_POP_EMAIL' | 'LINK_SALES';
+    source_account_type?: 'AIRTEL_MONEY' | 'CASH' | 'BANK';
     recipient_account?: string;
     recipient_bank_code?: string;
     recipient_bank_name?: string;

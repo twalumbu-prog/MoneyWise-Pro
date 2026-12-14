@@ -19,6 +19,7 @@ const ACTION_LABELS: Record<string, string> = {
     create_scheduled_item: 'Add scheduled expense',
     update_scheduled_item: 'Update scheduled expense',
     create_automation: 'Create automation',
+    create_sale_matching_automation: 'Create automation',
     update_automation: 'Update automation',
     categorize_transaction: 'Classify transaction',
     categorize_requisition_expense: 'Classify expense line item',

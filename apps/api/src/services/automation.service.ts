@@ -31,6 +31,7 @@ import { processDueScheduledItems, syncScheduledRunStatuses } from './schedule.s
 import { investmentService, INVEST_PASSTHROUGH_PREFIX, InvestorPayoutContext } from './investment.service';
 import { savingsService } from './savings.service';
 import { sweepPendingDeposits } from './collectionRecovery.service';
+import { openSales, findSaleMatch, linkSaleMatch } from './saleMatch.service';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -58,7 +59,13 @@ export interface SendPopEmailAction {
     to: string;
 }
 
-export type AutomationAction = ForwardPaymentAction | SendPopEmailAction;
+/** Recognise the recorded sale(s) a deposit paid for and book it as a transfer, with the charge. Moves no money. */
+export interface LinkSalesAction {
+    type: 'LINK_SALES';
+    source_account_type: 'AIRTEL_MONEY' | 'CASH' | 'BANK';
+}
+
+export type AutomationAction = ForwardPaymentAction | SendPopEmailAction | LinkSalesAction;
 
 export interface TriggerConfig {
     wallet_id: string;
@@ -172,7 +179,7 @@ async function findNewDeposits(automation: Automation, limit = 25) {
 
     let query = supabase
         .from('cashbook_entries')
-        .select('id, debit, description, reference_number, sender_name, entry_type, date, created_at, external_reference')
+        .select('id, debit, description, reference_number, sender_name, entry_type, date, created_at, external_reference, account_id')
         .eq('organization_id', automation.organization_id)
         .eq('wallet_id', cfg.wallet_id)
         .eq('account_type', 'MONEYWISE_WALLET')
@@ -188,6 +195,8 @@ async function findNewDeposits(automation: Automation, limit = 25) {
     query = query.or(`external_reference.is.null,external_reference.not.like.${INVEST_PASSTHROUGH_PREFIX}%`);
 
     if (cfg.min_amount && cfg.min_amount > 0) query = query.gte('debit', cfg.min_amount);
+    // Matching only looks at deposits nobody has classified yet, and not so far back that old ones crowd out new.
+    if (linkSalesAction(automation)) query = query.is('account_id', null).gt('created_at', new Date(Date.now() - 45 * 86_400_000).toISOString());
 
     const { data: entries, error } = await query;
     if (error) throw new Error(`Could not read deposits: ${error.message}`);
@@ -587,6 +596,34 @@ async function settleRun(automation: Automation, run: RunRow): Promise<boolean> 
     return true;
 }
 
+// ── Action: link the deposit to its sales ────────────────────────────────────
+
+const linkSalesAction = (a: Automation) => a.actions.find((x): x is LinkSalesAction => x.type === 'LINK_SALES');
+
+async function linkSales(automation: Automation, action: LinkSalesAction, run: RunRow): Promise<void> {
+    const ref = String(run.trigger_ref ?? '');
+    const q = supabase.from('cashbook_entries').select('id, debit, date, description')
+        .eq('organization_id', automation.organization_id).eq('account_type', 'MONEYWISE_WALLET').gt('debit', 0);
+    const { data: entry } = ref.startsWith('entry:')
+        ? await q.eq('id', ref.slice(6)).maybeSingle()
+        : await q.eq('external_reference', ref.replace(/^ref:/, '')).order('created_at').limit(1).maybeSingle();
+    if (!entry) throw new Error('The deposit could not be found.');
+
+    const open = await openSales(automation.organization_id, action.source_account_type);
+    const match = await findSaleMatch(automation.organization_id, action.source_account_type,
+        { amount: Number(entry.debit), date: entry.date, description: entry.description }, open);
+    if (!match) throw new Error('No single set of sales fits this deposit any more.');
+
+    const { transfer } = await linkSaleMatch(automation.organization_id, entry.id, match);
+    const names = match.sales.map(s => s.receiptNumber ?? s.reference).join(', ');
+    await saveRun(run, {
+        status: 'COMPLETED',
+        finished_at: now(),
+        steps: [...run.steps, step('link_sales', 'ok',
+            `Linked to ${names} (${money(transfer.gross_amount)}), matched by ${match.how === 'AMOUNT' ? 'amount' : 'receipt number'}. Charge ${money(transfer.fee_amount)}.`)],
+    });
+}
+
 // ── Running one claimed run ──────────────────────────────────────────────────
 
 async function executeRun(automation: Automation, run: RunRow): Promise<void> {
@@ -596,6 +633,12 @@ async function executeRun(automation: Automation, run: RunRow): Promise<void> {
         if (forward) {
             await forwardPayment(automation, forward, run);
             await settleRun(automation, run);
+            return;
+        }
+
+        const link = linkSalesAction(automation);
+        if (link) {
+            await linkSales(automation, link, run);
             return;
         }
 
@@ -705,11 +748,22 @@ async function processAutomation(automation: Automation, opts: { manual: boolean
         await recoverRuns(automation, summary, opts.deadline, { manual: opts.manual });
 
         if (automation.status === 'ACTIVE') {
-            const deposits = await findNewDeposits(automation);
-            summary.newDeposits = deposits.length;
+            // A matching automation claims a deposit only once its sale is found, so one whose sale is recorded
+            // later is still picked up then.
+            const link = linkSalesAction(automation);
+            const deposits = await findNewDeposits(automation, link ? 200 : 25);
+            if (!link) summary.newDeposits = deposits.length;
+            let open = link && deposits.length ? await openSales(automation.organization_id, link.source_account_type) : [];
 
             for (const entry of deposits) {
                 if (Date.now() > opts.deadline) break;
+                if (link) {
+                    const match = await findSaleMatch(automation.organization_id, link.source_account_type,
+                        { amount: Number(entry.debit), date: entry.date, description: entry.description }, open);
+                    if (!match) continue;
+                    summary.newDeposits++;
+                    open = open.filter(s => !match.sales.includes(s));
+                }
                 const run = await claimDeposit(automation, entry, opts.manual ? 'MANUAL' : 'AUTO');
                 if (!run) continue;
                 summary.started++;
@@ -785,7 +839,7 @@ export const automationService = {
                 trigger_ref: null,
                 trigger_summary: 'Manual check',
                 status: 'SKIPPED',
-                steps: [step('trigger', 'info', 'Checked the wallet — no new deposits to process.')],
+                steps: [step('trigger', 'info', linkSalesAction(automation) ? 'Checked the wallet — no unclassified deposit matches a sale yet.' : 'Checked the wallet — no new deposits to process.')],
                 finished_at: now(),
             });
             await supabase.from('automations').update({ last_run_at: now() }).eq('id', automation.id);

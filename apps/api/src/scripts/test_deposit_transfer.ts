@@ -1,6 +1,7 @@
 /** Rules for linking a sale to its wallet deposit (no database). Run: npm run test:transfers */
 import assert from 'assert';
 import { planDepositTransfer, receiptNumberOf, resolveFeeAccount, cashOutReference, feeReference } from '../services/depositTransferRules';
+import { receiptsInNarration, matchDeposit } from '../services/saleMatchRules';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => { try { fn(); passed++; console.log('PASS ', name); } catch (e: any) { console.log('FAIL ', name, '—', e.message); process.exitCode = 1; } };
@@ -26,6 +27,31 @@ test('receipt numbers are read from narrations', () => {
     assert.strictEqual(receiptNumberOf('Owners equity'), null);
     assert.strictEqual(receiptNumberOf('Musonda machiko extension'), null);
     assert.strictEqual(receiptNumberOf(undefined), null);
+});
+test('receipts named in a deposit narration are found; room and night numbers are not', () => {
+    assert.deepStrictEqual(receiptsInNarration('Receipt No 206, 207 & 208 | Ref: DEP-1796629098508'), ['206', '207', '208']);
+    assert.deepStrictEqual(receiptsInNarration('Room 2 - Rcpt No. 204 | Ref: DEP-1'), ['204']);
+    assert.deepStrictEqual(receiptsInNarration('Room 4 - Rec 205'), ['205']);
+    assert.deepStrictEqual(receiptsInNarration('194 and 195'), ['194', '195']);
+    assert.deepStrictEqual(receiptsInNarration('Receipt 213'), ['213']);
+    assert.deepStrictEqual(receiptsInNarration('Room 4 - 22 Nights | Ref: DEP-1'), []);
+    assert.deepStrictEqual(receiptsInNarration('Capital contribution'), []);
+});
+const sale = (n: number, amount: number, date = '2026-12-06') => ({ reference: `kaizen:mew3:${date}:r${n}`, receiptNumber: `REC-2026-0${n}`, amount, date });
+test('several named receipts are matched together, with the charge', () => {
+    const m = matchDeposit({ amount: 3564, date: '2026-12-07', description: 'Receipt No 206, 207 & 208' }, [sale(206, 1200), sale(207, 1200), sale(208, 1200), sale(209, 650)]);
+    assert.ok(m && m.sales.length === 3 && m.gross === 3600 && m.fee === 36);
+});
+test('a missing named receipt, a wrong amount or two possible sales are left alone', () => {
+    assert.strictEqual(matchDeposit({ amount: 643.5, date: '2026-12-06', description: 'Rec 205' }, [sale(209, 650)]), null);
+    assert.strictEqual(matchDeposit({ amount: 900, date: '2026-12-07', description: 'Receipt 206' }, [sale(206, 1200)]), null);
+    assert.strictEqual(matchDeposit({ amount: 1188, date: '2026-12-07', description: 'Room 1' }, [sale(206, 1200), sale(207, 1200)]), null);
+    assert.strictEqual(matchDeposit({ amount: 8323, date: '2026-12-05', description: 'Room 4 - 22 Nights' }, [sale(206, 1200)]), null);
+});
+test('with no receipt named, a single sale whose amount less the charge fits is matched', () => {
+    const m = matchDeposit({ amount: 440.5, date: '2026-12-07', description: 'Room 1 payment' }, [sale(206, 450), sale(207, 1200)]);
+    assert.ok(m && m.how === 'AMOUNT' && m.fee === 9.5);
+    assert.strictEqual(matchDeposit({ amount: 451, date: '2026-12-07', description: '' }, [sale(206, 450)]), null);
 });
 test('the fee account defaults to a charges account, or the one named', () => {
     const accts = [{ id: 'a', code: '6600', name: 'Professional Fees' }, { id: 'b', code: 'QB-28', name: 'Transaction Charges' }];

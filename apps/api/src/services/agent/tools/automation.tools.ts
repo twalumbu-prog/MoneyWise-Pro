@@ -14,7 +14,7 @@
 
 import { supabase } from '../../../lib/supabase';
 import { LencoService } from '../../lenco.service';
-import { ForwardPaymentAction, SendPopEmailAction, AutomationAction } from '../../automation.service';
+import { ForwardPaymentAction, SendPopEmailAction, LinkSalesAction, AutomationAction } from '../../automation.service';
 import { ToolDefinition, ToolProposal } from '../types';
 
 const kwacha = (n: number) =>
@@ -107,10 +107,13 @@ async function resolveWallet(organizationId: string, walletName?: string) {
     return match;
 }
 
+const SOURCE_NAMES: Record<string, string> = { AIRTEL_MONEY: 'Mobile Money', CASH: 'Cash', BANK: 'Bank' };
+
 function describeActions(actions: AutomationAction[]): string {
     return actions.map(a => {
         if (a.type === 'FORWARD_PAYMENT') return `Forward to ${a.recipient_name} (${a.recipient_bank_name ?? a.recipient_bank_code} ${a.recipient_account})`;
         if (a.type === 'SEND_POP_EMAIL') return `Email Proof of Payment to ${a.to}`;
+        if (a.type === 'LINK_SALES') return `Match to ${SOURCE_NAMES[a.source_account_type]} sales and book the charge`;
         return (a as any).type;
     }).join(' → ');
 }
@@ -259,6 +262,57 @@ const createAutomation: ToolDefinition = {
     },
 };
 
+// ─── create_sale_matching_automation ─────────────────────────────────────────
+
+const createSaleMatching: ToolDefinition = {
+    name: 'create_sale_matching_automation',
+    description:
+        'Set up an automation that, when money lands in a wallet, finds the recorded sale(s) it paid for (by receipt ' +
+        'number in the narration, or by amount when only one sale fits), books it as a transfer from mobile money, cash ' +
+        'or bank so it is not counted twice, and records the collection charge as an expense. It moves no money.',
+    effect: 'write',
+    allowedRoles: ['ADMIN'],
+    parameters: {
+        type: 'object',
+        properties: {
+            source: { type: 'string', enum: ['AIRTEL_MONEY', 'CASH', 'BANK'], description: 'Where the sales were paid. Default AIRTEL_MONEY (mobile money).' },
+            walletName: { type: 'string', description: 'Wallet to watch. Omit for the main wallet.' },
+        },
+    },
+    handler: async (ctx, args) => {
+        const source = args.source ?? 'AIRTEL_MONEY';
+        if (!SOURCE_NAMES[source]) invalid('source must be AIRTEL_MONEY, CASH or BANK.');
+        const wallet = await resolveWallet(ctx.organizationId, args.walletName);
+        return propose(`Match deposits to ${SOURCE_NAMES[source]} sales`, [
+            { label: 'When', value: `Money is deposited into ${wallet.name}` },
+            { label: 'Then', value: `Link it to the ${SOURCE_NAMES[source]} sale(s) it paid for and record the charge` },
+            { label: 'If unsure', value: 'The deposit is left for you to classify' },
+            { label: 'Starts', value: 'Now, including unclassified deposits from the last 30 days' },
+        ]);
+    },
+    execute: async (ctx, args) => {
+        const source = (args.source ?? 'AIRTEL_MONEY') as LinkSalesAction['source_account_type'];
+        if (!SOURCE_NAMES[source]) invalid('source must be AIRTEL_MONEY, CASH or BANK.');
+        const wallet = await resolveWallet(ctx.organizationId, args.walletName);
+        const { data, error } = await supabase
+            .from('automations')
+            .insert({
+                organization_id: ctx.organizationId,
+                created_by: ctx.userId,
+                name: `Match deposits to ${SOURCE_NAMES[source]} sales`,
+                trigger_type: 'WALLET_DEPOSIT',
+                trigger_config: { wallet_id: wallet.id },
+                actions: [{ type: 'LINK_SALES', source_account_type: source } satisfies LinkSalesAction],
+                status: 'ACTIVE',
+                watch_from: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+            })
+            .select('id, name, status')
+            .single();
+        if (error) throw new Error(`Could not create the automation: ${error.message}`);
+        return { created: true, automation: data, link: '/intelligence' };
+    },
+};
+
 // ─── update_automation ───────────────────────────────────────────────────────
 
 const updateAutomation: ToolDefinition = {
@@ -374,4 +428,4 @@ async function loadOwned(organizationId: string, id: string) {
     return data as any;
 }
 
-export const automationTools: ToolDefinition[] = [listAutomations, createAutomation, updateAutomation];
+export const automationTools: ToolDefinition[] = [listAutomations, createAutomation, createSaleMatching, updateAutomation];
