@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Pressable, LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
+import { View, Pressable, LayoutChangeEvent, StyleProp, ViewStyle, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 
 /**
@@ -85,6 +85,11 @@ export function AnimatedSegmented({ value, onChange, items, trackStyle, indicato
         height: indicatorHeight.value,
     }));
 
+    // Android draws a view with elevation above its siblings whatever their order, so an indicator with a shadow
+    // (elevation) would cover the labels. Lift each item just above it; with no background an item casts no shadow.
+    const indicatorElevation = StyleSheet.flatten(indicatorStyle)?.elevation ?? 0;
+    const above = indicatorElevation > 0 ? { elevation: indicatorElevation + 1, zIndex: 1 } : null;
+
     return (
         <View style={[{ flexDirection: 'row', position: 'relative' }, trackStyle]}>
             <Animated.View
@@ -96,7 +101,7 @@ export function AnimatedSegmented({ value, onChange, items, trackStyle, indicato
                     key={item.value}
                     onLayout={(e) => handleLayout(item.value, e)}
                     onPress={() => onChange(item.value)}
-                    style={itemStyle}
+                    style={[itemStyle, above]}
                 >
                     {item.content}
                 </Pressable>

@@ -135,7 +135,11 @@ export function HomeScreen() {
         <View style={{ flex: 1 }}>
         <KeyboardAvoidingView style={[styles.root, mode === 'grow' && { backgroundColor: '#FFFFFF' }, { paddingTop: insets.top }]} behavior="padding">
             <View style={styles.header}>
-                <Text style={styles.title}>{mode === 'grow' ? 'Grow' : '📮 Home'}</Text>
+                {/* The emoji sits in its own Text in the system font: inside the title's custom font Android drew it over the word. */}
+                <View style={styles.titleRow}>
+                    {mode !== 'grow' && <Text style={styles.titleEmoji}>📮</Text>}
+                    <Text style={styles.title}>{mode === 'grow' ? 'Grow' : 'Home'}</Text>
+                </View>
                 {/* One white pill: the actions, then the account avatar */}
                 <View style={styles.pill}>
                     <StreakChip />
@@ -246,6 +250,8 @@ const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvas },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, marginBottom: 4 },
     title: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000' },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+    titleEmoji: { fontSize: 24, lineHeight: 32 },
     actions: { flexDirection: 'row', gap: 8 },
     iconSlot: { width: 40, height: 40 },
     toggleWrap: { paddingHorizontal: 20, paddingBottom: 12 },

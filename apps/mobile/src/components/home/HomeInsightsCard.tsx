@@ -82,6 +82,8 @@ export const HomeInsightsCard: React.FC = () => {
     const looping = count > 1;
     /** What is actually laid out: the slides, then a copy of the first, so the last one can push forward into it. */
     const shown = slides[Math.min(active, count - 1)];
+    // With many slides only a window of dots shows, moving with the current one, so the row never runs past the card.
+    const dotsFrom = Math.max(0, Math.min(active - Math.floor(MAX_DOTS / 2), count - MAX_DOTS));
 
     // The animated scroll: while `driving`, the scroll position follows the eased value.
     useDerivedValue(() => { if (driving.value) scrollTo(scroll, driver.value, 0, false); });
@@ -159,7 +161,7 @@ export const HomeInsightsCard: React.FC = () => {
             </View>
 
             <View style={styles.dots} accessibilityRole="tablist">
-                {slides.map((s, i) => (
+                {slides.map((s, i) => i < dotsFrom || i >= dotsFrom + MAX_DOTS ? null : (
                     <Pressable key={s.key} hitSlop={8} onPress={() => { setStopped(true); goTo(i); }} accessibilityRole="tab" accessibilityLabel={s.title} accessibilityState={{ selected: i === active }}>
                         <View style={[styles.dot, i === active && styles.dotActive]} />
                     </Pressable>
@@ -169,8 +171,10 @@ export const HomeInsightsCard: React.FC = () => {
     );
 };
 
+const MAX_DOTS = 7;
+
 const styles = StyleSheet.create({
-    dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
+    dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14, overflow: 'hidden', alignSelf: 'stretch' },
     dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
     dotActive: { backgroundColor: '#404040', width: 14 },
 });
