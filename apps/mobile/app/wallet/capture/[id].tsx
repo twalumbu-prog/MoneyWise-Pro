@@ -7,6 +7,7 @@ import { momoCaptureService, formatKwacha, formatShortDate } from 'core';
 import { ScreenHeader } from '../../../src/components/ScreenHeader';
 import { MomoReviewModal, type MomoReviewChoice } from '../../../src/components/momo/MomoReviewModal';
 import { MOMO_CAPTURES_KEY } from '../../../src/lib/momoCapture';
+import { bookCapture } from '../../../src/lib/cashWithdrawal';
 import { useGoBack } from '../../../src/hooks/useGoBack';
 import { colors, fonts, radius } from '../../../src/theme/tokens';
 
@@ -29,9 +30,8 @@ export default function CaptureDetailScreen() {
     const capture = (list.data ?? []).find((c) => String(c.id) === String(id));
 
     const book = useMutation({
-        mutationFn: (c: MomoReviewChoice) => momoCaptureService.post(String(id), {
-            accountId: c.accountId ?? undefined, description: c.description ?? undefined, walletId: c.walletId ?? undefined, kind: c.kind ?? undefined, counterpartyName: c.counterpartyName ?? undefined,
-        }),
+        // A transfer or a cash withdrawal is booked as such (bookCapture), not only a category.
+        mutationFn: (c: MomoReviewChoice) => bookCapture({ id: String(id), occurred_at: capture?.occurred_at ?? new Date().toISOString() }, c),
         onSuccess: () => { void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); goBack(); },
         onError: (e: Error) => { Alert.alert('Could not record it', e.message); void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); },
     });

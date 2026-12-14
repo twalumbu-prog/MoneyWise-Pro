@@ -22,7 +22,7 @@ import { moveEntryToWallet, logCorrection } from '../ledgerCorrections/ledgerCor
 import { ledgerService } from '../ledger.service';
 import { PROVIDER_WALLET, walletProvider, pickProviderWallet, madeByMistake, isMadeUpMobileMoney, isBalanceAdjustment, BALANCE_CORRECTION_TEXT, findDoubles, type WalletLike, type EntryLike } from './walletMatch';
 import { planChain } from './chain';
-import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, type MomoProvider, type ParsedMomoMessage } from './parser';
+import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, isPersonalNumber, isCashWithdrawal, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
 import { accountForTag, tagEntry } from '../debts.service';
@@ -327,7 +327,11 @@ export async function ingest(input: IngestInput) {
         try {
             // A payment into Lenco is never categorised by guesswork: it is very often a deposit into their own wallet, and a
             // guessed category would then stand in the way of joining the two.
-            const capture = await post(input.userId, input.orgId, row.id, settings.auto_post && !isLencoCollectionMessage(text) ? {} : { suspense: true }, { autoPosted: true });
+            // A cash withdrawal with auto-record on is cash moving into their own Cash account, never spending, so it is
+            // booked as that move rather than given a guessed category. With auto-record off it waits like any other.
+            const autoBook = settings.auto_post && !isLencoCollectionMessage(text);
+            const how = !autoBook ? { suspense: true } : parsed.withdrawal ? { transferWalletId: (await ensureCashWallet(input.orgId)).id } : {};
+            const capture = await post(input.userId, input.orgId, row.id, how, { autoPosted: true });
             // A payment that is really a deposit into one of their own wallets is joined to it, not left as spending.
             await autoLinkCapture(input.orgId, row.id);
             return { accepted: true as const, capture };
@@ -347,6 +351,8 @@ export async function list(userId: string, orgId: string, status?: unknown) {
     const { data, error } = await q;
     if (error) throw new MomoCaptureError(error.message, 500);
     const rows = data ?? [];
+    // Cash taken out at an agent or ATM: the app offers it as a move into their Cash account and asks what the cash was for.
+    for (const r of rows as any[]) r.is_withdrawal = isCashWithdrawal(r.raw_text, r.direction);
     // Waiting ones the app couldn't place when they arrived (no provider named) get another look with today's rules
     // (Airtel's transaction ID is now recognised), so they book into the right account. Nothing is booked here.
     for (const r of rows as any[]) {

@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Search, ArrowUpDown, X, ArrowDownToLine, ArrowLeftRight, Link2, AlertCircle, Mail, CreditCard,
 } from 'lucide-react-native';
-import { cashbookService, lencoService, lipilaService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService, momoCaptureService } from 'core';
+import { cashbookService, lencoService, lipilaService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService } from 'core';
 import type { CashbookEntry, MomoCapture } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
 import {
@@ -21,6 +21,7 @@ import { MomoReviewModal, type MomoReviewChoice } from '../../src/components/mom
 import { useUnclassified, isUnclassified } from '../../src/hooks/useUnclassified';
 import { MOMO_CAPTURES_KEY } from '../../src/lib/momoCapture';
 import { entryLabel } from '../../src/lib/entryLabel';
+import { bookCapture } from '../../src/lib/cashWithdrawal';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
 import { AnimatedSegmented, AnimatedTabContent, useTabShift } from '../../src/components/AnimatedTabs';
 import Animated from 'react-native-reanimated';
@@ -141,9 +142,8 @@ export default function WalletScreen() {
     // Confirming a captured message from this page: the same prompt and booking as the Captured transactions page.
     const [reviewing, setReviewing] = useState<MomoCapture | null>(null);
     const book = useMutation({
-        mutationFn: ({ id, ...c }: { id: string } & MomoReviewChoice) => momoCaptureService.post(id, {
-            accountId: c.accountId ?? undefined, description: c.description ?? undefined, walletId: c.walletId ?? undefined, kind: c.kind ?? undefined, counterpartyName: c.counterpartyName ?? undefined,
-        }),
+        // A transfer or a cash withdrawal is booked as such (bookCapture), not only a category.
+        mutationFn: ({ id, occurredAt, ...c }: { id: string; occurredAt: string } & MomoReviewChoice) => bookCapture({ id, occurred_at: occurredAt }, c),
         onSuccess: () => { void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); },
         onError: (e: Error) => { Alert.alert('Could not record it', e.message); void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); },
     });
@@ -434,7 +434,7 @@ export default function WalletScreen() {
                 capture={reviewing}
                 busy={book.isPending}
                 onClose={() => setReviewing(null)}
-                onConfirm={(choice) => { if (reviewing) book.mutate({ id: reviewing.id, ...choice }); setReviewing(null); }}
+                onConfirm={(choice) => { if (reviewing) book.mutate({ id: reviewing.id, occurredAt: reviewing.occurred_at, ...choice }); setReviewing(null); }}
             />
         </View>
     );

@@ -5,7 +5,7 @@
  * add it here (with names/numbers changed) before adjusting the parser.
  */
 import assert from 'assert';
-import { parseMomoMessage, parseBalanceOnly, parseBalanceMessage, isPersonalNumber } from '../services/momoCapture/parser';
+import { parseMomoMessage, parseBalanceOnly, parseBalanceMessage, isPersonalNumber, isCashWithdrawal, describe } from '../services/momoCapture/parser';
 
 type Expect = Partial<ReturnType<typeof parseMomoMessage> & {}> | null;
 const cases: { text: string; sender?: string; expect: Expect }[] = [
@@ -225,6 +225,30 @@ for (const [sender, personal] of senderCases) {
 }
 try { assert.ok(isPersonalNumber('+260977000111') && parseMomoMessage(scam, '+260977000111')); console.log('✓ scam from a personal number is caught by its sender, not its wording'); }
 catch (e: any) { failed++; console.log(`✗ scam example\n    ${e.message}`); }
+
+// Cash taken out at an agent or ATM: money moved into the person's own cash, so it is flagged and described as a withdrawal.
+const withdrawalCases: { text: string; sender?: string; withdrawal: boolean; describes?: string }[] = [
+    { text: 'You have withdrawn ZMW 50.00 from 123456 JANE PHIRI. Bal is ZMW 83.81. TID: CO261017.1047.E96746.', sender: 'AirtelMoney', withdrawal: true, describes: 'Airtel Money · Cash withdrawal from 123456 JANE PHIRI' },
+    { text: 'Cash Out of ZMW 500.00 at agent KABWE STORES successful. Zamtel Kwacha Ref 99887766. Balance ZMW 20.00', withdrawal: true },
+    { text: 'Txn ID: CO261027.1402.B123. You have withdrawn ZMW 200.00 from agent 123456 KABWE STORES. Fee ZMW 5.00. Bal ZMW 10.00.', sender: 'AirtelMoney', withdrawal: true },
+    { text: 'You have sent Money to Mary Phiri on 0971234567.Amount K50. Txn. ID : MP251130.0346.Z50281.Your available balance is K11.20', withdrawal: false },
+    { text: 'You have received K745 from broadpay. Txn. ID: CI251129.1016.J18453. Reason: Disbursement', withdrawal: false },
+    // Wallet to bank is a transfer between accounts, not cash in hand.
+    { text: 'You have withdrawn ZMW 300.00 to your bank account ZANACO 1234. Txn ID: 88776655443. Bal ZMW 12.00', sender: 'MoMo', withdrawal: false },
+];
+for (const c of withdrawalCases) {
+    const got = parseMomoMessage(c.text, c.sender);
+    try {
+        assert.ok(got, 'should parse');
+        assert.strictEqual(!!got!.withdrawal, c.withdrawal);
+        assert.strictEqual(isCashWithdrawal(c.text, got!.direction), c.withdrawal);
+        if (c.describes) assert.strictEqual(describe(got!), c.describes);
+        if (!c.withdrawal) assert.ok(!/withdrawal/i.test(describe(got!)));
+        // A stored row has only its message: describe() reads the withdrawal from it.
+        assert.strictEqual(describe({ ...got!, withdrawal: undefined, raw_text: c.text }), describe(got!));
+        console.log(`✓ withdrawal=${c.withdrawal}: ${c.text.slice(0, 55)}`);
+    } catch (e: any) { failed++; console.log(`✗ withdrawal: ${c.text.slice(0, 55)}\n    ${e.message}\n    got: ${JSON.stringify(got)}`); }
+}
 
 console.log(failed ? `\n${failed} failing` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -18,6 +18,8 @@ export interface ParsedMomoMessage {
     balanceAfter: number | null;
     counterparty: string | null;
     reference: string | null;
+    /** Cash taken out at an agent or ATM: the money moved into the person's cash, it was not spent yet. */
+    withdrawal?: boolean;
 }
 
 const clean = (s: string) => s.replace(/\u0000/g, '').replace(/\s+/g, ' ').trim();
@@ -74,6 +76,18 @@ const IN_WORDS = /\b(you have received|you received|received|has sent you|sent y
 const STRONG_IN = /\b(has sent you|sent you|received from|payment received|money received|paid you|been (paid|credited)|credited (to|with)|(in)?to your (account|wallet|number|mobile money))\b/i;
 const YOU_DID_IT = /\byou(?: have)? (sent|paid|withdrawn|withdrew|transferred|bought|purchased)\b/i;
 const OUT_WORDS = /\b(success:?[^.]{0,80}\bcard\b|\bat [^.]{2,60}\bcard\s*\*?\d{4}|you have sent|you sent|sent|paid|payment (of|to)|you have paid|withdr[ae]wn?|withdrawal|debited|cash[- ]?out|transferred|transfer of|purchase[ds]?|bought|airtime|transaction of)\b|\b(?:ZMW|ZK)\s?[0-9][0-9,]*(?:\.[0-9]+)?\s+to\s+[*0-9]{5,}/i;
+
+// Cash taken out ("You have withdrawn ZMW 200 from agent …", "Cash Out of ZMW 500 at agent …", an ATM withdrawal from a
+// bank). Airtel's withdrawal ids start with CO. Moving money from the wallet to a bank account is not cash.
+const WITHDRAWAL = /\b(withdr[ae]wn?|withdrawal|cash[- ]?out)\b|\bCO\d{6}\.\d{4}\.[A-Z]\d{3,5}\b/i;
+const NOT_CASH = /\b(to (?:your )?bank|bank account|to (?:your )?(?:savings|wallet))\b/i;
+
+/** Money that left as cash in hand (an agent or ATM withdrawal), read from the message itself. */
+export function isCashWithdrawal(rawText: string | null | undefined, direction: string | null | undefined): boolean {
+    if (direction !== 'OUT') return false;
+    const text = clean(rawText || '').replace(SENDER_NOTE, '');
+    return WITHDRAWAL.test(text) && !NOT_CASH.test(text);
+}
 
 const NUM = '([0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]{1,4})?|[0-9]+(?:\\.[0-9]{1,4})?)';
 // "ZMW 1,250.00", "ZMW1250", "K 50", "K50.00", "ZK 20" — and "Amt: 100.00" / "amount 100" without a currency.
@@ -203,6 +217,7 @@ export function parseMomoMessage(rawText: string, sender?: string | null): Parse
             // A till payment names the shop after "Till Number"; a withdrawal names the agent after "from".
             : counterpartyAfter(text, 'to') ?? (till ? clean(till[1]).slice(0, 80) : null) ?? counterpartyAfter(text, 'from'),
         reference,
+        ...(isCashWithdrawal(text, direction) ? { withdrawal: true } : {}),
     };
 }
 
@@ -329,10 +344,13 @@ export function dedupeKey(parsed: ParsedMomoMessage, rawText: string): string {
 }
 
 /** Ledger description for a captured movement, e.g. "MTN MoMo · Received from John Banda". */
-export function describe(p: ParsedMomoMessage): string {
+// A stored capture row has no `withdrawal` flag, only its message, so the message decides.
+export function describe(p: ParsedMomoMessage & { raw_text?: string | null }): string {
     const label = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' }[p.provider];
+    const withdrawal = p.withdrawal ?? isCashWithdrawal(p.raw_text, p.direction);
     const what = p.direction === 'IN'
         ? (p.counterparty ? `Received from ${p.counterparty}` : 'Money received')
+        : withdrawal ? (p.counterparty ? `Cash withdrawal from ${p.counterparty}` : 'Cash withdrawal')
         : (p.counterparty ? `Paid to ${p.counterparty}` : 'Money sent');
     return `${label} · ${what}`;
 }

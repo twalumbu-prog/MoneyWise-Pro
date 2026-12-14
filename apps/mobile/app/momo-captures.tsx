@@ -11,6 +11,7 @@ import { MomoReviewModal, type MomoReviewChoice } from '../src/components/momo/M
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY, MOMO_SETTINGS_KEY } from '../src/lib/momoCapture';
 import { celebrate } from '../src/engagement/celebrate';
+import { bookCapture } from '../src/lib/cashWithdrawal';
 
 const TABS: { id: MomoCaptureStatus; label: string }[] = [
     { id: 'PENDING', label: 'To review' },
@@ -68,8 +69,10 @@ export default function MomoCapturesScreen() {
     });
 
     const act = useMutation({
-        mutationFn: ({ id, action, accountId, description, walletId, kind, counterpartyName, transferWalletId }: { id: string; action: 'post' | 'dismiss' } & Partial<MomoReviewChoice>) =>
-            action === 'post' ? momoCaptureService.post(id, { accountId: accountId ?? undefined, description: description ?? undefined, walletId: walletId ?? undefined, kind: kind ?? undefined, counterpartyName: counterpartyName ?? undefined, transferWalletId: transferWalletId ?? undefined }) : momoCaptureService.dismiss(id),
+        mutationFn: async ({ id, action, occurredAt, ...choice }: { id: string; action: 'post' | 'dismiss'; occurredAt?: string } & Partial<MomoReviewChoice>) => {
+            if (action === 'dismiss') return momoCaptureService.dismiss(id);
+            await bookCapture({ id, occurred_at: occurredAt ?? new Date().toISOString() }, { accountId: null, description: null, kind: null, ...choice });
+        },
         onSuccess: (_d, v) => {
             refresh();
             if (v.action === 'post') { celebrate({ tier: 'tick', title: 'Confirmed', activity: 'CONFIRM' }); void qc.invalidateQueries({ queryKey: ['cashbook-entries'] }); }
@@ -168,7 +171,7 @@ export default function MomoCapturesScreen() {
                 capture={reviewing}
                 busy={act.isPending && act.variables?.id === reviewing?.id}
                 onClose={() => setReviewing(null)}
-                onConfirm={(choice) => { if (reviewing) act.mutate({ id: reviewing.id, action: 'post', ...choice }); setReviewing(null); }}
+                onConfirm={(choice) => { if (reviewing) act.mutate({ id: reviewing.id, action: 'post', occurredAt: reviewing.occurred_at, ...choice }); setReviewing(null); }}
             />
         </KeyboardAvoidingView>
     );

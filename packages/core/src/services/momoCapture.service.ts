@@ -113,6 +113,8 @@ export interface MomoCapture {
     suggested_account_id?: string | null;
     /** Waiting captures only: the person's most-used categories for this direction, most used first. */
     ranked_account_ids?: string[];
+    /** Cash taken out at an agent or ATM: it moves into their Cash account, and the app asks what the cash was for. */
+    is_withdrawal?: boolean;
 }
 
 /** A wallet's balance as the operator last stated it in a message. */

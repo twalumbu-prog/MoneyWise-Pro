@@ -13,6 +13,7 @@
  * (MATCHED). Pure: no database here.
  */
 import { kindForAccount, type CaptureKind } from './captureKinds';
+import { isCashWithdrawal } from './parser';
 
 export const AI_MIN_CONFIDENCE = 0.85;
 export const BUSINESS_CATEGORY_CONFIDENCE = 0.7;
@@ -67,6 +68,8 @@ export function planAutoCategorize(
         if (c.status !== 'PENDING' && c.status !== 'MATCHED') continue;
         plan.total++;
         if (c.status === 'MATCHED') { plan.left.push({ captureId: c.id, reason: 'MAYBE_RECORDED' }); continue; }
+        // Cash taken out is not spending: the person says what the cash was for when they confirm it.
+        if (isCashWithdrawal(c.raw_text, c.direction)) { plan.left.push({ captureId: c.id, reason: 'UNSURE' }); continue; }
         const dir = c.direction === 'IN' ? 'IN' : 'OUT';
         const fit = (accountId: string | undefined | null) => {
             const a = accountId ? accounts.get(accountId) : undefined;

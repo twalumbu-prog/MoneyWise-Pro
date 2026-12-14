@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Keyboard, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, cancelAnimation, Easing } from 'react-native-reanimated';
-import { FileText, CalendarDays, ArrowDownToLine, ArrowUpFromLine, Undo2 } from 'lucide-react-native';
+import { FileText, CalendarDays, ArrowDownToLine, ArrowUpFromLine, Undo2, Plus, X } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { accountService, cashbookService, formatKwacha, MOMO_CAPTURE_KINDS } from 'core';
 import type { MomoCapture, MomoCaptureKind } from 'core';
@@ -9,6 +9,7 @@ import { colors, fonts, radius } from '../../theme/tokens';
 import { AnimatedCheck } from '../auth/AnimatedCheck';
 import { hapticTick } from '../../lib/haptics';
 import { OutlineWalletLogo } from '../home/OutlineWalletLogo';
+import { isCashWithdrawal } from '../../lib/cashWithdrawal';
 
 const PROVIDER_LABEL: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' };
 
@@ -20,7 +21,17 @@ export interface MomoReviewChoice {
     counterpartyName?: string | null;
     /** Set when it was money moved to / from another of the person's own accounts. */
     transferWalletId?: string | null;
+    /** Cash taken out: it moves into their Cash account (the booking finds or sets that up). */
+    cashWithdrawal?: boolean;
+    /** What that cash was used for; each is booked as a cash expense. Empty = not spent yet, it stays in Cash. */
+    cashUses?: CashUse[];
 }
+
+/** One thing the withdrawn cash was spent on. */
+export interface CashUse { amount: number; accountId: string | null; label?: string | null; note?: string | null }
+type CashLine = { key: number; amount: string; accountId: string | null; note: string };
+const toNumber = (s: string) => { const n = Number(String(s).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; };
+const fmtInput = (n: number) => (Math.round(n * 100) / 100).toString();
 
 /** "27th July 2026" */
 function longDate(iso: string): string {
@@ -68,7 +79,7 @@ const ASK: Record<MomoCaptureKind, { title: string; placeholder?: string }> = {
 const describeWho = (kind: MomoCaptureKind, who: string): string | null =>
     ({ SALARY: `Salary from ${who}`, GIFT: `Gift from ${who}`, SAVINGS: `Savings: ${who}`, INVESTMENT: `Investment: ${who}` } as Partial<Record<MomoCaptureKind, string>>)[kind] ?? null;
 
-type FormKind = { key: MomoCaptureKind | 'TRANSFER'; label: string; direction: 'IN' | 'OUT'; category?: 'INCOME' | 'EXPENSE'; loan?: boolean };
+type FormKind = { key: MomoCaptureKind | 'TRANSFER' | 'CASH'; label: string; direction: 'IN' | 'OUT'; category?: 'INCOME' | 'EXPENSE'; loan?: boolean };
 
 /**
  * One captured transaction to confirm: when it happened, whether money came in or went out and through which account, the
@@ -111,19 +122,33 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
 }) {
     const isIn = capture.direction === 'IN';
     const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => accountService.getAll() });
+    // Cash taken out at an agent or ATM went into their own cash: offered first, and already picked, since the message says so.
+    const withdrawal = isCashWithdrawal(capture);
+    const amount = Number(capture.amount) || 0;
     // Their own money moving is neither income nor spending, so it is offered beside the other choices, first.
     const kinds: FormKind[] = [
+        ...(withdrawal ? [{ key: 'CASH' as const, label: 'Cash withdrawal (into my Cash)', direction: 'OUT' as const }] : []),
         { key: 'TRANSFER', label: isIn ? 'Transfer from my account' : 'Transfer to my account', direction: isIn ? 'IN' : 'OUT' },
         ...MOMO_CAPTURE_KINDS.filter((k) => k.direction === (isIn ? 'IN' : 'OUT')),
     ];
     const [transferId, setTransferId] = useState<string | null>(null);
-    const [kind, setKind] = useState<FormKind['key'] | null>(null);
+    const [kind, setKind] = useState<FormKind['key'] | null>(withdrawal ? 'CASH' : null);
+    // What the withdrawn cash was used for: lines of amount + category, or "not spent yet".
+    const [lines, setLines] = useState<CashLine[]>([{ key: 0, amount: fmtInput(amount), accountId: null, note: '' }]);
+    const [notSpent, setNotSpent] = useState(false);
+    const nextLineKey = useRef(1);
+    const usedTotal = lines.reduce((s, l) => s + toNumber(l.amount), 0);
+    const leftInCash = Math.round((amount - usedTotal) * 100) / 100;
+    const updateLine = (key: number, patch: Partial<CashLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    const addLine = () => { hapticTick(); setNotSpent(false); setLines((ls) => [...ls, { key: nextLineKey.current++, amount: fmtInput(Math.max(0, leftInCash)), accountId: null, note: '' }]); };
+    const removeLine = (key: number) => { hapticTick(); setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls)); };
     // A choice that opens its follow-up scrolls itself to the top of the screen, so the follow-up is in view.
     const scroller = useRef<ScrollView>(null);
     const listY = useRef(0);
     const cardY = useRef<Record<string, number>>({});
     const kindDef = kinds.find((k) => k.key === kind);
-    const ask = kind === 'TRANSFER' ? { title: isIn ? 'Which account did it come from?' : 'Which account did it go to?', placeholder: '' } : kind ? ASK[kind] : null;
+    const ask = kind === 'CASH' ? { title: 'What did you use the cash for?', placeholder: '' }
+        : kind === 'TRANSFER' ? { title: isIn ? 'Which account did it come from?' : 'Which account did it go to?', placeholder: '' } : kind ? ASK[kind] : null;
 
     // The accounts for Expense / Other income: the suggested one first, then the person's most-used, then the rest.
     const categories = useMemo(() => {
@@ -155,18 +180,29 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
 
     const needsCategory = !!kindDef?.category && categories.length > 0;
     const nameOk = who.trim().length >= 2;
-    const complete = !!kind && (!needsWallet || !!walletId) && (kind === 'TRANSFER' ? !!transferId : kindDef?.category ? (!needsCategory || !!accountId) : nameOk);
+    // Cash: "not spent yet", or every line has an amount and what it was for, and together they are no more than was taken out.
+    const cashMissing = notSpent ? null
+        : lines.some((l) => toNumber(l.amount) <= 0) ? 'Enter how much'
+            : lines.some((l) => !l.accountId) && categories.length > 0 ? 'Choose what it was for'
+                : leftInCash < -0.005 ? 'More than you withdrew' : null;
+    const complete = !!kind && (!needsWallet || !!walletId) && (kind === 'CASH' ? !cashMissing : kind === 'TRANSFER' ? !!transferId : kindDef?.category ? (!needsCategory || !!accountId) : nameOk);
     const missing = !kind ? 'Choose how to treat it'
         : needsWallet && !walletId ? 'Which account was this?'
+            : kind === 'CASH' ? cashMissing
             : kind === 'TRANSFER' ? (transferId ? null : 'Choose the account')
                 : kindDef?.category ? (needsCategory && !accountId ? 'Choose the account' : null)
                 : !nameOk ? 'Add a name' : null;
 
     const choice = (): MomoReviewChoice => ({
-        kind: kind === 'TRANSFER' ? null : kind,
+        kind: kind === 'TRANSFER' || kind === 'CASH' ? null : kind,
         transferWalletId: kind === 'TRANSFER' ? transferId : null,
+        cashWithdrawal: kind === 'CASH',
+        cashUses: kind === 'CASH' && !notSpent ? lines.map((l) => ({
+            amount: toNumber(l.amount), accountId: l.accountId, note: l.note.trim() || null,
+            label: (accounts.data ?? []).find((a) => a.id === l.accountId)?.name.replace(/^[^\p{L}\p{N}]+/u, '').trim() ?? null,
+        })) : undefined,
         accountId: kindDef?.category ? accountId : null,
-        description: kind && kind !== 'TRANSFER' && kindDef && !kindDef.category && !kindDef.loan ? describeWho(kind, who.trim()) : null,
+        description: kind && kind !== 'TRANSFER' && kind !== 'CASH' && kindDef && !kindDef.category && !kindDef.loan ? describeWho(kind, who.trim()) : null,
         counterpartyName: kindDef?.loan ? who.trim() : undefined,
         walletId: needsWallet ? walletId : undefined,
     });
@@ -307,7 +343,59 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
                                     {on && !!ask && (
                                         <View style={styles.ctx}>
                                             <Text style={styles.ctxTitle}>{ask.title}</Text>
-                                            {kind === 'TRANSFER' ? (
+                                            {kind === 'CASH' ? (
+                                                <>
+                                                    <Text style={styles.hint}>{formatKwacha(amount)} moves from {walletName} into your Cash. Say what you spent it on so it’s tracked too.</Text>
+                                                    {!notSpent && lines.map((l, i) => (
+                                                        <View key={l.key} style={styles.useCard}>
+                                                            <View style={styles.useTop}>
+                                                                <Text style={styles.useLabel}>{lines.length > 1 ? `Spent on (${i + 1})` : 'Spent on'}</Text>
+                                                                {lines.length > 1 && (
+                                                                    <Pressable onPress={() => removeLine(l.key)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove this line"><X size={16} color={colors.textMuted} /></Pressable>
+                                                                )}
+                                                            </View>
+                                                            <View style={styles.useAmountRow}>
+                                                                <Text style={styles.useCurrency}>K</Text>
+                                                                <TextInput
+                                                                    style={styles.useAmount} value={l.amount} keyboardType="decimal-pad" selectTextOnFocus
+                                                                    onChangeText={(v) => updateLine(l.key, { amount: v.replace(/[^0-9.,]/g, '') })}
+                                                                    accessibilityLabel="Amount spent"
+                                                                />
+                                                            </View>
+                                                            {accounts.isLoading ? <ActivityIndicator color={colors.blue} /> : (
+                                                                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.useChips}>
+                                                                    {categories.map((a) => (
+                                                                        <Pressable key={a.id} onPress={() => { hapticTick(); updateLine(l.key, { accountId: a.id }); }} style={[styles.chip, l.accountId === a.id && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: l.accountId === a.id }}>
+                                                                            <Text style={[styles.chipText, l.accountId === a.id && styles.chipTextOn]} numberOfLines={1}>{a.name.replace(/^[^\p{L}\p{N}]+/u, '').trim() || a.name}</Text>
+                                                                        </Pressable>
+                                                                    ))}
+                                                                </ScrollView>
+                                                            )}
+                                                            <TextInput
+                                                                style={styles.nameInput} value={l.note} onChangeText={(v) => updateLine(l.key, { note: v })}
+                                                                placeholder="Note (optional), e.g. vegetables at the market" placeholderTextColor={colors.textFaint} returnKeyType="done"
+                                                            />
+                                                        </View>
+                                                    ))}
+                                                    {!notSpent && (
+                                                        <Text style={[styles.hint, leftInCash < -0.005 && { color: colors.danger }]}>
+                                                            {leftInCash < -0.005 ? `That’s ${formatKwacha(-leftInCash)} more than you withdrew.`
+                                                                : leftInCash > 0.005 ? `${formatKwacha(leftInCash)} stays in your Cash.` : 'All of it is accounted for.'}
+                                                        </Text>
+                                                    )}
+                                                    <View style={styles.wrap}>
+                                                        {!notSpent && leftInCash > 0.005 && (
+                                                            <Pressable onPress={addLine} style={[styles.chip, styles.addChip]} accessibilityRole="button">
+                                                                <Plus size={14} color={colors.blue} /><Text style={[styles.chipText, { color: colors.blue }]}>Add another</Text>
+                                                            </Pressable>
+                                                        )}
+                                                        <Pressable onPress={() => { hapticTick(); setNotSpent((v) => !v); }} style={[styles.chip, notSpent && styles.chipOn]} accessibilityRole="checkbox" accessibilityState={{ checked: notSpent }}>
+                                                            <Text style={[styles.chipText, notSpent && styles.chipTextOn]}>Not spent yet</Text>
+                                                        </Pressable>
+                                                    </View>
+                                                    {notSpent && <Text style={styles.hint}>It all stays in your Cash. Record what you buy with it later as a cash expense.</Text>}
+                                                </>
+                                            ) : kind === 'TRANSFER' ? (
                                                 ownWalletsQ.isLoading ? <ActivityIndicator color={colors.blue} /> : (
                                                     <View style={styles.wrap}>
                                                         {transferTargets.map((w) => (
@@ -454,6 +542,14 @@ const styles = StyleSheet.create({
     chipText: { fontFamily: fonts.body, fontSize: 12, color: '#585858' },
     chipTextOn: { fontFamily: fonts.bodyBold, color: '#00409A' },
     hint: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginBottom: -6 },
+    useCard: { gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#E6E8EC', backgroundColor: '#FAFBFC' },
+    useTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    useLabel: { fontFamily: fonts.bodyBold, fontSize: 11, color: '#585858' },
+    useAmountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 12, borderWidth: 1, borderColor: '#E6E8EC', paddingHorizontal: 14, backgroundColor: '#FFFFFF' },
+    useCurrency: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
+    useAmount: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text, paddingVertical: 0 },
+    useChips: { gap: 8, paddingRight: 8 },
+    addChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     whoInput: { height: 40, borderRadius: 10, borderWidth: 1, borderColor: '#E6E8EC', paddingHorizontal: 14, fontFamily: fonts.body, fontSize: 13, color: colors.text },
     inputRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 32, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', paddingLeft: 18, paddingRight: 6 },
     input: { flex: 1, fontFamily: fonts.body, fontSize: 13, color: colors.text },

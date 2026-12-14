@@ -16,6 +16,7 @@ import { MomoReviewForm, type MomoReviewChoice } from '../src/components/momo/Mo
 import { ConfirmReward, POINTS_PER_ACTION } from '../src/components/momo/ConfirmReward';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY } from '../src/lib/momoCapture';
+import { bookCapture, bookEntryAsCash } from '../src/lib/cashWithdrawal';
 import { PROGRESS_QUERY_KEY, STREAK_QUERY_KEY } from '../src/engagement/CelebrationHost';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { hapticTick, hapticSuccess } from '../src/lib/haptics';
@@ -149,7 +150,9 @@ export default function MomoConfirmScreen() {
     };
 
     /** A booked transaction with no category: give it one (or tag it as a loan), instead of booking a captured message. */
-    const bookEntry = async (id: string, direction: 'IN' | 'OUT', choice: MomoReviewChoice) => {
+    const bookEntry = async (id: string, direction: 'IN' | 'OUT', choice: MomoReviewChoice, occurredAt: string) => {
+        // Cash taken out: it moved into their Cash account, then what the cash was for is booked from Cash.
+        if (choice.cashWithdrawal) { await bookEntryAsCash(id, occurredAt, choice); return; }
         const k = MOMO_CAPTURE_KINDS.find((x) => x.key === choice.kind);
         if (k?.loan) {
             const tag = choice.kind === 'LOAN_REPAID' ? 'REPAID' : choice.kind;
@@ -179,19 +182,18 @@ export default function MomoConfirmScreen() {
         const accountName = choice.accountId ? (qc.getQueryData<Account[]>(['accounts']) ?? []).find((a) => a.id === choice.accountId)?.name ?? null : null;
         const who = choice.counterpartyName || (item.counterparty || '').replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim() || null;
         const detail = accountName ? accountName.replace(/^[^\p{L}\p{N}]+/u, '').trim() : choice.counterpartyName || null;
-        const done: Done = { direction: item.direction, amount: Number(item.amount), who, accountName, label: choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind) };
+        const label = choice.cashWithdrawal ? 'Cash withdrawal' : choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind);
+        const done: Done = { direction: item.direction, amount: Number(item.amount), who, accountName, label };
         const nextBooked = [...booked, id];
         setBooked(nextBooked);
-        setSavedAs((m) => ({ ...m, [id]: `${choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind)}${detail ? ` · ${detail}` : ''}` }));
+        const spentOn = choice.cashWithdrawal ? (choice.cashUses?.length ? choice.cashUses.map((u) => u.label).filter(Boolean).join(', ') : 'not spent yet') : null;
+        setSavedAs((m) => ({ ...m, [id]: `${label}${spentOn ? ` · ${spentOn}` : detail ? ` · ${detail}` : ''}` }));
         ok.current.set(id, done);
         hapticSuccess();
         setBump((n) => n + 1);
 
         // Booking runs in the background while the next one is already on screen. A failure puts it back to waiting.
-        const send = entriesMode ? bookEntry(id, item.direction, choice) : momoCaptureService.post(id, {
-            accountId: choice.accountId ?? undefined, description: choice.description ?? undefined, walletId: choice.walletId ?? undefined,
-            kind: choice.kind ?? undefined, counterpartyName: choice.counterpartyName ?? undefined, transferWalletId: choice.transferWalletId ?? undefined,
-        });
+        const send = entriesMode ? bookEntry(id, item.direction, choice, item.occurred_at) : bookCapture(item, choice);
         const p: Promise<unknown> = send.then(async () => {
             void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY });
             void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });

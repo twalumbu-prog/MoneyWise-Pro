@@ -75,5 +75,12 @@ check('a person is still left for the person to decide', () => {
     assert.strictEqual(p.proposals.length, 0);
 });
 
+check('a cash withdrawal is never filed as spending, even with history for that agent', () => {
+    const w = { ...c('w', 'OUT', 'OUT|tel:9'), raw_text: 'You have withdrawn ZMW 50.00 from 123456 JANE PHIRI. Bal is ZMW 83.81. TID: CO261017.1047.E96746.' };
+    const p = planAutoCategorize([w], new Map([['OUT|tel:9', 'food']]), new Map(), chart);
+    assert.strictEqual(p.proposals.length, 0);
+    assert.deepStrictEqual(p.left, [{ captureId: 'w', reason: 'UNSURE' }]);
+});
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');
