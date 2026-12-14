@@ -89,6 +89,9 @@ Change `RELAY_SECRET` in the service file, `sudo systemctl restart lipila-relay`
 A fixed-IP proxy can be used in place of the relay for Lenco. In Vercel (money-wise-pro-api) set `FIXIE_URL` to the proxy URL, and ask
 Lenco to approve both of Fixie's outbound addresses. Leave `LENCO_RELAY_URL` unset, as the relay wins if both are set.
 
+**Fixie outbound addresses (prod, confirmed 2026-12-08): `54.195.3.54` and `54.217.142.99`.** Whitelist both on every Lenco account
+and Lipila wallet that prod calls.
+
 Fixie counts requests, so with `FIXIE_URL` set the background work is rationed to fit the 25,000 plan:
 
 - the sync visits businesses with wallet activity in the last 14 days every four hours, and the others once a day;
