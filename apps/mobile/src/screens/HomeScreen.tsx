@@ -54,7 +54,9 @@ export function HomeScreen() {
     const friendRequests = useFriendRequests().data?.incoming.length ?? 0;
     const { userName } = useAuth();
     // The person's own picture: the photo or character they chose, else the sign-in photo, else their initial.
-    const { logoUrl } = usePersonalAccount();
+    const { logoUrl, isPersonal } = usePersonalAccount();
+    // MoneyWise Pro (business) accounts get the same Home without the personal, social parts: Grow, Friends, partner approvals, streaks.
+    const isPro = !isPersonal;
     const { state: profileState } = usePersonalOnboarding();
     const myAvatar = logoUrl ?? profileState?.profile.avatarUrl ?? profileState?.profile.providerPhotoUrl ?? null;
     const myName = [profileState?.profile.firstName, profileState?.profile.lastName].filter(Boolean).join(' ') || userName || 'You';
@@ -63,7 +65,8 @@ export function HomeScreen() {
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
     const [question, setQuestion] = useState('');
     const [refreshing, setRefreshing] = useState(false);
-    const [mode, setMode] = useState<HomeMode>('home');
+    const [modeState, setMode] = useState<HomeMode>('home');
+    const mode: HomeMode = isPro ? 'home' : modeState; // Grow is a personal net-worth plan
     const navigation = useNavigation();
     // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
     const joined = !systemBar && mode === 'home';
@@ -142,7 +145,7 @@ export function HomeScreen() {
                 </View>
                 {/* One white pill: the actions, then the account avatar */}
                 <View style={styles.pill}>
-                    <StreakChip />
+                    {!isPro && <StreakChip />}
                     {mode === 'grow' ? (
                         growHasPlan ? (
                             <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={openGrowSettings} accessibilityRole="button" accessibilityLabel="Grow plan settings">
@@ -152,10 +155,10 @@ export function HomeScreen() {
                     ) : (
                         <>
                             {/* Straight to your partners and friends, without going through Menu */}
-                            <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.push('/couple' as any)} accessibilityRole="button" accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} request${friendRequests === 1 ? '' : 's'}` : 'Friends'}>
+                            {!isPro && <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.push('/couple' as any)} accessibilityRole="button" accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} request${friendRequests === 1 ? '' : 's'}` : 'Friends'}>
                                 <Users size={20} color={colors.textMuted} />
                                 {friendRequests > 0 && <HeaderCount value={friendRequests} color={colors.danger} />}
-                            </Pressable>
+                            </Pressable>}
                             <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
                                 <Inbox size={20} color={colors.textMuted} />
                                 {attention > 0 && <HeaderCount value={attention} color={colors.danger} />}
@@ -168,8 +171,8 @@ export function HomeScreen() {
                 </View>
             </View>
 
-            {/* Home | Grow */}
-            <View style={styles.toggleWrap}>
+            {/* Home | Grow (personal accounts only) */}
+            {!isPro && <View style={styles.toggleWrap}>
                 <AnimatedSegmented
                     value={mode}
                     onChange={(v) => setMode(v as HomeMode)}
@@ -187,7 +190,7 @@ export function HomeScreen() {
                         ),
                     }))}
                 />
-            </View>
+            </View>}
 
             <AnimatedTabContent tabKey={mode} index={mode === 'grow' ? 1 : 0} style={{ flex: 1 }}>
             {mode === 'grow' ? (
@@ -201,7 +204,7 @@ export function HomeScreen() {
                 keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
             >
-                <FinishSetupCard />
+                {!isPro && <FinishSetupCard />}
                 <WalkthroughCard />
                 <AccountsCard />
 
@@ -212,14 +215,14 @@ export function HomeScreen() {
                     </Pressable>
                     <View style={styles.quickDivider} />
                     <TourTarget id="inbox-new" style={{ flex: 1 }}>
-                        <Pressable onPress={() => router.push('/requisition/new')} style={({ pressed }) => [styles.quickHalf, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Send money">
+                        <Pressable onPress={() => router.push('/requisition/new')} style={({ pressed }) => [styles.quickHalf, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={isPro ? 'New request' : 'Send money'}>
                             <ArrowLeftRight size={16} color="#000000" strokeWidth={1.8} />
-                            <Text style={styles.quickText}>Send Money</Text>
+                            <Text style={styles.quickText}>{isPro ? 'New Request' : 'Send Money'}</Text>
                         </Pressable>
                     </TourTarget>
                 </View>
 
-                <PartnerApprovalsCard />
+                {!isPro && <PartnerApprovalsCard />}
 
                 <HomeInsightsCard />
                 <OtherServicesCard />
@@ -235,7 +238,7 @@ export function HomeScreen() {
             </AnimatedTabContent>
 
             {/* The + and the bubble menu that grows out of it (Home only, not Grow) */}
-            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 50} />}
+            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 50} pro={isPro} />}
             <ReceiveMoneySheet visible={receiveOpen} onClose={() => setReceiveOpen(false)} />
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
             <DailyBrief name={myName} />

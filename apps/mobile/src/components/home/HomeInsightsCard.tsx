@@ -7,6 +7,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { investmentService } from 'core';
 import { useAuth } from '../../context/AuthContext';
+import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { HomeCard } from './HomeCard';
 import { OverviewSlide } from './insights/OverviewSlide';
 import { UpdatesSlide } from './insights/UpdatesSlide';
@@ -38,6 +39,7 @@ type Route = '/reporting' | '/inbox' | '/savings' | '/schedules' | '/apps/invest
 export const HomeInsightsCard: React.FC = () => {
     const router = useRouter();
     const { organizationId } = useAuth();
+    const { isPersonal } = usePersonalAccount();
     const scroll = useAnimatedRef<Animated.ScrollView>();
     // Shared with the UI thread: the scroll offset, the animated target, and the slide width.
     const offset = useSharedValue(0);
@@ -67,16 +69,18 @@ export const HomeInsightsCard: React.FC = () => {
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
             { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
             { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
-            // Always there, so the way to these is on Home.
-            { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard', node: <LeaderboardSlide /> },
-            { key: 'progress', title: 'Progress', route: '/progress?tab=progress', node: <ProgressSlide /> },
-            { key: 'challenges', title: 'Challenges', route: '/savings?tab=challenges', node: <ChallengeSlide /> },
+            // Personal only — the way to these is on Home. Business (Pro) accounts have no use for the game-like slides or personal savings goals.
+            ...(isPersonal ? [
+                { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard' as Route, node: <LeaderboardSlide /> },
+                { key: 'progress', title: 'Progress', route: '/progress?tab=progress' as Route, node: <ProgressSlide /> },
+                { key: 'challenges', title: 'Challenges', route: '/savings?tab=challenges' as Route, node: <ChallengeSlide /> },
+            ] : []),
             { key: 'updates', title: 'Updates', route: '/inbox', node: <UpdatesSlide /> },
-            { key: 'savings', title: 'Savings', route: '/savings', node: <SavingsSlide /> },
+            ...(isPersonal ? [{ key: 'savings', title: 'Savings', route: '/savings' as Route, node: <SavingsSlide /> }] : []),
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         return list;
-    }, [hasInvestments, portfolio, hasToDo, firstTaskKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const count = slides.length;
     const looping = count > 1;

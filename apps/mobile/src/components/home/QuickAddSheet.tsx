@@ -19,7 +19,6 @@ const RIGHT = 20;
 const GAP = 34;            // room between the button and the bubble for the thought-bubble dots
 const ROW = 66;
 const HEAD = 20;
-const CARD_H = HEAD + ACTIONS.length * ROW + 14;
 
 /**
  * The Home page's + button and the menu that grows out of it.
@@ -30,7 +29,10 @@ const CARD_H = HEAD + ACTIONS.length * ROW + 14;
  * Closing: the rows drop away, the bubble is drawn back down into the button (accelerating, like a window into the Dock), the dots
  * pop, and the × turns back into a +.
  */
-export const QuickAddMenu: React.FC<{ open: boolean; onOpenChange: (open: boolean) => void; bottom: number }> = ({ open, onOpenChange, bottom }) => {
+export const QuickAddMenu: React.FC<{ open: boolean; onOpenChange: (open: boolean) => void; bottom: number; pro?: boolean }> = ({ open, onOpenChange, bottom, pro }) => {
+    // Business accounts have no personal savings goals, so "Start saving" is left out.
+    const actions = pro ? ACTIONS.filter((a) => a.key !== 'save') : ACTIONS;
+    const cardH = HEAD + actions.length * ROW + 14;
     const reduced = useReducedMotion();
     const W = Dimensions.get('window').width;
     const CARD_W = Math.min(W - RIGHT * 2, 340);
@@ -60,7 +62,7 @@ export const QuickAddMenu: React.FC<{ open: boolean; onOpenChange: (open: boolea
     const card = useAnimatedStyle(() => ({
         opacity: interpolate(p.value, [0, 0.04], [0, 1], 'clamp'),
         width: interpolate(p.value, [0, 1], [FAB, CARD_W]),
-        height: interpolate(p.value, [0, 1], [FAB, CARD_H]),
+        height: interpolate(p.value, [0, 1], [FAB, cardH]),
         bottom: interpolate(p.value, [0, 1], [bottom, bottom + FAB + GAP]),
         borderRadius: interpolate(p.value, [0, 0.6, 1], [FAB / 2, 34, 26]),
     }));
@@ -98,7 +100,7 @@ export const QuickAddMenu: React.FC<{ open: boolean; onOpenChange: (open: boolea
 
                     <Animated.View style={[styles.card, { right: RIGHT }, card]}>
                         <View style={{ width: CARD_W, paddingTop: HEAD / 2 }}>
-                            {ACTIONS.map(({ key, label, hint, Icon, go }, i) => (
+                            {actions.map(({ key, label, hint, Icon, go }, i) => (
                                 <Animated.View key={key} style={rowStyles[i]}>
                                     <Pressable
                                         onPress={() => { onOpenChange(false); router.push(go as any); }}

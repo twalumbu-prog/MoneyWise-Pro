@@ -3,10 +3,9 @@ import { Tabs, Redirect, router } from 'expo-router';
 import { NativeTabs, Icon, Label, VectorIcon } from 'expo-router/unstable-native-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { takePendingPayLink } from '../../src/lib/pendingPayLink';
-import { Navigation, TrendingUp, Menu, House } from 'lucide-react-native';
+import { TrendingUp, Menu, House } from 'lucide-react-native';
 import { isRequestorRole, onboardingService } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
-import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { AstroidIcon } from '../../src/components/icons/AstroidIcon';
 import { WalletCardsIcon } from '../../src/components/icons/WalletCardsIcon';
 import { colors } from '../../src/theme/tokens';
@@ -22,8 +21,7 @@ import { useSystemTabBar } from '../../src/theme/platform';
 export default function TabsLayout() {
     const { userRole, session, loading, organizationId } = useAuth();
     const isRequestor = isRequestorRole(userRole);
-    // A personal account's first tab is Home (the Inbox moves behind its bell); businesses keep the Inbox.
-    const { isPersonal } = usePersonalAccount();
+    // The first tab is Home for every account; the Inbox is behind the bell on Home.
     const [needsOnboarding, setNeedsOnboarding] = useState(false);
     const systemBar = useSystemTabBar();
 
@@ -62,13 +60,11 @@ export default function TabsLayout() {
     // iOS 26 and Android: the system's own tab bar (real Liquid Glass on iOS 26, Material 3 on Android). Older iOS and the web preview
     // keep our floating frosted bar.
     if (systemBar) {
-        const home = isPersonal ? 'Home' : 'Inbox';
         return (
             <NativeTabs minimizeBehavior="never" tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
-                    <Label>{home}</Label>
-                    <Icon sf={isPersonal ? { default: 'house', selected: 'house.fill' } : { default: 'paperplane', selected: 'paperplane.fill' }}
-                        androidSrc={<VectorIcon family={MaterialIcons} name={isPersonal ? 'home' : 'send'} />} />
+                    <Label>Home</Label>
+                    <Icon sf={{ default: 'house', selected: 'house.fill' }} androidSrc={<VectorIcon family={MaterialIcons} name="home" />} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="wallet" hidden={isRequestor}>
                     <Label>Wallet</Label>
@@ -108,8 +104,8 @@ export default function TabsLayout() {
             <Tabs.Screen
                 name="index"
                 options={{
-                    title: isPersonal ? 'Home' : 'Inbox',
-                    tabBarIcon: ({ color, size }) => (isPersonal ? <House color={color} size={size} /> : <Navigation color={color} size={size} />),
+                    title: 'Home',
+                    tabBarIcon: ({ color, size }) => <House color={color} size={size} />,
                 }}
             />
             <Tabs.Screen

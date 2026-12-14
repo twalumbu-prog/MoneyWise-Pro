@@ -70,7 +70,7 @@ export function useNotificationNavigation() {
                     if (data.id) router.push(`/requisition/${data.id}`);
                     break;
                 case 'requisitions':
-                    router.push('/(tabs)');
+                    router.push('/inbox' as any);
                     break;
                 case 'cashbook':
                     router.push('/(tabs)/wallet');
