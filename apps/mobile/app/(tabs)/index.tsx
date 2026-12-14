@@ -8,5 +8,5 @@ import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
  */
 export default function FirstTab() {
     const { isPersonal } = usePersonalAccount();
-    return isPersonal ? <HomeScreen /> : <InboxScreen />;
+    return isPersonal ? <HomeScreen /> : <InboxScreen withTabBar />;
 }

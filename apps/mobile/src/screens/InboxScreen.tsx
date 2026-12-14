@@ -21,6 +21,7 @@ import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
 import { WalkthroughCard } from '../components/walkthrough/WalkthroughCard';
 import { walkthroughUi } from '../lib/walkthroughUi';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
+import { useTabBarSpace } from '../components/navigation/GlassTabBar';
 import { useAuth } from '../context/AuthContext';
 import { useEmployers } from '../hooks/useEmployers';
 import { colors, fonts, radius } from '../theme/tokens';
@@ -37,8 +38,12 @@ const TABS: { label: string; value: string }[] = [
 
 type InboxMode = 'outflows' | 'inflows';
 
-export function InboxScreen({ onBack }: { onBack?: () => void }) {
+/** `withTabBar`: the screen is the Inbox tab, so the bottom tab bar overlays it and floating controls must clear it. */
+export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => void; withTabBar?: boolean }) {
     const insets = useSafeAreaInsets();
+    const barSpace = useTabBarSpace();
+    // Keep the plus button above the bottom tab bar (or just above the home indicator when there is none, as on the /inbox stack route).
+    const fabBottom = (withTabBar ? barSpace : insets.bottom) + 16;
     const router = useRouter();
     const { user, userRole, organizationId, organizationName, userOrganizations } = useAuth();
     const isRequestor = isRequestorRole(userRole);
@@ -389,7 +394,7 @@ export function InboxScreen({ onBack }: { onBack?: () => void }) {
             )}
             </AnimatedTabContent>
 
-            <TourTarget id="inbox-new" style={{ position: 'absolute', right: 20, bottom: 16, width: 56, height: 56, borderRadius: 28 }}>
+            <TourTarget id="inbox-new" style={{ position: 'absolute', right: 20, bottom: fabBottom, width: 56, height: 56, borderRadius: 28 }}>
                 <Pressable
                     style={[styles.fab, { position: 'relative', right: 0, bottom: 0 }]}
                     onPress={() => setNewMenuOpen(true)}
