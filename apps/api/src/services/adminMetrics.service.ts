@@ -7,12 +7,18 @@
 import { supabase } from '../lib/supabase';
 import { FEATURE_LABELS } from '../lib/usageTracking';
 import { posthogRows } from './posthogQuery.service';
+import { growthSection, investingSection, onboardingSections, pct, savingsSection, type JourneyContext } from './adminMetrics.journey';
 
 export type MetricsScope = 'business' | 'personal';
 
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'muted';
 export type Cell = string | number | null | { text: string; tone: Tone } | { strip: string } | { text: string; sub: string };
+/** A headline ratio shown at the top of a section. */
+export interface Kpi { label: string; value: string | number; detail?: string; tone?: Tone }
+export interface Chart { title: string; type: 'line' | 'bar'; labels: string[]; values: number[] }
 export interface Section {
+    kpis?: Kpi[];
+    charts?: Chart[];
     id: string;
     title: string;
     note?: string;
@@ -65,6 +71,9 @@ class Counter<K = string> extends Map<K, number> {
     total() { let t = 0; for (const v of this.values()) t += v; return t; }
     top(n: number) { return [...this.entries()].sort((a, b) => b[1] - a[1]).slice(0, n); }
 }
+const num = (label: string, value: number, detail?: string): Kpi => ({ label, value: value.toLocaleString('en-GB', { maximumFractionDigits: 1 }), detail });
+const chunked = <T>(list: T[], size = 100): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
 const into = <K, V>(m: Map<K, V>, k: K, make: () => V): V => { let v = m.get(k); if (v === undefined) { v = make(); m.set(k, v); } return v; };
 
 export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
@@ -104,7 +113,7 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
 
     const [orgRows, userRows, memberRows, act, snapRows, flowRows, pageRows, mconn, econn, msgs, gmail, fwdMail, tcaps, momo] = await Promise.all([
         table('organizations', 'id, name, created_at, is_personal'),
-        table('users', 'id, name, email, status, organization_id'),
+        table('users', 'id, name, email, status, organization_id, created_at'),
         table('user_organizations', 'user_id, organization_id, role', ['user_id', 'organization_id']),
         ph(`SELECT toString(properties.organization_id), distinct_id, toString(toDate(toTimeZone(timestamp,'Africa/Lusaka'))),
                 ifNull(toString(properties.platform), if(properties.$lib='web','web','n/a')), event, ifNull(toString(properties.feature),''),
@@ -128,8 +137,8 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         table('messaging_messages', 'organization_id, platform, intent, created_at', ['id'], (q) => q.eq('direction', 'IN')),
         table('inbound_emails', 'organization_id, intent, intent_amount, scheduled_item_id, created_at'),
         table('capture_inbound_emails', 'organization_id, created_at'),
-        table('transaction_captures', 'organization_id, source, status, intent, created_at'),
-        table('momo_captures', 'organization_id, user_id, source, status, created_at'),
+        table('transaction_captures', 'organization_id, source, status, intent, created_at, cashbook_entry_id'),
+        table('momo_captures', 'organization_id, user_id, source, status, created_at, cashbook_entry_id'),
     ]);
 
     // ── Who is in scope ────────────────────────────────────────────────────────────────
@@ -199,13 +208,30 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     const accountIds = [...accountOrg.keys()];
     const chunks: string[][] = [];
     for (let i = 0; i < accountIds.length; i += 100) chunks.push(accountIds.slice(i, i + 100));
-    const lineSets = await Promise.all(chunks.map((ids) => table('journal_lines', 'account_id, debit, credit', ['id'], (q) => q.in('account_id', ids))));
+    const lineSets = await Promise.all(chunks.map((ids) => table('journal_lines', 'account_id, debit, credit, journal_entry_id', ['id'], (q) => q.in('account_id', ids))));
     for (const l of lineSets.flat()) {
         const s = into(suspense, accountOrg.get(l.account_id)!, () => ({ lines: 0, balance: 0 }));
         s.lines += 1;
         s.balance += Number(l.debit || 0) - Number(l.credit || 0);
     }
+    // Transactions = journal entries. One with a line posted to Suspense has not been classified yet.
+    const suspenseIds = new Map<string, Set<string>>();
+    for (const l of lineSets.flat()) into(suspenseIds, accountOrg.get(l.account_id)!, () => new Set<string>()).add(l.journal_entry_id);
+    const txnTotal = new Map<string, number>(), lineTotal = new Map<string, number>();
+    for (const batch of chunked([...orgs.keys()], 10)) {
+        await Promise.all(batch.map(async (o) => {
+            const { count, error } = await supabase.from('journal_entries').select('id', { count: 'exact', head: true }).eq('organization_id', o);
+            if (error) warnings.push(`Could not count transactions: ${error.message}`);
+            txnTotal.set(o, count ?? 0);
+            const lines = await supabase.from('journal_lines').select('id, journal_entries!inner(organization_id)', { count: 'exact', head: true }).eq('journal_entries.organization_id', o);
+            if (lines.error) warnings.push(`Could not count transaction lines: ${lines.error.message}`);
+            lineTotal.set(o, lines.count ?? 0);
+        }));
+    }
+    const allTxns = [...txnTotal.values()].reduce((a, b) => a + b, 0);
+    const allLines = [...lineTotal.values()].reduce((a, b) => a + b, 0);
     const suspenseLines = [...suspense.values()].reduce((a, s) => a + s.lines, 0);
+    const suspenseTxns = [...suspenseIds.values()].reduce((a, s) => a + s.size, 0);
 
     const sections: Section[] = [];
     const orgList = [...orgs.keys()];
@@ -305,6 +331,17 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         },
     ];
     const inScope = (r: Row) => orgs.has(r.organization_id);
+    // A captured transaction is classified once its journal no longer touches Suspense.
+    const entryIds = [...new Set([...momo, ...tcaps].filter((r) => inScope(r) && r.cashbook_entry_id).map((r) => r.cashbook_entry_id as string))];
+    const classifiedEntries = new Set<string>();
+    for (const batch of chunked(chunked(entryIds), 8)) {
+        await Promise.all(batch.map(async (ids) => {
+            const rows = await table('journal_entries', 'id, source_id, journal_lines(account_id)', ['id'], (q) => q.in('source_id', ids));
+            for (const j of rows) if ((j.journal_lines || []).length && !(j.journal_lines as Row[]).some((l) => accountOrg.has(l.account_id))) classifiedEntries.add(j.source_id);
+        }));
+    }
+    const isClassified = (r: Row) => Boolean(r.cashbook_entry_id && classifiedEntries.has(r.cashbook_entry_id));
+    let extractedAll = 0, bookedAll = 0, classifiedAll = 0, waitingAll = 0, dismissedAll = 0;
     const extractedByOrg = new Map<string, Counter>(), readByOrg = new Map<string, Counter>();
     const sourceRows: Cell[][] = [], sourceDays: Cell[][] = [];
     for (const s of sources) {
@@ -318,8 +355,14 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
             s.label, s.connected ? [...s.connected].filter((o) => orgs.has(o)).length : new Set(raw.map((r) => r.organization_id)).size,
             raw.length, s.reads ? read.length : '—', month.length,
             month.filter((r) => s.booked.includes(r.status)).length, month.filter((r) => s.waiting.includes(r.status)).length,
-            month.filter((r) => r.status === 'DISMISSED').length, all.length,
+            month.filter((r) => r.status === 'DISMISSED').length, all.length, all.filter(isClassified).length,
         ]);
+        // Uploaded receipts and captures share tables with phone capture, so each row is counted under one source only.
+        extractedAll += all.length;
+        bookedAll += all.filter((r) => s.booked.includes(r.status)).length;
+        classifiedAll += all.filter(isClassified).length;
+        waitingAll += all.filter((r) => s.waiting.includes(r.status)).length;
+        dismissedAll += all.filter((r) => r.status === 'DISMISSED').length;
         const byDay = new Counter();
         for (const r of all) byDay.add(lusakaDay(r.created_at));
         sourceDays.push([s.label, ...dayCells((d) => byDay.n(d))]);
@@ -328,7 +371,7 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     sections.push({
         id: 'sources', title: 'Data extracted from outside sources (30 days)',
         note: `Gmail: ${moneyMail.length} money-related emails, an amount read from ${moneyMail.filter((r) => r.intent_amount !== null).length}, ${moneyMail.filter((r) => r.scheduled_item_id).length} linked to a scheduled bill.`,
-        columns: ['Source', isBusiness ? 'Companies' : 'Accounts', 'Messages / emails received', 'Read as money-related', 'Transactions extracted', 'Booked', 'Waiting', 'Dismissed', 'Extracted, all time'],
+        columns: ['Source', isBusiness ? 'Companies' : 'Accounts', 'Messages / emails received', 'Read as money-related', 'Transactions extracted', 'Booked', 'Waiting', 'Dismissed', 'Extracted, all time', 'Classified, all time'],
         rows: sourceRows,
     });
     const pulled = [...new Set([...extractedByOrg.keys(), ...readByOrg.keys()])];
@@ -395,13 +438,74 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     });
     sections.push({
         id: 'suspense', title: 'Transactions stuck in Suspense', empty: 'No Suspense postings.',
-        columns: [isBusiness ? 'Company' : 'Account', 'Lines in Suspense', 'Net balance (K)'],
-        rows: [...suspense.entries()].sort((a, b) => b[1].lines - a[1].lines).map(([o, s]) => [nameOfOrg(o), s.lines, s.balance.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]),
+        columns: [isBusiness ? 'Company' : 'Account', 'Lines in Suspense', 'All lines', 'Share of lines', 'Transactions in Suspense', 'All transactions', 'Share of transactions', 'Net balance (K)'],
+        rows: [...suspense.entries()].sort((a, b) => b[1].lines - a[1].lines).map(([o, s]) => {
+            const lines = lineTotal.get(o) ?? 0, txns = txnTotal.get(o) ?? 0, stuck = suspenseIds.get(o)?.size ?? 0;
+            return [nameOfOrg(o), s.lines, lines, lines ? `${Math.round((s.lines / lines) * 100)}%` : '—', stuck, txns, txns ? `${Math.round((stuck / txns) * 100)}%` : '—',
+                s.balance.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })];
+        }),
     });
 
-    // ── Headline numbers ───────────────────────────────────────────────────────────────
+    // ── Growth, onboarding, savings, investing ─────────────────────────────────────────
     const everyone = new Set<string>();
     for (const m of members.values()) for (const u of m.keys()) everyone.add(u);
+    const journey: JourneyContext = { isBusiness, orgs, users, members, table, ph };
+    const [onboarding, savings, investing] = await Promise.all([onboardingSections(journey), savingsSection(journey), investingSection(journey)]);
+    sections.unshift(growthSection(journey), ...onboarding);
+    sections.splice(sections.findIndex((x) => x.id === 'features'), 0, savings, investing);
+
+    // ── Ratios at the top of each section ──────────────────────────────────────────────
+    const noun = isBusiness ? 'companies' : 'accounts';
+    const seenPeople = new Set<string>();
+    for (const d of days30) for (const u of dayPeople.get(d) ?? []) if (everyone.has(u)) seenPeople.add(u);
+    const weekPeople = new Set<string>();
+    for (const d of days7) for (const u of dayPeople.get(d) ?? []) if (everyone.has(u)) weekPeople.add(u);
+    const dailyAverage = [...days7].reduce((a, d) => a + (dayPeople.get(d)?.size ?? 0), 0) / 7;
+    const inOrgs = (list: Iterable<string>) => [...new Set(list)].filter((o) => orgs.has(o)).length;
+    const activeUsers = [pct('users active (7d)', weekPeople.size, everyone.size, 'registered'), pct('users active (30d)', seenPeople.size, everyone.size, 'registered')];
+    const started = [...flows.values()].reduce((a, f) => a + f.n('started'), 0);
+    const completed = [...flows.values()].reduce((a, f) => a + f.n('completed'), 0);
+    const failed = [...flows.values()].reduce((a, f) => a + f.n('failed'), 0);
+    const tracked = Object.keys(FEATURE_LABELS).length - 1;
+    const withSource = inOrgs([...connected(mconn), ...connected(econn), ...momo.map((r) => r.organization_id as string), ...tcaps.map((r) => r.organization_id as string)]);
+    const classifiedKpi = pct('extracted that are classified', classifiedAll, extractedAll, 'extracted');
+    const suspenseKpis = [
+        pct('lines in Suspense', suspenseLines, allLines, 'lines'),
+        pct('transactions unclassified', suspenseTxns, allTxns, 'transactions'),
+        pct(`${noun} with anything in Suspense`, suspense.size, orgs.size),
+    ];
+    const flowKpis = [pct('money flows completed', completed, started, 'started'), pct('money flows failed', failed, started, 'started')];
+    const withHealth = orgList.filter((o) => snap.has(o)).length;
+    const ratios: Record<string, Kpi[]> = {
+        returning: [...activeUsers, pct('typical daily / monthly users', Math.round(dailyAverage * 10) / 10, seenPeople.size, 'monthly')],
+        companies: [
+            pct('companies active (7d)', active7.length, orgs.size), pct('companies active (30d)', active30.length, orgs.size),
+            pct('healthy or building', orgList.filter((o) => ['HEALTHY', 'BUILDING'].includes(snap.get(o)?.status)).length, withHealth, 'checked'),
+            num('people per company', orgs.size ? everyone.size / orgs.size : 0),
+        ],
+        areas: [
+            pct('companies using 3+ areas', orgList.filter((o) => AREAS.filter(([a]) => orgArea.get(o)?.n(a)).length >= 3).length, orgs.size),
+            num('actions per active company', active30.length ? orgList.reduce((a, o) => a + acted(o), 0) / active30.length : 0),
+        ],
+        people: activeUsers,
+        quiet: [pct('companies with nothing (30d)', orgs.size - inOrgs(orgSeen), orgs.size)],
+        sources: [
+            classifiedKpi, pct('extracted that are booked', bookedAll, extractedAll, 'extracted'), pct('waiting for review', waitingAll, extractedAll, 'extracted'),
+            pct('dismissed', dismissedAll, extractedAll, 'extracted'), pct(`${noun} with a source`, withSource, orgs.size),
+        ],
+        'sources-by-org': [pct(`${noun} with data pulled in (30d)`, pulled.length, orgs.size)],
+        'sources-daily': [classifiedKpi, num('extracted per day (14d)', days14.reduce((a, d) => a + sourceDays.reduce((n, row) => n + Number(row[days14.indexOf(d) + 1]), 0), 0) / days14.length)],
+        features: [pct('features in use', used.length, tracked, 'tracked'), num(`features per active ${isBusiness ? 'company' : 'account'}`, active30.length ? active30.reduce((a, o) => a + (orgFeat.get(o)?.size ?? 0), 0) / active30.length : 0)],
+        'features-daily': [pct('features in use', used.length, tracked, 'tracked')],
+        unused: [pct('features nobody used', unused.length, tracked, 'tracked')],
+        flows: flowKpis,
+        failures: flowKpis,
+        pages: [num('visits per person (14d)', (() => { const who = new Set<string>(); for (const set of pagePeople.values()) for (const u of set) who.add(u); return who.size ? pages.total() / who.size : 0; })())],
+        suspense: suspenseKpis,
+    };
+    for (const section of sections) if (ratios[section.id]) section.kpis = ratios[section.id];
+
+    // ── Headline numbers ───────────────────────────────────────────────────────────────
     const kpis: Metrics['kpis'] = [
         { label: isBusiness ? 'companies' : 'personal accounts', value: orgs.size },
         { label: 'registered people', value: everyone.size },
@@ -411,6 +515,9 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         { label: 'people (7d)', value: peopleIn(days7) },
         { label: 'people (30d)', value: peopleIn(days30) },
         { label: 'suspense lines', value: suspenseLines },
+        { label: 'users active (30d)', value: String(activeUsers[1].value) },
+        { label: 'extracted classified', value: String(classifiedKpi.value) },
+        { label: 'lines in suspense', value: String(suspenseKpis[0].value) },
     ];
     if (isBusiness) for (const k of HEALTH_ORDER) kpis.push({ label: HEALTH[k].label.toLowerCase(), value: orgList.filter((o) => snap.get(o)?.status === k).length, tone: HEALTH[k].tone });
     if (excluded.length) sections.push({ id: 'excluded', title: 'Left out (demo and test accounts)', columns: ['Name'], rows: excluded.map((o) => [o.name || o.id]) });

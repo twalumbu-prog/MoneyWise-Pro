@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { TrendChart } from './TrendChart';
 
 // Mirrors the API's adminMetrics.service types.
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'muted';
 export type Cell = string | number | null | { text: string; tone: Tone } | { strip: string } | { text: string; sub: string };
+export interface Kpi { label: string; value: string | number; detail?: string; tone?: Tone }
+export interface Chart { title: string; type: 'line' | 'bar'; labels: string[]; values: number[] }
 export interface Section {
+    kpis?: Kpi[];
+    charts?: Chart[];
     id: string;
     title: string;
     note?: string;
@@ -25,7 +30,7 @@ const TONE: Record<Tone, string> = {
     good: 'text-emerald-700', info: 'text-brand-blue', warn: 'text-amber-600', bad: 'text-rose-600', muted: 'text-slate-400',
 };
 /** Long lists that start folded away. */
-const COLLAPSED = new Set(['features-daily', 'sources-daily', 'unused', 'excluded', 'pages']);
+const COLLAPSED = new Set(['features-daily', 'sources-daily', 'unused', 'excluded', 'pages', 'onboarding-people']);
 const PAGE = 15;
 
 const cellText = (c: Cell): string => (c === null ? '' : typeof c !== 'object' ? String(c) : 'strip' in c ? '' : 'sub' in c ? `${c.text} ${c.sub}` : c.text);
@@ -77,6 +82,22 @@ function SectionCard({ section }: { section: Section }) {
             </div>
             {open && (
                 <div className="border-t border-slate-100 px-5 pb-4">
+                    {!!section.kpis?.length && (
+                        <div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3 lg:grid-cols-6">
+                            {section.kpis.map((k) => (
+                                <div key={k.label} className="rounded-lg bg-brand-gray px-3 py-2">
+                                    <div className={`text-xl font-bold ${k.tone ? TONE[k.tone] : 'text-brand-navy'}`}>{k.value}</div>
+                                    <div className="text-xs text-slate-600">{k.label}</div>
+                                    {k.detail && <div className="text-[11px] text-slate-400">{k.detail}</div>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {!!section.charts?.length && (
+                        <div className="grid gap-3 pt-3 md:grid-cols-2">
+                            {section.charts.map((c) => <TrendChart key={c.title} chart={c} />)}
+                        </div>
+                    )}
                     {section.note && <p className="pt-2 text-xs text-slate-400">{section.note}</p>}
                     {rows.length === 0 ? (
                         <p className="pt-3 text-sm text-slate-400">{query ? 'Nothing matches.' : section.empty || 'No data yet.'}</p>
@@ -128,7 +149,7 @@ export function MetricsView({ data }: { data: Metrics }) {
                     {data.warnings.map((w) => <p key={w}>{w}</p>)}
                 </div>
             )}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
                 {data.kpis.map((k) => (
                     <div key={k.label} className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                         <div className={`text-2xl font-bold tabular-nums ${k.tone ? TONE[k.tone] : 'text-brand-navy'}`}>{k.value}</div>
