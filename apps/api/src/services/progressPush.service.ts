@@ -95,7 +95,10 @@ function goalLine(plan: GrowPlanLite): string {
 export interface MonthState {
     plan: GrowPlanLite; month: MonthRef; day: number; actuals: Actuals;
 }
-type Push = { key: string; title: string; body: string; type: string };
+type Push = { key: string; title: string; body: string; type: string; path?: string };
+
+/** Where a "save more" reminder opens. Older app builds ignore it and open Grow, as before. */
+const SAVE_PATH = '/savings?tab=GOAL';
 
 /** Monday: how this month is going against the plan, judged against where it should be by today. */
 export function weeklyCheckIn(s: MonthState): Push | null {
@@ -121,7 +124,7 @@ export function weeklyCheckIn(s: MonthState): Push | null {
                 : `${money(s.actuals.expense)} spent, over your ${money(budget)} ${s.month.name} budget. Easing off keeps ${goalLine(s.plan)} in reach.` };
     }
     if (underSaving) {
-        return { key, type: 'insights', title: 'You’re behind on saving this month',
+        return { key, type: 'insights', path: SAVE_PATH, title: 'You’re behind on saving this month',
             body: `${money(s.actuals.savings)} saved so far; about ${money(saveTarget * pace)} by now keeps you on track for ${goalLine(s.plan)}. ${money(saveTarget - s.actuals.savings)} to go this month.` };
     }
     const bits = [
@@ -152,7 +155,7 @@ export function dailyAlerts(s: MonthState): Push[] {
             out.push({ key: `savemet:${s.month.key}`, type: 'insights', title: `${s.month.name} savings target reached 🎉`,
                 body: `${money(s.actuals.savings)} saved this month. That’s a step closer to ${goalLine(s.plan)}.` });
         } else if (daysLeft <= 5) {
-            out.push({ key: `savenudge:${s.month.key}`, type: 'insights', title: `${money(saveTarget - s.actuals.savings)} more to save this month`,
+            out.push({ key: `savenudge:${s.month.key}`, type: 'insights', path: SAVE_PATH, title: `${money(saveTarget - s.actuals.savings)} more to save this month`,
                 body: `${plural(daysLeft, 'day')} left to reach your ${money(saveTarget)} target and stay on track for ${goalLine(s.plan)}.` });
         }
     }
@@ -229,7 +232,9 @@ function actualsLoader(todayIso: string) {
 
 async function send(userId: string, orgId: string, p: Push): Promise<boolean> {
     if (!(await claim(userId, orgId, p.key))) return false;
-    await pushService.sendToUser(userId, { title: p.title, body: p.body, topic: 'insights', orgId, data: { type: p.type } });
+    // Savings goals are personal only, so a business stays on Grow.
+    const path = p.path && (await isPersonalOrganization(orgId)) ? p.path : undefined;
+    await pushService.sendToUser(userId, { title: p.title, body: p.body, topic: 'insights', orgId, data: { type: p.type, ...(path ? { path } : {}) } });
     return true;
 }
 

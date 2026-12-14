@@ -1,14 +1,21 @@
 import { useEffect } from 'react';
 import { Alert, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import { NOTIFICATION_ACTIONS, setupNotificationsAsync } from '../lib/notificationSetup';
+import { WEB_ORIGIN } from '../platform/constants';
 
 const TEST_RESULTS: Record<string, string> = {
     [NOTIFICATION_ACTIONS.SEND_REMINDER]: 'The "Send reminder" button works. Real reminders will open WhatsApp or SMS with the message ready.',
     [NOTIFICATION_ACTIONS.PAY_BACK]: 'The "Pay back" button works. Real ones will open the send-money screen, filled in.',
     [NOTIFICATION_ACTIONS.REVIEW_NOW]: 'The "Review now" button works. It opens your transactions to confirm.',
 };
+
+/** Server paths that have a screen in the app. Anything else (seller orders, Pay in 4, ads) opens on the web. */
+const APP_PATHS = /^\/(?:$|savings|schedules|grow|loans|marketplace(?:$|\/requests|\/imported(?:$|\/orders)|\/listing\/))/;
+/** A marketplace item is `/marketplace/<id>` on the web and `/marketplace/listing/<id>` here. */
+const ITEM_PATH = /^\/marketplace\/([0-9a-f]{8}-[0-9a-f-]{27})$/i;
 
 /**
  * Routes a tapped push notification to the screen it's about, using the
@@ -27,6 +34,16 @@ export function useNotificationNavigation() {
 
         // `action` is the button pressed, or Notifications.DEFAULT_ACTION_IDENTIFIER for a tap on the notification itself.
         const handle = (data: Record<string, any> | undefined, action?: string) => {
+            // Some pushes name the page itself (marketplace, loans, save reminders). Only a path inside MoneyWise is followed.
+            const path = typeof data?.path === 'string' && /^\/(?!\/)/.test(data.path) ? data.path : null;
+            if (path) {
+                const item = path.match(ITEM_PATH);
+                const inApp = item ? `/marketplace/listing/${item[1]}` : path;
+                if (inApp === '/') router.navigate('/(tabs)' as any);
+                else if (APP_PATHS.test(inApp)) router.push(inApp as any);
+                else void WebBrowser.openBrowserAsync(`${WEB_ORIGIN}${path}`);
+                return;
+            }
             if (!data?.type) return;
             // A sample from Settings → Preferences: say what was pressed. The test for "to confirm" still opens the real screen.
             if (data.test && data.type !== 'momo_confirm') {
@@ -74,6 +91,9 @@ export function useNotificationNavigation() {
                     break;
                 case 'cashbook':
                     router.push('/(tabs)/wallet');
+                    break;
+                case 'LOW_STOCK':
+                    router.push((data.productId ? `/products/${data.productId}` : '/products') as any);
                     break;
                 case 'savings_group':
                     if (data.id) router.push(`/savings/${data.id}`);

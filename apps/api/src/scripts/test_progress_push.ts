@@ -24,6 +24,12 @@ test('a weekly target becomes 52/12 a month', () => assert.strictEqual(Math.roun
 test('a daily target uses the days in that month', () => assert.strictEqual(amountForMonth({ amount: 10, frequency: 'DAILY' }, 2026, 2), 280));
 
 // Day 15 = half the month: on plan is K1,500 spent and K500 saved.
+test('only the save reminders name the savings page', () => {
+    assert.strictEqual(weeklyCheckIn(state(15, { expense: 1400, savings: 100 }))!.path, '/savings?tab=GOAL');
+    assert.strictEqual(weeklyCheckIn(state(15, { expense: 2900, savings: 100 }))!.path, undefined);
+    assert.strictEqual(dailyAlerts(state(27, { savings: 100 }))[0].path, '/savings?tab=GOAL');
+    assert.strictEqual(dailyAlerts(state(27, { savings: 1000 }))[0].path, undefined);
+});
 test('weekly: on track', () => {
     const p = weeklyCheckIn(state(15, { expense: 1400, savings: 520 }))!;
     assert.match(p.title, /on track/); assert.match(p.body, /K1,400 of K3,000 spent, K520 of K1,000 saved/); assert.match(p.body, /K50,000 by Dec 2027/);

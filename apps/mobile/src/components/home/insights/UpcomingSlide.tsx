@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarPlus, Wallet } from 'lucide-react-native';
 import { scheduleService, formatKwacha, type ScheduledItem } from 'core';
 import { useAuth } from '../../../context/AuthContext';
+import { usePersonalAccount } from '../../../hooks/usePersonalAccount';
 import { colors, fonts } from '../../../theme/tokens';
 import { slideStyles, TEXT, SUB } from './shared';
-import { Opportunities, TINTS } from './Opportunities';
+import { TINTS } from './Opportunities';
+import { GetStartedSlide, startCard } from './GetStartedSlide';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const at = (day: string) => new Date(`${day}T00:00:00`);
@@ -36,6 +37,7 @@ function DateTile({ day, ink, big }: { day: string; ink: string; big?: boolean }
 /** Coming up: the next payment as the headline, then the two after it. */
 export const UpcomingSlide: React.FC = () => {
     const { organizationId } = useAuth();
+    const { isPersonal } = usePersonalAccount();
     const { data, isLoading, isError } = useQuery({ queryKey: ['schedules', organizationId, 'ALL'], queryFn: () => scheduleService.getAll('ALL'), enabled: !!organizationId });
 
     const today = ymd(new Date());
@@ -44,12 +46,7 @@ export const UpcomingSlide: React.FC = () => {
     if (isLoading) return <View style={slideStyles.centre}><ActivityIndicator color={colors.blue} /></View>;
     if (isError) return <View style={slideStyles.centre}><Text style={slideStyles.empty}>Couldn’t load your schedule.</Text></View>;
     if (items.length === 0) {
-        return (
-            <Opportunities lead="Nothing coming up yet" items={[
-                { title: 'Add a bill or subscription', sub: 'Get a reminder before it’s due', href: '/schedules?new=1', Icon: CalendarPlus, ...TINTS.blue },
-                { title: 'Set a budget', sub: 'Decide what this month can spend', href: '/budgets', Icon: Wallet, ...TINTS.green },
-            ]} />
-        );
+        return <GetStartedSlide card="calendar" art={startCard('calendar', isPersonal)} />;
     }
 
     const [next, ...later] = items;

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, StyleSheet, LayoutChangeEvent } from 'react-native';
 import Animated, {
-    Easing, cancelAnimation, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useDerivedValue, useSharedValue, withTiming,
+    type SharedValue,
+    Easing, cancelAnimation, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -10,14 +11,14 @@ import { useAuth } from '../../context/AuthContext';
 import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { HomeCard } from './HomeCard';
 import { OverviewSlide } from './insights/OverviewSlide';
-import { UpdatesSlide } from './insights/UpdatesSlide';
 import { InboxSlide, useInboxAttention } from './insights/InboxSlide';
 import { OrdersSlide, useCustomerOrders } from './insights/OrdersSlide';
+import { GetStartedSlide, startCard, useGetStarted } from './insights/GetStartedSlide';
 import { SavingsSlide } from './insights/SavingsSlide';
 import { UpcomingSlide } from './insights/UpcomingSlide';
 import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
 import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
-import { ChallengeSlide, LeaderboardSlide, ProgressSlide } from './insights/ProgressSlides';
+import { LeaderboardSlide } from './insights/ProgressSlides';
 import { SlideActiveContext } from './insights/shared';
 import { colors } from '../../theme/tokens';
 
@@ -27,17 +28,29 @@ const AUTO_ADVANCE_MS = 6500;
  * The "push" page transition (Animate UI): the new slide pushes the old one out. It runs on Animate UI's ease-out curve, and always
  * pushes forward — from the last slide it carries on into a copy of the first rather than rewinding through all of them.
  */
-const PUSH_MS = 520;
-const PUSH_EASING = Easing.bezier(0.23, 1, 0.32, 1);
+const PUSH_MS = 750;
+// Eases in as well as out, so a card sets off gently instead of jumping.
+const PUSH_EASING = Easing.bezier(0.45, 0, 0.2, 1);
 
-type Route = '/reporting' | '/inbox' | '/inbox?mode=inflows' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | '/progress?tab=progress' | '/savings?tab=challenges' | ToDoTask['href'];
+type Route = '/reporting' | '/inbox' | '/inbox?mode=inflows' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | ToDoTask['href'];
 
 /**
- * The Home information card. One white card whose header (title + "See more") follows the slide on show:
- * To do (only when transactions are waiting to be booked or a balance needs checking) → Coming up (the default) → Financial Overview → Leaderboard → Progress → Challenges → Updates → Savings → Investments (only when the person has invested). Business accounts skip everything from Leaderboard to Savings, and get an Inbox slide (requisitions needing attention): before Coming up when there are some, after Financial Overview when not. An Orders slide (customer sales and Marketplace orders) follows the same rule. The card keeps the
- * height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, like the highlights on
- * Reporting, and stops for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
+ * The Home information card. One white card whose header (title + "See more") follows the slide on show: To do → Calendar →
+ * Financial Overview → Leaderboard → Savings → Investments. A section not started yet shows a card inviting the person to
+ * start it, under that section's own name; while money in or spending is still to do, those cards lead. Business accounts
+ * have no Leaderboard or Savings, and get Inbox and Orders slides: before Calendar when something is waiting.
+ * The card keeps the height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, and stops
+ * for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
  */
+/** One page of the carousel. It dims and settles back as it leaves the middle, and comes up to full as it arrives. */
+function SlidePage({ index, width, offset, inert, children }: { index: number; width: number; offset: SharedValue<number>; inert?: boolean; children: React.ReactNode }) {
+    const style = useAnimatedStyle(() => {
+        const away = Math.min(1, Math.abs(offset.value / width - index));
+        return { opacity: 1 - away, transform: [{ scale: 1 - 0.05 * away }] };
+    });
+    return <Animated.View style={[styles.slide, { width }, style]} pointerEvents={inert ? 'none' : 'auto'}>{children}</Animated.View>;
+}
+
 export const HomeInsightsCard: React.FC = () => {
     const router = useRouter();
     const { organizationId } = useAuth();
@@ -70,32 +83,39 @@ export const HomeInsightsCard: React.FC = () => {
 
     const hasOrders = useCustomerOrders(!isPersonal).items.length > 0;
 
+    const { pending, capture, hasSpending, hasSavings, onBoard } = useGetStarted(isPersonal);
+    const pendingKey = [...pending, capture.href, capture.count, capture.off].join();
+
     const slides = useMemo(() => {
+        // The essentials (money in, spending tracked) come before everything; the rest wait behind what's already in use.
+        const starting = pending.includes('deposit') || pending.includes('track');
+        const waiting = (k: string) => pending.includes(k as any);
         const orders = { key: 'orders', title: 'Orders', route: '/inbox?mode=inflows' as Route, node: <OrdersSlide /> };
         const inbox = { key: 'inbox', title: 'Inbox', route: '/inbox' as Route, node: <InboxSlide /> };
-        const list: { key: string; title: string; route: Route; node: React.ReactNode }[] = [
-            ...(hasToDo ? [{ key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> }] : []),
+        const promos = pending.map((k) => {
+            const card = startCard(k, isPersonal, capture);
+            return { key: `start-${k}`, title: card.section, route: card.route as Route | null, node: <GetStartedSlide card={k} art={card} /> };
+        });
+        const todo = { key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> };
+        const list: { key: string; title: string; route: Route | null; node: React.ReactNode }[] = [
+            ...(starting ? promos : []),
+            ...(hasToDo ? [todo] : []),
             ...(!isPersonal && inboxWaiting ? [inbox] : []),
             ...(!isPersonal && hasOrders ? [orders] : []),
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
             { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
-            { key: 'overview', title: 'Financial Overview', route: '/reporting', node: <OverviewSlide /> },
-            ...(!isPersonal && !inboxWaiting ? [inbox] : []),
-            ...(!isPersonal && !hasOrders ? [orders] : []),
-            // Personal only — the way to these is on Home. Business (Pro) accounts have no use for the game-like slides, Updates or personal savings goals.
-            ...(isPersonal ? [
-                { key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard' as Route, node: <LeaderboardSlide /> },
-                { key: 'progress', title: 'Progress', route: '/progress?tab=progress' as Route, node: <ProgressSlide /> },
-                { key: 'challenges', title: 'Challenges', route: '/savings?tab=challenges' as Route, node: <ChallengeSlide /> },
-            ] : []),
-            ...(isPersonal ? [
-                { key: 'updates', title: 'Updates', route: '/inbox' as Route, node: <UpdatesSlide /> },
-                { key: 'savings', title: 'Savings', route: '/savings' as Route, node: <SavingsSlide /> },
-            ] : []),
+            // A section with nothing to show yet is left to its own card.
+            ...(!waiting('track') ? [{ key: 'overview', title: 'Financial Overview', route: '/reporting' as Route, node: <OverviewSlide /> }] : []),
+            ...(!isPersonal && !inboxWaiting && !starting ? [inbox] : []),
+            ...(!isPersonal && !hasOrders && !waiting('getpaid') ? [orders] : []),
+            // Personal only — business (Pro) accounts have no leaderboard or savings goals.
+            ...(isPersonal && (onBoard || !waiting('board')) ? [{ key: 'leaderboard', title: 'Leaderboard', route: '/progress?tab=leaderboard' as Route, node: <LeaderboardSlide /> }] : []),
+            ...(isPersonal && hasSavings ? [{ key: 'savings', title: 'Savings', route: '/savings' as Route, node: <SavingsSlide /> }] : []),
         ];
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
+        if (!starting) list.push(...promos);
         return list;
-    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal, inboxWaiting, hasOrders]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal, inboxWaiting, hasOrders, pendingKey, hasSpending, hasSavings, onBoard]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const count = slides.length;
     const looping = count > 1;
@@ -159,8 +179,8 @@ export const HomeInsightsCard: React.FC = () => {
     }, [count, showIndex, settleOnFirst, stopForGood]);
 
     return (
-        <HomeCard title={shown.title} actionLabel="See more" onAction={() => router.navigate(shown.route as any)}>
-            <View onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); setWidth(w); widthSV.value = w; }}>
+        <HomeCard title={shown.title} actionLabel={shown.route ? 'See more' : undefined} onAction={() => router.navigate(shown.route as any)}>
+            <View style={styles.stage} onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); setWidth(w); widthSV.value = w; }}>
                 {width > 0 && (
                     <Animated.ScrollView
                         ref={scroll}
@@ -173,8 +193,8 @@ export const HomeInsightsCard: React.FC = () => {
                         bounces={false}
                     >
                         {/* Every slide stretches to the tallest one, so the card keeps one height whichever slide is showing. */}
-                        {slides.map((s, i) => <View key={s.key} style={{ width, paddingHorizontal: 2 }}><SlideActiveContext.Provider value={focused && i === active}>{s.node}</SlideActiveContext.Provider></View>)}
-                        {looping && <View key="loop" style={{ width, paddingHorizontal: 2 }} pointerEvents="none"><SlideActiveContext.Provider value={false}>{slides[0].node}</SlideActiveContext.Provider></View>}
+                        {slides.map((s, i) => <SlidePage key={s.key} index={i} width={width} offset={offset}><SlideActiveContext.Provider value={focused && i === active}>{s.node}</SlideActiveContext.Provider></SlidePage>)}
+                        {looping && <SlidePage key="loop" index={count} width={width} offset={offset} inert><SlideActiveContext.Provider value={false}>{slides[0].node}</SlideActiveContext.Provider></SlidePage>}
                     </Animated.ScrollView>
                 )}
             </View>
@@ -191,8 +211,13 @@ export const HomeInsightsCard: React.FC = () => {
 };
 
 const MAX_DOTS = 7;
+/** The room between a slide and the card's edge. */
+const EDGE = 20;
 
 const styles = StyleSheet.create({
+    // Reaches out to the card's edges, cancelling its side padding.
+    stage: { marginHorizontal: -EDGE },
+    slide: { paddingHorizontal: EDGE },
     dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14, overflow: 'hidden', alignSelf: 'stretch' },
     dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
     dotActive: { backgroundColor: '#404040', width: 14 },

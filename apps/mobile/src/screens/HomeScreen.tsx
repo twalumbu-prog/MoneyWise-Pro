@@ -29,7 +29,6 @@ import { HeaderCount } from '../components/HeaderCount';
 import { StreakChip } from '../engagement/StreakChip';
 import { useFriendRequests } from '../engagement/FriendRequests';
 import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
-import { WalkthroughCard } from '../components/walkthrough/WalkthroughCard';
 import { FinishSetupCard } from '../components/onboarding/personal/FinishSetupCard';
 import { useAttentionCount } from '../hooks/useBadgeSync';
 import { queueAssistantPrompt } from '../lib/assistantHandoff';
@@ -213,7 +212,6 @@ export function HomeScreen() {
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
             >
                 {!isPro && <FinishSetupCard />}
-                <WalkthroughCard />
                 <AccountsCard />
 
                 <View style={styles.quick}>
