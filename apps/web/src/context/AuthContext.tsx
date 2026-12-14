@@ -61,7 +61,7 @@ interface AuthContextType {
     signInWithPassword: (email: string, password: string) => Promise<void>;
     signUpWithPassword: (email: string, password: string) => Promise<void>;
     joinOrganization: (email: string, password: string, name: string, organizationId: string, username: string) => Promise<void>;
-    signUp: (email: string, password: string, name: string, organizationName: string, username: string) => Promise<void>;
+    signUp: (email: string, password: string, name: string, organizationName: string, username: string, accountType?: 'INDIVIDUAL' | 'BUSINESS') => Promise<void>;
     signOut: () => Promise<void>;
 }
 
@@ -346,7 +346,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     };
 
-    const signUp = async (email: string, password: string, name: string, organizationName: string, username: string) => {
+    const signUp = async (email: string, password: string, name: string, organizationName: string, username: string, accountType?: 'INDIVIDUAL' | 'BUSINESS') => {
         const workflowId = crypto.randomUUID();
         const startedAt = Date.now();
         trackEvent('organization_creation', 'signup', 'started', { workflow_id: workflowId, organization_name: organizationName });
@@ -361,8 +361,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 email,
                 password,
                 name,
-                organizationName,
-                username
+                // Empty for a business: the API names it "<first name>'s Business" until onboarding asks.
+                organizationName: organizationName || undefined,
+                username: username || undefined,
+                accountType,
             }),
         });
 

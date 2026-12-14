@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { InvoicePaymentModal } from './InvoicePaymentModal';
+import { workspaceHeader } from '../../lib/api';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -15,6 +16,7 @@ async function apiFetch(path: string, options: RequestInit = {}) {
         headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token || ''}`,
+            ...workspaceHeader(),
             ...(options.headers || {}),
         },
     });

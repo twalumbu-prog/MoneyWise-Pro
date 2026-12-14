@@ -58,6 +58,20 @@ export function pickProviderWallet<W extends WalletLike>(wallets: W[], provider:
     return (named[0] ?? pool[0]);
 }
 
+/**
+ * The person's own account for a bank ("FNB", "Zanaco"), by name, for a message that came from that bank. Only an account
+ * that names the bank counts, and one of type BANK beats a same-named other kind; with none, or two equally good, nothing
+ * is picked and the person chooses, because a bank payment filed under the wrong account is worse than one waiting.
+ */
+export function pickBankWallet<W extends WalletLike>(wallets: W[], institution: string | null | undefined): W | undefined {
+    if (!institution) return undefined;
+    const key = institution.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const named = wallets.filter((w) => `${w.name} ${w.provider_name ?? ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(key));
+    const banks = named.filter((w) => w.provider_type === 'BANK');
+    const pool = banks.length ? banks : named.filter((w) => !w.provider_type || w.provider_type === 'CUSTOM');
+    return pool.length === 1 ? pool[0] : undefined;
+}
+
 export const isMadeUpMobileMoney = (w: WalletLike) =>
     w.name.trim().toLowerCase() === 'mobile money' && w.provider_type === 'MOBILE_MONEY' && (w.provider_name ?? '').trim().toLowerCase() === 'mobile money';
 

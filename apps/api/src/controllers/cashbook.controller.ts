@@ -1,3 +1,4 @@
+import { recordReconciliation } from '../services/reconciliationRecord.service';
 import { CARD_ACCOUNT_TYPE, walletConnected, liveCardBalance } from '../services/lipila.service';
 import { trackFlow } from '../lib/moneyFlowTracking';
 import { Response } from 'express';
@@ -1543,7 +1544,10 @@ export const importStatement = async (req: any, res: any): Promise<any> => {
             );
         }
 
-        res.json({ success: true, message: 'Statement imported successfully' });
+        // Does the statement's closing balance agree with our books for that day?
+        const reconciliation = await recordReconciliation({ organizationId, externalWalletId, userId, items });
+
+        res.json({ success: true, message: 'Statement imported successfully', reconciliation });
     } catch (err: any) {
         console.error('Error importing statement:', err);
         res.status(500).json({ error: 'Failed to import statement', details: err.message });

@@ -54,6 +54,12 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
         const { resolveRequest: _skip, ...ctx } = context;
         return metroResolver.resolve(ctx, nested, platform);
     }
+    // posthog-react-native needs its own nested @posthog/core. The hoisted one belongs to the web app's posthog-js and is
+    // older: with it the client throws on creation and the phone app silently sends no analytics at all.
+    if (/^@posthog\/core(\/|$)/.test(moduleName) && context.originModulePath.includes(`${path.sep}node_modules${path.sep}posthog-react-native${path.sep}`)) {
+        const { resolveRequest: _skip, ...ctx } = context;
+        return metroResolver.resolve({ ...ctx, disableHierarchicalLookup: false }, moduleName, platform);
+    }
     let targetName = moduleName;
     if ((moduleName.startsWith('./') || moduleName.startsWith('../')) && (moduleName.endsWith('.js') || moduleName.endsWith('.mjs'))) {
         targetName = moduleName.replace(/\.(m)?js$/, '');

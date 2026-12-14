@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+export const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:3000')).replace(/\/$/, '');
 
 export class ApiError extends Error {
     constructor(public status: number, message: string) {

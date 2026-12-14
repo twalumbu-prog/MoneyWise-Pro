@@ -2054,6 +2054,8 @@ app.use('/onboarding/personal/avatar', express.json({ limit: '1mb' }));
 
 // A share card: a PNG the app drew, as base64 (≤ 900 KB decoded).
 app.use('/engagement/share-card', express.json({ limit: '2mb' }));
+// Onboarding record imports send the parsed spreadsheet rows (up to 5,000).
+app.use('/onboarding/business/imports', express.json({ limit: '8mb' }));
 
 app.use(express.json({
     verify: (req: any, res, buf) => {

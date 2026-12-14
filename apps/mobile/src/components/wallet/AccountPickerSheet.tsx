@@ -16,23 +16,41 @@ export interface AccountOption {
 export const AccountPickerSheet: React.FC<{
     visible: boolean;
     title?: string;
+    /** The suggested accounts, shown first (e.g. only expense accounts for a payment). */
     accounts: AccountOption[];
+    /** Every account in the chart. When given, they are listed below the suggestions and searched too,
+     *  so any account can be picked whatever the transaction is. */
+    allAccounts?: AccountOption[];
     selectedId?: string;
     onClose: () => void;
     onSelect: (acc: AccountOption) => void;
-}> = ({ visible, title = 'Select Ledger Account', accounts, selectedId, onClose, onSelect }) => {
+}> = ({ visible, title = 'Select Ledger Account', accounts, allAccounts, selectedId, onClose, onSelect }) => {
     const [query, setQuery] = useState('');
 
-    const filtered = useMemo(() => {
+    type Row = { kind: 'header'; id: string; label: string } | { kind: 'account'; id: string; acc: AccountOption };
+
+    const rows = useMemo<Row[]>(() => {
         const q = query.trim().toLowerCase();
-        if (!q) return accounts;
-        return accounts.filter(
-            (a) =>
-                a.name.toLowerCase().includes(q) ||
-                (a.code || '').toLowerCase().includes(q) ||
-                (a.accountType || '').toLowerCase().includes(q)
-        );
-    }, [accounts, query]);
+        const matches = (a: AccountOption) =>
+            !q ||
+            a.name.toLowerCase().includes(q) ||
+            (a.code || '').toLowerCase().includes(q) ||
+            (a.accountType || '').toLowerCase().includes(q);
+        const suggestedIds = new Set(accounts.map((a) => a.id));
+        const others = (allAccounts ?? [])
+            .filter((a) => !suggestedIds.has(a.id))
+            .sort((a, b) => (a.accountType || '').localeCompare(b.accountType || '') || a.name.localeCompare(b.name));
+        const sug = accounts.filter(matches);
+        const rest = others.filter(matches);
+        const out: Row[] = [];
+        if (rest.length > 0 && sug.length > 0) out.push({ kind: 'header', id: 'h:suggested', label: 'Suggested' });
+        sug.forEach((a) => out.push({ kind: 'account', id: a.id, acc: a }));
+        if (rest.length > 0) {
+            out.push({ kind: 'header', id: 'h:all', label: sug.length > 0 ? 'All other accounts' : 'All accounts' });
+            rest.forEach((a) => out.push({ kind: 'account', id: `all:${a.id}`, acc: a }));
+        }
+        return out;
+    }, [accounts, allAccounts, query]);
 
     return (
         <SheetModal visible={visible} onRequestClose={onClose}>
@@ -53,7 +71,7 @@ export const AccountPickerSheet: React.FC<{
                             style={styles.searchInput}
                             value={query}
                             onChangeText={setQuery}
-                            placeholder="Search by account name or code…"
+                            placeholder={allAccounts ? 'Search all accounts by name, code or type…' : 'Search by account name or code…'}
                             placeholderTextColor={colors.textFaint}
                             autoCapitalize="none"
                             autoCorrect={false}
@@ -66,10 +84,15 @@ export const AccountPickerSheet: React.FC<{
                     </View>
 
                     <FlatList
-                        data={filtered}
-                        keyExtractor={(item) => item.id}
+                        data={rows}
+                        keyExtractor={(row) => row.id}
                         contentContainerStyle={styles.list}
-                        renderItem={({ item }) => {
+                        keyboardShouldPersistTaps="handled"
+                        renderItem={({ item: row }) => {
+                            if (row.kind === 'header') {
+                                return <Text style={styles.sectionHeader}>{row.label}</Text>;
+                            }
+                            const item = row.acc;
                             const isSelected = item.id === selectedId;
                             return (
                                 <Pressable
@@ -149,6 +172,7 @@ const styles = StyleSheet.create({
     accCode: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint },
     typeBadge: { backgroundColor: colors.canvasAlt, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill },
     typeBadgeText: { fontFamily: fonts.bodyBold, fontSize: 9, color: colors.textMuted, textTransform: 'uppercase' },
+    sectionHeader: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textFaint, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 12, marginBottom: 4, paddingHorizontal: 4 },
     empty: { paddingVertical: 40, alignItems: 'center' },
     emptyText: { fontFamily: fonts.body, fontSize: 13, color: colors.textFaint },
 });

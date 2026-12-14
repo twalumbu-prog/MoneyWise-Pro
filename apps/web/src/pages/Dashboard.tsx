@@ -12,6 +12,7 @@ import { scheduleService, ScheduledItem } from '../services/schedule.service';
 import { invoiceService } from '../services/invoice.service';
 import { investmentService, formatKwacha } from 'core';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
+import { GettingStartedCard } from '../components/dashboard/GettingStartedCard';
 
 const ACCOUNTING_ROLES = ['ACCOUNTANT', 'ADMIN', 'MANAGEMENT'];
 const money = (n: number) => formatKwacha(n);
@@ -121,6 +122,8 @@ export const Dashboard: React.FC = () => {
                         {attention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#006AFF] text-white text-[11px] flex items-center justify-center">{attention > 99 ? '99+' : attention}</span>}
                     </Link>
                 </div>
+
+                {userRole === 'ADMIN' && <GettingStartedCard />}
 
                 {/* Headline numbers */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

@@ -6,6 +6,8 @@ import { confirmAppointment } from './appointment.service';
 import { withTiming } from '../utils/analytics';
 import { QuickBooksService } from './quickbooks.service';
 import { settleCreditInvoiceByReference } from './customerInvoice.service';
+import { notifyPaymentLinkPaid } from './paymentLinkCallback.service';
+import { waitUntil } from '@vercel/functions';
 
 /**
  * Flip a one-time payment link tied to this collection reference to PAID so it
@@ -67,6 +69,14 @@ export async function markPaymentLinkPaid(orgId: string, reference: string): Pro
                         console.log(`[ProductRouting] AR entry voided for invoice ${link.id} (ref ${reference}).`);
                     }
                 }
+            }
+
+            // Integrator callback (links created with a callback_url). Fired only by the call that performed the
+            // ACTIVE->PAID flip, so it is sent once per link whichever path settled it. Detached: never delays or
+            // fails settlement; notifyPaymentLinkPaid swallows its own errors.
+            if (flipped) {
+                const p = notifyPaymentLinkPaid(orgId, (data as any[]).map(l => l.id));
+                try { waitUntil(p); } catch { /* not on Vercel: the promise still runs */ }
             }
 
             return flipped;

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { createContext, useContext, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 
 /**
@@ -26,6 +27,10 @@ if (typeof document !== 'undefined' && !document.getElementById(STYLE_ID)) {
 }
 .mw-font-figtree .mw-font-dmsans {
   font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+/* The Moneywise wordmark keeps its display font (Advercase) inside onboarding too. */
+.mw-font-figtree .font-advercase {
+  font-family: 'Advercase', 'DM Sans', sans-serif !important;
 }
 /* These animate the positioned-offset "left" property rather than
    "transform: translateX(...)". A transform (even one left behind by
@@ -138,6 +143,66 @@ export const GhostButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>
  * fixed` doesn't change the DOM tree — a submit button in here still submits
  * its ancestor form correctly.
  */
+/**
+ * Set by the two-panel onboarding shell: the element its footer bar is rendered into, plus the Skip handler for
+ * optional steps. When present, StepFooter draws into the shell's footer (black pill Continue, grey Skip — the
+ * MoneyWise Personal mobile style) instead of a bar fixed to the viewport.
+ */
+export const ShellFooterContext = createContext<{ el: HTMLElement | null; onSkip?: () => void; skipping?: boolean } | null>(null);
+
+/** Footer actions inside the shell. A submit button is portalled out of its <form>, so it submits that form itself. */
+const ShellFooter: React.FC<{
+    el: HTMLElement;
+    onSkip?: () => void;
+    skipping?: boolean;
+    onBack?: () => void;
+    continueLabel: string;
+    loading?: boolean;
+    disabled?: boolean;
+    submit?: boolean;
+    hideContinue?: boolean;
+    onContinue?: () => void;
+}> = ({ el, onSkip, skipping, onBack, continueLabel, loading, disabled, submit, hideContinue, onContinue }) => {
+    const anchor = useRef<HTMLSpanElement>(null);
+    // Steps label their own continue "Skip for now" when nothing was entered; the shell's Skip already says that.
+    const isSkipLabel = /^skip/i.test(continueLabel);
+    const showSkip = !!onSkip && !isSkipLabel;
+    const click = () => {
+        if (submit) anchor.current?.closest('form')?.requestSubmit();
+        else onContinue?.();
+    };
+    return (
+        <>
+            <span ref={anchor} hidden />
+            {createPortal(
+                <div className="flex items-center gap-3 w-full">
+                    {onBack ? (
+                        <button type="button" onClick={onBack} aria-label="Go to previous step"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-gray-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 hover:bg-gray-50 transition-colors">
+                            <ArrowLeft className="h-5 w-5" />
+                        </button>
+                    ) : <span className="h-11 w-11" />}
+                    <span className="flex-1" />
+                    {showSkip && (
+                        <button type="button" onClick={onSkip} disabled={skipping || loading}
+                            className="inline-flex min-h-[46px] min-w-[110px] items-center justify-center rounded-full bg-[#F0F1F5] px-6 text-sm font-medium text-gray-900 hover:bg-[#E6E8EE] disabled:opacity-50 transition-colors">
+                            {skipping ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Skip'}
+                        </button>
+                    )}
+                    {!hideContinue && (
+                        <button type="button" onClick={isSkipLabel && onSkip ? onSkip : click} disabled={disabled || loading || skipping}
+                            className={`inline-flex min-h-[46px] min-w-[150px] items-center justify-center gap-2 rounded-full px-7 text-sm font-medium transition-all active:scale-[0.98] disabled:cursor-not-allowed ${
+                                isSkipLabel ? 'bg-[#F0F1F5] text-gray-900 hover:bg-[#E6E8EE]' : 'bg-black text-white hover:bg-gray-800 disabled:opacity-30'}`}>
+                            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : isSkipLabel ? 'Skip for now' : continueLabel}
+                        </button>
+                    )}
+                </div>,
+                el,
+            )}
+        </>
+    );
+};
+
 export const StepFooter: React.FC<{
     onBack?: () => void;
     continueLabel?: string;
@@ -148,7 +213,15 @@ export const StepFooter: React.FC<{
     /** Hide the Continue button entirely (e.g. when the step's CTA lives elsewhere). */
     hideContinue?: boolean;
     onContinue?: () => void;
-}> = ({ onBack, continueLabel = 'Continue', loading, disabled, submit, hideContinue, onContinue }) => (
+}> = (props) => {
+    const shell = useContext(ShellFooterContext);
+    if (shell?.el) {
+        return <ShellFooter el={shell.el} onSkip={shell.onSkip} skipping={shell.skipping} {...props} continueLabel={props.continueLabel ?? 'Continue'} />;
+    }
+    return <FixedStepFooter {...props} />;
+};
+
+const FixedStepFooter: React.FC<React.ComponentProps<typeof StepFooter>> = ({ onBack, continueLabel = 'Continue', loading, disabled, submit, hideContinue, onContinue }) => (
     <div className="fixed bottom-0 inset-x-0 z-30 bg-slate-50/95 backdrop-blur-sm border-t border-gray-100">
         <div className="max-w-3xl mx-auto px-4 sm:px-8 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex items-center justify-between">
             {onBack ? (

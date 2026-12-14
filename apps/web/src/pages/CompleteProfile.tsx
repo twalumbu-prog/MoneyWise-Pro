@@ -12,20 +12,21 @@ export const CompleteProfile: React.FC = () => {
     const navigate = useNavigate();
     const { userName, refreshUserOrganizations, switchOrganization, signOut } = useAuth();
     const [type, setType] = useState<'INDIVIDUAL' | 'BUSINESS'>('INDIVIDUAL');
-    const [businessName, setBusinessName] = useState('');
+    const [businessName, setBusinessName] = useState(''); // set only from a name-clash suggestion
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [suggestion, setSuggestion] = useState('');
 
     const first = (userName || '').split(' ')[0];
-    const canContinue = !busy && (type === 'INDIVIDUAL' || businessName.trim().length >= 2);
+    // The business name is asked on onboarding's first step, not here.
+    const canContinue = !busy;
 
     const submit = async (nameOverride?: string) => {
         setBusy(true); setError(''); setSuggestion('');
         try {
             const response = await apiFetch('/auth/complete-social-signup', {
                 method: 'POST',
-                body: JSON.stringify({ accountType: type, organizationName: nameOverride ?? businessName.trim() }),
+                body: JSON.stringify({ accountType: type, organizationName: (nameOverride ?? businessName.trim()) || undefined }),
             });
             const data = await response.json();
             await refreshUserOrganizations();
@@ -69,15 +70,7 @@ export const CompleteProfile: React.FC = () => {
                 </div>
 
                 {type === 'BUSINESS' && (
-                    <div className="mt-4">
-                        <label className="block text-sm font-semibold text-gray-600 mb-2">Business name</label>
-                        <input
-                            value={businessName}
-                            onChange={(e) => { setBusinessName(e.target.value); setError(''); setSuggestion(''); }}
-                            placeholder="e.g. Kapambwe Traders"
-                            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#0B57D0]"
-                        />
-                    </div>
+                    <p className="mt-4 rounded-xl bg-gray-50 p-3 text-xs text-gray-600">You’ll name your business and set it up in the next few steps.</p>
                 )}
 
                 {error && <p className="mt-4 text-sm text-red-600">{error}</p>}

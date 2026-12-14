@@ -122,6 +122,10 @@ export default function EntryDetailScreen() {
 
     const incomeAccounts = useMemo(() => chart.filter((a) => a.type === 'INCOME'), [chart]);
 
+    // Every account in the chart, whatever its type: the picker lists these below the suggestions and
+    // searches them, so any transaction or line item can be put against any account.
+    const everyAccount: AccountOption[] = useMemo(() => (chart.length > 0 ? chart : allAccounts), [chart, allAccounts]);
+
     const paymentAccounts = useMemo(() => {
         return allAccounts.filter((a) =>
             ['Bank', 'Credit Card', 'Asset', 'Cash'].some((t) =>
@@ -523,6 +527,7 @@ export default function EntryDetailScreen() {
             <AccountPickerSheet
                 visible={!!activePickerTarget}
                 accounts={activePickerTarget === 'PAYMENT' ? paymentAccounts : [...(isPersonalAccount && activePickerTarget === 'SINGLE' && !reqId ? debtOptionsFor(debtTags, isInflow) : []), ...(isInflow && !reqId && incomeAccounts.length > 0 ? incomeAccounts : expenseAccounts)]}
+                allAccounts={activePickerTarget === 'PAYMENT' ? allAccounts : everyAccount}
                 selectedId={
                     activePickerTarget === 'PAYMENT'
                         ? selectedPaymentAccount?.id

@@ -89,8 +89,14 @@ Change `RELAY_SECRET` in the service file, `sudo systemctl restart lipila-relay`
 A fixed-IP proxy can be used in place of the relay for Lenco. In Vercel (money-wise-pro-api) set `FIXIE_URL` to the proxy URL, and ask
 Lenco to approve both of Fixie's outbound addresses. Leave `LENCO_RELAY_URL` unset, as the relay wins if both are set.
 
-Fixie counts requests, so with `FIXIE_URL` set the background sync visits each organisation hourly. `LENCO_SYNC_EVERY_MIN` changes
-that; `0` pauses the background sync, which is what to use while trying it on the free plan (500 requests a month).
+Fixie counts requests, so with `FIXIE_URL` set the background work is rationed to fit the 25,000 plan:
+
+- the sync visits businesses with wallet activity in the last 14 days every four hours, and the others once a day;
+- the sync's full re-read, and the ledger guardian's full check, run every three days instead of daily, with no in-between guardian checks;
+- the platform-fee check runs once a day instead of four times.
+
+Someone pressing refresh still syncs at once. `LENCO_SYNC_EVERY_MIN` changes the busy-business timing; `0` pauses the background sync and
+fee check, which is what to use while trying it on the free plan (500 requests a month).
 
 ## Lipila payouts through Fixie
 

@@ -45,7 +45,7 @@ import { calculatePlatformFee } from 'shared';
 import { CheckoutErrorInfo, diagnoseCheckoutError } from '../utils/checkoutError';
 import { SegmentedControl, AnimatedTabContent } from '../components/AnimatedTabs';
 import { PaymentWaitingScreen, PaymentPhase } from '../components/PaymentWaitingScreen';
-import { savePendingPayment, loadPendingPayment, clearPendingPayment } from '../lib/paymentRecovery';
+import { savePendingPayment, loadPendingPayment, clearPendingPayment, initiateMobileMoneyCollection } from '../lib/paymentRecovery';
 import BookingCalendar from '../components/BookingCalendar';
 import { StoreMoneyWisePay } from '../components/StoreMoneyWisePay';
 import { StoreRewardsSection } from '../components/rewards/StoreRewardsSection';
@@ -1254,15 +1254,13 @@ export const PublicPay: React.FC = () => {
             });
 
             // 2. Initiate the collection server-side (gross = subtotal + platform fee).
-            const initRes = await axios.post(`${API_URL}/lenco/public-collection/mobile-money`, {
+            const { status } = await initiateMobileMoneyCollection(API_URL, {
                 reference: ref,
                 amount: totalPayable,
                 phone: checkoutPhone,
                 operator,
                 walletId: wallet.id,
             });
-
-            const status = initRes.data?.data?.status;
             if (status !== 'pay-offline' && status !== 'pending' && status !== 'successful') {
                 throw new Error(`Payment could not be started (status: ${status || 'unknown'}). Please try again.`);
             }

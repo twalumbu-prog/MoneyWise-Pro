@@ -223,7 +223,12 @@ export async function runAgent(params: {
 
             // ── A write wants to happen: stop and hand the decision to a human.
             if (ok && isProposal(result)) {
-                const { __proposal, ...proposal } = result;
+                const { __proposal, ...rest } = result;
+                // Every approval card names the workspace the change will land in, so a change about to be
+                // made in the wrong one is visible before it is approved rather than discovered afterwards.
+                const proposal = params.orgName
+                    ? { ...rest, preview: [{ label: 'Workspace', value: params.orgName }, ...rest.preview] }
+                    : rest;
 
                 // Every tool call on an assistant turn needs a matching result
                 // or the provider rejects the resumed conversation. Calls queued

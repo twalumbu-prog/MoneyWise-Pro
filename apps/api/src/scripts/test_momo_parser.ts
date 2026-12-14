@@ -144,6 +144,21 @@ const cases: { text: string; sender?: string; expect: Expect }[] = [
     { text: 'Transaction of ZMW 300.00 to MARY PHIRI failed due to insufficient funds.', expect: null },
     { text: 'JOHN BANDA has requested ZMW 200.00 from you. Dial *115# to approve.', expect: null },
     { text: 'Hi, are we still meeting at 5?', expect: null },
+    // A bank's message: no transaction id (or a three-letter "Ref"), so it is read by sender, amount and direction. A bank
+    // is never filed under a mobile money wallet, even when the payee is one (this FNB payment went to a Zamtel number).
+    { text: 'FNB:-) ZK245.00 paid from Next Transact Acc..681243 @ Cellphone Banking. Ref.B2w; 0953110184. 9Dec 15:19', sender: 'FNB', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 245, reference: null, counterparty: null } },
+    { text: 'FNB:-) ZK245.00 paid from Next Transact Acc..681243 @ Cellphone Banking. Ref.B2w; 0953110184. 9Dec 15:19', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 245 } },
+    { text: 'FNB:-) ZK1,200.00 received into Next Transact Acc..681243 from JOHN BANDA. Ref.Rent. 9Dec 10:02', expect: { provider: 'OTHER', institution: 'FNB', direction: 'IN', amount: 1200, counterparty: 'JOHN BANDA' } },
+    { text: 'FNB:-) ZK150.00 paid from Acc..681243 to ZAMTEL airtime. 9Dec 11:00', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 150 } },
+    { text: 'Zanaco: ZMW 500.00 debited from A/C ****1234 on 09/12. Avail Bal ZMW 2,000.00', sender: 'Zanaco', expect: { provider: 'OTHER', institution: 'Zanaco', direction: 'OUT', amount: 500, balanceAfter: 2000 } },
+    // Bank texts that name an amount without moving money stay ignored.
+    { text: 'FNB:-) You are pre-approved for a loan of up to ZK50,000.00. Apply now on Cellphone Banking.', sender: 'FNB', expect: null },
+    { text: 'FNB:-) Your statement is ready. Minimum payment ZK250.00 is due on 15 Dec.', sender: 'FNB', expect: null },
+    { text: 'FNB:-) Your balance is ZK1,000.00.', sender: 'FNB', expect: null },
+    // A mobile money message that merely names a bank stays on its own provider.
+    { text: 'Airtel Money: You have paid K120 to ZANACO. Ref: CI261027.0912.X9. Avail bal K48.00', expect: { provider: 'AIRTEL', direction: 'OUT', amount: 120 } },
+    // Mobile money still needs its id.
+    { text: 'Zamtel Kwacha: You have paid K30.00 to ZESCO. Your balance is K12.00', sender: 'Zamtel', expect: null },
 ];
 
 let failed = 0;

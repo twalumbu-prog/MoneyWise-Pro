@@ -26,6 +26,8 @@ const TTL_MS = 15 * 60 * 1000;
 const WATCH_MS = 3 * 60 * 1000;
 const LONGPOLL_TIMEOUT_MS = 30_000;
 const FINALIZE_TIMEOUT_MS = 20_000;
+/** The server waits up to 25 s on Lenco plus an 8 s re-check; past this the answer is lost, not late. */
+const INITIATE_TIMEOUT_MS = 45_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class TimeoutError extends Error {
@@ -40,6 +42,18 @@ function timed<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise
         timer = setTimeout(() => { ctrl.abort(); reject(new TimeoutError()); }, ms);
     });
     return Promise.race([run(ctrl.signal), deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * True when we can't know whether the charge was created: the response never arrived (dropped
+ * connection, our own timeout) or a gateway answered instead of our API. A JSON error from our
+ * API is a real answer (e.g. Lenco refused the number) and still shows as an error.
+ */
+function outcomeUnknown(e: any): boolean {
+    if (e instanceof TimeoutError) return true;
+    const status = Number(e?.status);
+    if (!status) return e?.message !== 'Unauthorized';
+    return status === 502 || status === 503 || status === 504;
 }
 
 export interface CollectionRequest {
@@ -174,9 +188,20 @@ export function useMobileMoneyCollection(opts: {
         setPhase('initiating');
         try {
             await req.prepare(ref);
-            const init = await lencoService.initiateMobileMoneyCollection({
-                reference: ref, amount: req.amount, phone: req.phone, operator: req.operator.toLowerCase(), walletId: req.walletId,
-            });
+            let init: any;
+            try {
+                init = await timed(INITIATE_TIMEOUT_MS, (signal) => lencoService.initiateMobileMoneyCollection({
+                    reference: ref, amount: req.amount, phone: req.phone, operator: req.operator.toLowerCase(), walletId: req.walletId,
+                }, { signal }));
+            } catch (e) {
+                // The request may have reached the server and Lenco may already have sent the PIN
+                // prompt — on Android the prompt (a USSD push) often cuts mobile data for a moment,
+                // so the answer to this very request is lost ("Network request failed") while the
+                // charge goes through. That is "outcome unknown", not "failed": watch the reference
+                // instead of telling the payer it failed (the long-poll settles it either way).
+                if (!outcomeUnknown(e)) throw e;
+                init = { data: { status: 'pending' } };
+            }
             const st = init?.data?.status;
             if (st !== 'pay-offline' && st !== 'pending' && st !== 'successful') {
                 throw new Error(`The payment could not be started (${st || 'unknown status'}). Please try again.`);

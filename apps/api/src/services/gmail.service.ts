@@ -91,11 +91,9 @@ export async function completeConnection(code: string, organizationId: string, u
     const email = String(profile.emailAddress || '').toLowerCase();
     if (!email) throw new Error('Could not read the mailbox address from Google.');
 
-    const { data: existing } = await supabase.from('email_connections').select('id, organization_id, status')
-        .eq('provider', 'GMAIL').eq('email_address', email).maybeSingle();
-    if (existing && existing.organization_id !== organizationId && existing.status === 'ACTIVE') {
-        throw new Error(`${email} is already connected to another MoneyWise business. Disconnect it there first.`);
-    }
+    // One connection per organisation per mailbox: the same mailbox may also be connected to other organisations.
+    const { data: existing } = await supabase.from('email_connections').select('id')
+        .eq('organization_id', organizationId).eq('provider', 'GMAIL').eq('email_address', email).maybeSingle();
 
     const now = new Date();
     const row = {
@@ -106,15 +104,35 @@ export async function completeConnection(code: string, organizationId: string, u
         refresh_token_enc: encryptToken(tokens.refresh_token),
         access_token_enc: encryptToken(tokens.access_token),
         access_token_expires_at: new Date(now.getTime() + tokens.expires_in * 1000).toISOString(),
-        // Moving to another org (or reconnecting) starts a fresh 7-day window rather than replaying old history.
-        last_history_id: existing && existing.organization_id === organizationId ? undefined : null,
+        // Reconnecting keeps this organisation's sync position; a first connection starts with a fresh 7-day window.
+        last_history_id: existing ? undefined : null,
         status: 'ACTIVE',
         last_error: null,
         updated_at: now.toISOString(),
     };
-    const { error } = await supabase.from('email_connections').upsert(row, { onConflict: 'provider,email_address' });
-    if (error) throw new Error(`Could not save the connection: ${error.message}`);
+    const { error } = await saveEmailConnection(existing?.id ?? null, row);
+    if (error) throw new Error(error.code === '23505'
+        ? `${email} is already connected to another MoneyWise business, and this server can't connect it twice yet.`
+        : `Could not save the connection: ${error.message}`);
     return { email };
+}
+
+/** Whether another live connection (any organisation, either way of connecting) uses this mailbox. */
+export async function mailboxUsedElsewhere(email: string, exceptId: string): Promise<boolean> {
+    const { count } = await supabase.from('email_connections').select('id', { count: 'exact', head: true })
+        .eq('provider', 'GMAIL').eq('email_address', email).neq('id', exceptId).in('status', ['ACTIVE', 'EXPIRED', 'ERROR']);
+    return (count ?? 0) > 0;
+}
+
+/**
+ * Updates this organisation's row for the mailbox, or adds one. Not an upsert, so it works whether the database still
+ * has the old one-row-per-mailbox index or the per-organisation one (migration 20261208120000).
+ */
+export async function saveEmailConnection(id: string | null, row: Record<string, any>) {
+    const clean = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
+    return id
+        ? supabase.from('email_connections').update(clean).eq('id', id)
+        : supabase.from('email_connections').insert(clean);
 }
 
 async function markConnection(id: string, patch: Record<string, any>) {
@@ -145,10 +163,11 @@ async function getAccessToken(conn: any): Promise<string> {
 
 /** Revokes at Google (best effort) and marks the row DISCONNECTED with tokens wiped. Org-scoped. */
 export async function disconnectConnection(id: string, organizationId: string): Promise<boolean> {
-    const { data: conn } = await supabase.from('email_connections').select('id, refresh_token_enc')
+    const { data: conn } = await supabase.from('email_connections').select('id, refresh_token_enc, email_address')
         .eq('id', id).eq('organization_id', organizationId).maybeSingle();
     if (!conn) return false;
-    if (conn.refresh_token_enc) {
+    // Google revokes the whole grant for the mailbox, so leave it while another organisation still uses this mailbox.
+    if (conn.refresh_token_enc && !(await mailboxUsedElsewhere(conn.email_address, id))) {
         try {
             await axios.post('https://oauth2.googleapis.com/revoke', new URLSearchParams({ token: decryptToken(conn.refresh_token_enc) }).toString(),
                 { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 8_000 });
@@ -226,6 +245,68 @@ async function idsSinceHistory(token: string, startHistoryId: string, deadline: 
     return { ids: [...ids], historyId: pageToken ? null : latest }; // unfinished paging → don't advance past what we didn't read
 }
 
+/** Fetches one message and stores it (no AI). Null when it is spam/trash/draft or was already stored. */
+async function storeMessage(conn: any, token: string, id: string): Promise<{ id: string; prefilter_passed: boolean } | null> {
+    const msg = await gmailGet(token, `/messages/${id}`, { format: 'full' });
+    if ((msg.labelIds || []).some((l: string) => SKIP_LABELS.includes(l))) return null;
+    const { text, attachments } = extractContent(msg.payload);
+    const subject = header(msg, 'Subject');
+    const row = {
+        organization_id: conn.organization_id,
+        connection_id: conn.id,
+        provider_message_id: msg.id,
+        thread_id: msg.threadId ?? null,
+        from_address: header(msg, 'From'),
+        to_address: header(msg, 'To'),
+        subject,
+        snippet: msg.snippet ?? null,
+        body_text: text || null,
+        received_at: msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : new Date().toISOString(),
+        has_attachments: attachments.length > 0,
+        attachments,
+        prefilter_passed: passesPrefilter(subject, text, attachments),
+    };
+    const { data: ins, error } = await supabase.from('inbound_emails')
+        .upsert(row, { onConflict: 'connection_id,provider_message_id', ignoreDuplicates: true })
+        .select('id, prefilter_passed');
+    if (error) throw new Error(`store failed: ${error.message}`);
+    return ins?.[0] ?? null;
+}
+
+/**
+ * The quick first look after a mailbox connects: a small sample (today's mail plus recent money mail) fetched in parallel and
+ * stored, so the person sees something within seconds. It leaves the sync cursor alone: the regular sync still reads the
+ * whole first week in the background. Returns the stored ids that passed the money pre-filter, for the caller to read.
+ */
+export async function firstLookGmail(conn: any, deadline: number, queries: { q: string; max: number }[]): Promise<{ stored: number; fresh: string[] }> {
+    const token = await getAccessToken(conn);
+    const lists = await Promise.all(queries.map((x) => gmailGet(token, '/messages', { q: x.q, maxResults: x.max }).catch(() => ({}))));
+    const ids = [...new Set(lists.flatMap((r: any) => (r.messages || []).map((m: any) => String(m.id))))];
+    const { data: have } = ids.length
+        ? await supabase.from('inbound_emails').select('provider_message_id').eq('connection_id', conn.id).in('provider_message_id', ids)
+        : { data: [] as any[] };
+    const seen = new Set((have || []).map((r: any) => r.provider_message_id));
+    const todo = ids.filter((id) => !seen.has(id));
+    let stored = 0;
+    const fresh: string[] = [];
+    await inParallel(todo, 6, async (id) => {
+        if (Date.now() > deadline) return;
+        const r = await storeMessage(conn, token, id).catch(() => null);
+        if (!r) return;
+        stored++;
+        if (r.prefilter_passed) fresh.push(r.id);
+    });
+    return { stored, fresh };
+}
+
+/** Runs fn over items with at most `limit` running at once. */
+export async function inParallel<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (next < items.length) await fn(items[next++]);
+    }));
+}
+
 export interface SyncResult { connectionId: string; fetched: number; stored: number; classified: number; error?: string }
 
 export async function syncConnection(conn: any, deadline: number): Promise<SyncResult> {
@@ -255,41 +336,21 @@ export async function syncConnection(conn: any, deadline: number): Promise<SyncR
             fresh = ids.filter(id => !seen.has(id));
         }
 
+        // Fetch six at a time, then read the money mail four at a time (one by one was too slow for a new mailbox).
         let complete = true;
-        for (const id of fresh) {
-            if (Date.now() > deadline) { complete = false; break; }
-            const msg = await gmailGet(token, `/messages/${id}`, { format: 'full' });
+        const toRead: string[] = [];
+        await inParallel(fresh, 6, async (id) => {
+            if (Date.now() > deadline) { complete = false; return; }
             result.fetched++;
-            if ((msg.labelIds || []).some((l: string) => SKIP_LABELS.includes(l))) continue;
-
-            const { text, attachments } = extractContent(msg.payload);
-            const subject = header(msg, 'Subject');
-            const row = {
-                organization_id: conn.organization_id,
-                connection_id: conn.id,
-                provider_message_id: msg.id,
-                thread_id: msg.threadId ?? null,
-                from_address: header(msg, 'From'),
-                to_address: header(msg, 'To'),
-                subject,
-                snippet: msg.snippet ?? null,
-                body_text: text || null,
-                received_at: msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : new Date().toISOString(),
-                has_attachments: attachments.length > 0,
-                attachments,
-                prefilter_passed: passesPrefilter(subject, text, attachments),
-            };
-            const { data: ins, error } = await supabase.from('inbound_emails')
-                .upsert(row, { onConflict: 'connection_id,provider_message_id', ignoreDuplicates: true })
-                .select('id, prefilter_passed');
-            if (error) throw new Error(`store failed: ${error.message}`);
-            const stored = ins?.[0];
-            if (!stored) continue;
+            const stored = await storeMessage(conn, token, id);
+            if (!stored) return;
             result.stored++;
-            if (stored.prefilter_passed && Date.now() < deadline - 3_000) {
-                if (await classifyEmail(stored.id, conn.organization_id)) result.classified++;
-            }
-        }
+            if (stored.prefilter_passed) toRead.push(stored.id);
+        });
+        await inParallel(toRead, 4, async (id) => {
+            if (Date.now() > deadline - 3_000) return;   // left for the backlog pass
+            if (await classifyEmail(id, conn.organization_id)) result.classified++;
+        });
 
         await markConnection(conn.id, {
             last_synced_at: new Date().toISOString(),

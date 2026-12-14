@@ -61,6 +61,13 @@ async function runHogQL(apiKey: string, query: string): Promise<any[]> {
     return body.results || [];
 }
 
+/** Run a read query. Null when no personal API key or project is configured. */
+export async function posthogRows(query: string): Promise<any[] | null> {
+    const apiKey = await getPersonalApiKey();
+    if (!apiKey || !PROJECT_ID) return null;
+    return runHogQL(apiKey, query);
+}
+
 export interface PaymentLinkAttempt {
     timestamp: string;
     status: 'loaded' | 'failed';

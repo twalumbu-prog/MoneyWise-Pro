@@ -711,6 +711,15 @@ export const updateRequisitionStatus = async (req: any, res: any): Promise<any> 
 
         let data = currentReq;
 
+        // The owner's approval rule (set in onboarding's team step): above the amount, only an admin may authorise.
+        if (status === 'AUTHORISED' && currentReq.status !== 'AUTHORISED' && userRole !== 'ADMIN') {
+            const { data: rule, error: ruleErr } = await supabase.from('organizations').select('owner_approval_above').eq('id', currentReq.organization_id).maybeSingle();
+            const limit = !ruleErr && rule?.owner_approval_above != null ? Number(rule.owner_approval_above) : null;
+            if (limit !== null && Number(currentReq.estimated_total ?? 0) > limit) {
+                return res.status(403).json({ error: `Requests over K${limit.toLocaleString()} need the owner’s approval.`, code: 'OWNER_APPROVAL_REQUIRED' });
+            }
+        }
+
         // Perform update only if status is changing
         if (currentReq.status !== status) {
             let refNum = null;

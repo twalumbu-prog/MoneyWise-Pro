@@ -15,13 +15,58 @@ const KEY = 'lenco_block';
 
 /**
  * How often the background sync may visit each organisation, in minutes. A fixed-IP proxy plan counts every request, so with FIXIE_URL
- * it is hourly; LENCO_SYNC_EVERY_MIN overrides that, and 0 pauses background syncing (people can still refresh).
+ * it is every four hours for businesses with recent activity (quiet ones daily); LENCO_SYNC_EVERY_MIN overrides that, and 0 pauses background syncing (people can still refresh).
  * null means no limit beyond the cron's own timing.
  */
 export function syncEveryMin(env: NodeJS.ProcessEnv = process.env): number | null {
     const set = env.LENCO_SYNC_EVERY_MIN?.trim();
     if (set && Number(set) >= 0) return Number(set);
-    return env.FIXIE_URL && !env.LENCO_RELAY_URL ? 60 : null;
+    return env.FIXIE_URL && !env.LENCO_RELAY_URL ? 240 : null;
+}
+
+/** True when Lenco requests are being counted (or rationed), so the heavier safety passes are spread out. */
+export const lencoMetered = (env: NodeJS.ProcessEnv = process.env): boolean => syncEveryMin(env) !== null;
+/** Where requests are counted, how often the sync re-reads everything and the ledger is fully re-checked against Lenco (otherwise daily). */
+export const METERED_FULL_PASS_MS = 3 * 24 * 60 * 60_000;
+const QUIET_EVERY_MIN = 24 * 60;
+export const ACTIVE_DAYS = 14;
+
+/**
+ * Which organisations the background sync should visit now: those with recent wallet activity every `everyMin`, the rest once a day.
+ * A minute's slack covers cron jitter. `isActive` is only asked about organisations where the answer matters.
+ */
+export async function dueForSync<T extends { id: string; last_lenco_synced_at?: string | null }>(orgs: T[], everyMin: number, isActive: (id: string) => Promise<boolean>, now = Date.now()): Promise<T[]> {
+    const due: T[] = [];
+    for (const org of orgs) {
+        const age = org.last_lenco_synced_at ? now - Date.parse(org.last_lenco_synced_at) : Infinity;
+        if (age < (everyMin - 1) * 60_000) continue;
+        if (age >= (Math.max(everyMin, QUIET_EVERY_MIN) - 1) * 60_000 || await isActive(org.id)) due.push(org);
+    }
+    return due;
+}
+
+/** Has this organisation's wallet moved lately? If that can't be read, assume it has. */
+export async function hasRecentActivity(orgId: string, now = Date.now()): Promise<boolean> {
+    const since = new Date(now - ACTIVE_DAYS * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const { data, error } = await supabase.from('cashbook_entries').select('id').eq('organization_id', orgId).eq('account_type', 'MONEYWISE_WALLET').gte('date', since).limit(1);
+    return !!error || !!data?.length;
+}
+
+const HEAL_KEY = 'fee_heal_last';
+/**
+ * May the platform-fee check run now? It reads a lot from Lenco, so where requests are counted it runs once a day rather than at every
+ * cron tick, and not at all while background syncing is paused. Claims the day's run. If the record can't be read, it waits.
+ */
+export async function feeHealDue(now = Date.now()): Promise<boolean> {
+    const every = syncEveryMin();
+    if (every === null) return true;
+    if (every === 0) return false;
+    const { data, error } = await supabase.from('app_settings').select('value').eq('key', HEAL_KEY).maybeSingle();
+    if (error) return false;
+    // Half an hour's slack, so the run lands at the same tick each day.
+    if (now - (Date.parse((data?.value as any)?.at ?? '') || 0) < 23.5 * 60 * 60_000) return false;
+    const { error: saveError } = await supabase.from('app_settings').upsert({ key: HEAL_KEY, value: { at: new Date(now).toISOString() } }, { onConflict: 'key' });
+    return !saveError;
 }
 const HOST = 'api.lenco.co';
 export const PROBE_EVERY_MS = 15 * 60_000;

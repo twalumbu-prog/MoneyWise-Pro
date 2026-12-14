@@ -14,7 +14,7 @@ export const PrivacyPolicy = () => {
                     </Link>
                 </div>
                 <h1 className="text-3xl font-bold text-[#1F1F1F] mb-2">Privacy Policy</h1>
-                <p className="text-sm text-gray-500 mb-8">Last Updated: October 14, 2026 &bull; Effective Date: October 14, 2026</p>
+                <p className="text-sm text-gray-500 mb-8">Last Updated: December 7, 2026 &bull; Effective Date: December 7, 2026</p>
 
                 <div className="prose prose-indigo max-w-none space-y-6 text-gray-700">
                     <section>
@@ -131,6 +131,19 @@ export const PrivacyPolicy = () => {
                             <li>Write-only access to create Expense transactions from approved requisitions.</li>
                             <li>We never modify or delete existing QuickBooks data, access payroll records, or access your bank login credentials.</li>
                         </ul>
+                    </section>
+
+                    <section className="mb-8">
+                        <h2 className="text-xl font-bold text-[#1F1F1F] mb-3">2A. Transaction Capture</h2>
+                        <p className="text-gray-700 leading-relaxed mb-3">
+                            When a business turns on transaction capture, MoneyWise processes the receipts it uploads, its mobile money messages, the emails it forwards to us or that arrive in a Gmail mailbox it connects, and messages customers send to the WhatsApp Business number, Facebook Page or Instagram account it connects. This can include names, phone numbers, email addresses, message text, images and documents. A business can connect Gmail, Facebook or Instagram directly or through our connection partner Composio, which then holds that connection and passes the messages to us.
+                        </p>
+                        <p className="text-gray-700 leading-relaxed mb-3">
+                            Message text and files are sent to our AI providers (OpenRouter and Google Gemini) to draft a transaction for the business to review. The AI cannot move money, and we do not sell this data. If a business turns on assisted replies, the AI can draft a message, and it is only sent when a person at that business chooses to send it.
+                        </p>
+                        <p className="text-gray-700 leading-relaxed">
+                            Messages and files that do not become a transaction are deleted after 90 days. Evidence for a recorded transaction is kept for as long as that ledger entry. A person can ask Meta to send us a deletion request, and we then delete their messages and files and remove their details from drafts. The business&apos;s own accounting records are kept.
+                        </p>
                     </section>
 
                     <section>

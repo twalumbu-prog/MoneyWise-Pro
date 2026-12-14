@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { usePersonalAccount } from './hooks/usePersonalAccount';
 import { onboardingService } from './services/onboarding.service';
+const ConnectDone = React.lazy(() => import('./pages/ConnectDone').then(m => ({ default: m.ConnectDone })));
 const Login = React.lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
 const Onboarding = React.lazy(() => import('./pages/Onboarding').then(m => ({ default: m.Onboarding })));
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
@@ -265,6 +266,7 @@ function App() {
                     <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-[#0B57D0]" /></div>}>
                     <Routes>
                         <Route path="/login" element={<Login />} />
+                        <Route path="/connect-done" element={<ConnectDone />} />
                         <Route path="/complete-profile" element={<ProtectedRoute><CompleteProfile /></ProtectedRoute>} />
                         <Route path="/join" element={<Join />} />
                         <Route path="/reset-password" element={<ResetPassword />} />

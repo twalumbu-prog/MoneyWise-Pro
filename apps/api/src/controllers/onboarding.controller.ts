@@ -2,6 +2,7 @@ import { ensureValidLencoAccountId, ensureOrgLencoCredentials } from '../service
 import { Response } from 'express';
 import { supabase } from '../lib/supabase';
 import { captureEvent } from '../utils/analytics';
+import { isBusinessStepKey, cleanStepData, parseBusinessSteps, checkSourcesAnswer } from '../services/businessOnboarding/steps';
 import { emailService } from '../services/email.service';
 import { generateOnboardingCoa, PL_SECTIONS, PlSection } from '../services/onboarding-coa.service';
 
@@ -101,6 +102,8 @@ export const getOnboardingState = async (req: any, res: Response): Promise<any> 
         return res.json({
             // LEGACY = this numbered wizard; PERSONAL_V2 = /onboarding/personal/* (the app routes there instead).
             flow: (progress as any).flow || 'LEGACY',
+            // BUSINESS_V2 keyed step state (empty for orgs still on the numbered wizard).
+            steps: parseBusinessSteps((progress as any).steps),
             progress: {
                 currentStep: progress.current_step,
                 completedSteps: progress.completed_steps || [],
@@ -304,6 +307,61 @@ export const saveBusinessProfile = async (req: any, res: Response): Promise<any>
     } catch (error: any) {
         console.error('[Onboarding] saveBusinessProfile error:', error);
         return res.status(500).json({ error: 'Failed to save business profile' });
+    }
+};
+
+// ── BUSINESS_V2: keyed steps ─────────────────────────────────────────────────
+
+/**
+ * PUT /onboarding/business/steps/:key  { state: 'done' | 'skipped', data? }
+ *
+ * Records one step of the keyed business flow (and the answers of a question step) in onboarding_progress.steps.
+ * Idempotent; a step already done stays done if it is later skipped. The first save moves a LEGACY org onto
+ * BUSINESS_V2 (the mobile app treats anything but PERSONAL_V2 as its numbered wizard, so nothing changes there).
+ */
+export const saveBusinessOnboardingStep = async (req: any, res: Response): Promise<any> => {
+    try {
+        const organization_id = requireOrgAdmin(req, res);
+        if (!organization_id) return;
+        const key = req.params.key;
+        if (!isBusinessStepKey(key)) return res.status(404).json({ error: 'Unknown step' });
+        const state = req.body?.state;
+        if (state !== 'done' && state !== 'skipped') return res.status(400).json({ error: "state must be 'done' or 'skipped'" });
+        const cleaned = cleanStepData(req.body?.data);
+        if ('error' in cleaned) return res.status(400).json({ error: cleaned.error });
+        if (key === 'sources') {
+            const problem = checkSourcesAnswer(state, cleaned.data);
+            if (problem) return res.status(400).json({ error: problem });
+        }
+
+        const { data: progress, error: readError } = await supabase
+            .from('onboarding_progress').select('flow, steps').eq('organization_id', organization_id).maybeSingle();
+        if (readError) throw readError;
+        if (!progress) return res.status(404).json({ error: 'Onboarding not found' });
+        if ((progress as any).flow === 'PERSONAL_V2') return res.status(409).json({ error: 'This account is on the personal onboarding' });
+
+        // Keep whatever else lives in the column; only this key changes.
+        const raw = ((progress as any).steps && typeof (progress as any).steps === 'object') ? { ...(progress as any).steps } : {};
+        const prev = parseBusinessSteps(raw)[key];
+        const nextState = prev?.state === 'done' && state === 'skipped' ? 'done' : state;
+        raw[key] = { state: nextState, at: new Date().toISOString(), ...(cleaned.data ? { data: cleaned.data } : prev?.data ? { data: prev.data } : {}) };
+
+        const { error } = await supabase
+            .from('onboarding_progress')
+            .update({ steps: raw, flow: 'BUSINESS_V2', updated_at: new Date().toISOString() })
+            .eq('organization_id', organization_id);
+        if (error) throw error;
+
+        // Server-side copy of the answer events, so they land even when an ad blocker drops the browser's.
+        captureEvent('onboarding_step_saved', {
+            feature: 'onboarding', workflow_id: organization_id, organization_id, user_id: req.user.id,
+            flow: 'BUSINESS_V2', step_key: key, state: nextState, ...(cleaned.data ? { answers: cleaned.data } : {}),
+        });
+
+        return res.json({ steps: parseBusinessSteps(raw) });
+    } catch (error: any) {
+        console.error('[Onboarding] saveBusinessOnboardingStep error:', error);
+        return res.status(500).json({ error: 'Failed to save this step' });
     }
 };
 
@@ -579,12 +637,20 @@ export const completeOnboarding = async (req: any, res: Response): Promise<any> 
 
         const { data: progress } = await supabase
             .from('onboarding_progress')
-            .select('coa_saved, wallet_activated, status')
+            .select('coa_saved, wallet_activated, status, flow, steps')
             .eq('organization_id', organization_id)
             .maybeSingle();
 
         if (progress?.status === 'COMPLETED') {
             return res.json({ message: 'Onboarding already completed' });
+        }
+
+        // BUSINESS_V2: nobody finishes with no way for money data to come in.
+        if ((progress as any)?.flow === 'BUSINESS_V2') {
+            const sources = parseBusinessSteps((progress as any).steps).sources;
+            if (sources?.state !== 'done' || checkSourcesAnswer('done', sources.data)) {
+                return res.status(400).json({ error: 'Connect at least one money source before you finish.', code: 'SOURCE_REQUIRED' });
+            }
         }
 
         // Auto-save default COA if it wasn't explicitly saved

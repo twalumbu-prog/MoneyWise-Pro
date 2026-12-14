@@ -34,6 +34,30 @@ function buildContext(req: AuthRequest): AgentContext | null {
     };
 }
 
+/**
+ * The assistant writes into whichever organization the request resolves to. When the client does not say
+ * which workspace it has open (no `x-organization-id`), or names one the server would not honour, auth falls
+ * back to the user's stored default organization — for someone in several workspaces that silently created
+ * requisitions in the wrong one (MEW3 → "Stephen's Workspace", Dec 2026). Refuse instead of guessing.
+ * Returns an error message to send, or null when the workspace is unambiguous.
+ */
+async function workspaceMismatch(req: AuthRequest, organizationId: string): Promise<string | null> {
+    const wanted = String(req.headers['x-organization-id'] || '').trim();
+    if (wanted) {
+        return wanted === organizationId
+            ? null
+            : 'You are not an active member of the workspace you have open, so the assistant cannot act in it. Switch workspace and try again.';
+    }
+    const { count } = await supabase
+        .from('user_organizations')
+        .select('organization_id', { count: 'exact', head: true })
+        .eq('user_id', req.user!.id)
+        .eq('status', 'ACTIVE');
+    return (count ?? 0) > 1
+        ? 'The assistant could not tell which workspace you have open. Refresh the app (or update it) and try again.'
+        : null;
+}
+
 /** Opens an SSE response and returns a writer plus a completion signal. */
 function openStream(res: Response) {
     res.status(200).set({
@@ -95,6 +119,8 @@ function makeCollector() {
 export const agentChat = async (req: AuthRequest, res: Response) => {
     const ctx = buildContext(req);
     if (!ctx) return res.status(401).json({ error: 'Not authenticated' });
+    const wrongWorkspace = await workspaceMismatch(req, ctx.organizationId);
+    if (wrongWorkspace) return res.status(400).json({ error: wrongWorkspace, code: 'WORKSPACE_UNRESOLVED' });
 
     const { message, threadId: incomingThreadId, model: requestedModel, attachment } = req.body ?? {};
     if (!message || typeof message !== 'string' || !message.trim()) {
@@ -203,6 +229,8 @@ export const agentChat = async (req: AuthRequest, res: Response) => {
 export const agentApprove = async (req: AuthRequest, res: Response) => {
     const ctx = buildContext(req);
     if (!ctx) return res.status(401).json({ error: 'Not authenticated' });
+    const wrongWorkspace = await workspaceMismatch(req, ctx.organizationId);
+    if (wrongWorkspace) return res.status(400).json({ error: wrongWorkspace, code: 'WORKSPACE_UNRESOLVED' });
 
     const { threadId, callId, approved } = req.body ?? {};
     if (!threadId || !callId || typeof approved !== 'boolean') {

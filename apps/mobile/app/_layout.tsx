@@ -29,6 +29,7 @@ import { useMomoCaptureFlush } from '../src/hooks/useMomoCaptureFlush';
 import { AppLockProvider } from '../src/context/AppLockContext';
 import { SendResultHost } from '../src/components/payments/SendResultHost';
 import { ClipboardCapturePrompt } from '../src/components/ClipboardCapturePrompt';
+import { AppUpdatePrompt } from '../src/components/AppUpdate';
 import '../src/lib/appOrigin';
 import { installTextScaling } from '../src/lib/responsive';
 import { colors } from '../src/theme/tokens';
@@ -213,6 +214,7 @@ export default function RootLayout() {
                     <OfflineSync />
                     <OfflineIndicator />
                     <ClipboardCapturePrompt />
+                    <AppUpdatePrompt />
                     </AppLockProvider>
                 </AuthProvider>
             </PersistQueryClientProvider>

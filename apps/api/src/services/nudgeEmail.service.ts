@@ -28,7 +28,7 @@ const today = (now: Date) => lusaka(now).toISOString().slice(0, 10);
 const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const money2 = (n: number) => `K${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
-export type NudgeKind = 'bills' | 'setup' | 'progress' | 'team';
+export type NudgeKind = 'bills' | 'activation' | 'setup' | 'progress' | 'team';
 export interface Nudge { kind: NudgeKind; key: string; subject: string; html: string }
 
 export interface Ctx {
@@ -111,6 +111,11 @@ async function setupSteps(c: Ctx): Promise<Step[]> {
 export async function setupNudge(c: Ctx): Promise<Nudge | null> {
     const ageDays = (c.now.getTime() - new Date(c.createdAt).getTime()) / 86400_000;
     if (ageDays < 2 || ageDays > 45 || !c.isAdmin) return null;
+    // Businesses on the new onboarding get the lifecycle messages instead (businessOnboarding/lifecycle.ts).
+    if (!c.personal) {
+        const { data: p } = await supabase.from('onboarding_progress').select('flow').eq('organization_id', c.orgId).maybeSingle();
+        if ((p as any)?.flow === 'BUSINESS_V2') return null;
+    }
     const steps = await setupSteps(c);
     const next = steps.find((s) => !s.done);
     if (!next) return null;
@@ -201,8 +206,13 @@ export async function teamNudge(c: Ctx): Promise<Nudge | null> {
 
 // ── running it ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const SOFT: NudgeKind[] = ['setup', 'progress', 'team'];
-const BUILDERS: Record<NudgeKind, (c: Ctx) => Promise<Nudge | null>> = { bills: billsNudge, setup: setupNudge, progress: progressNudge, team: teamNudge };
+const SOFT: NudgeKind[] = ['activation', 'setup', 'progress', 'team'];
+/** Business lifecycle (days 0–30) and the Monday business summary: the weekly one wins on Mondays. */
+const activationNudge = async (c: Ctx): Promise<Nudge | null> => {
+    const { businessWeeklyNudge, businessLifecycleNudge } = await import('./businessOnboarding/lifecycle');
+    return (await businessWeeklyNudge(c)) ?? (await businessLifecycleNudge(c));
+};
+const BUILDERS: Record<NudgeKind, (c: Ctx) => Promise<Nudge | null>> = { bills: billsNudge, activation: activationNudge, setup: setupNudge, progress: progressNudge, team: teamNudge };
 
 async function audience(onlyUserId?: string) {
     const out: any[] = [];
@@ -223,7 +233,7 @@ export interface NudgeRun { people: number; sent: number; skipped: number; plann
 export async function runNudgeEmails(opts: { budgetMs?: number; now?: Date; dryRun?: boolean; onlyUserId?: string; kinds?: NudgeKind[]; ignoreThrottle?: boolean } = {}): Promise<NudgeRun> {
     const now = opts.now ?? new Date();
     const deadline = Date.now() + (opts.budgetMs ?? 50_000);
-    const kinds = opts.kinds ?? (['bills', 'setup', 'progress', 'team'] as NudgeKind[]);
+    const kinds = opts.kinds ?? (['bills', 'activation', 'setup', 'progress', 'team'] as NudgeKind[]);
     const result: NudgeRun = { people: 0, sent: 0, skipped: 0, planned: [], errors: [] };
     const orgCache = new Map<string, { name: string; personal: boolean }>();
     const orgOf = async (id: string) => {
@@ -252,7 +262,7 @@ export async function runNudgeEmails(opts: { budgetMs?: number; now?: Date; dryR
             const { data: recent } = await supabase.from('push_alert_log').select('key').eq('user_id', u.id).like('key', 'em:%').gte('sent_at', recentCutoff).limit(1);
             const throttled = !opts.ignoreThrottle && (recent?.length ?? 0) > 0;
 
-            for (const kind of (['bills', 'setup', 'progress', 'team'] as NudgeKind[]).filter((k) => kinds.includes(k))) {
+            for (const kind of (['bills', 'activation', 'setup', 'progress', 'team'] as NudgeKind[]).filter((k) => kinds.includes(k))) {
                 if (throttled && SOFT.includes(kind)) continue;
                 const nudge = await BUILDERS[kind](ctx);
                 if (!nudge) continue;

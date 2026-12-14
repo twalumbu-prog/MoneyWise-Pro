@@ -98,14 +98,32 @@ export async function connectWhatsApp(p: { code: string; wabaId: string; phoneNu
     if (!accessToken) throw new MetaGraphError('No access token returned', null, friendlyGraphError(null));
 
     // The ids came from the browser, so confirm this token really controls this number.
-    const numbers = await graph(`${encodeURIComponent(p.wabaId)}/phone_numbers`, { token: accessToken, query: { fields: 'id,verified_name,display_phone_number' } });
+    const numbers = await graph(`${encodeURIComponent(p.wabaId)}/phone_numbers`, { token: accessToken, query: { fields: 'id,verified_name,display_phone_number,platform_type,status' } });
     const number = (numbers.data || []).find((n: any) => String(n.id) === p.phoneNumberId);
     if (!number) throw new MetaGraphError('Number not in this account', null, 'That WhatsApp number does not belong to the account you picked.');
+
+    // A number added in sign-up (not kept on the WhatsApp Business app) is verified but not yet on the Cloud API:
+    // Meta reports platform_type NOT_APPLICABLE until it is registered, and it can't send or receive until then.
+    // Registering sets its two-step PIN, so a random one is kept (encrypted) for re-registering later. A failure is
+    // recorded on the connection rather than blocking it, so the business sees why messages don't arrive.
+    let registrationPin: string | null = null;
+    let registrationError: string | null = null;
+    if (number.platform_type === 'NOT_APPLICABLE') {
+        const pin = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+        try {
+            await graph(`${encodeURIComponent(p.phoneNumberId)}/register`, { method: 'POST', token: accessToken, body: { messaging_product: 'whatsapp', pin } });
+            registrationPin = pin;
+        } catch (e: any) {
+            registrationError = 'WhatsApp did not activate this number. Disconnect it and connect again, or contact MoneyWise support.';
+            console.error('[Meta] number registration failed:', e?.message);
+        }
+    }
 
     await graph(`${encodeURIComponent(p.wabaId)}/subscribed_apps`, { method: 'POST', token: accessToken });
     return {
         accessToken, displayName: number.verified_name as string | undefined, displayPhone: number.display_phone_number as string | undefined,
         expiresAt: exchanged.expires_in ? new Date(Date.now() + Number(exchanged.expires_in) * 1000) : null,
+        registrationPin, registrationError,
     };
 }
 
@@ -125,6 +143,28 @@ export async function connectPages(code: string): Promise<ConnectedPage[]> {
         id: String(a.id), name: a.name, token: a.access_token,
         instagram: a.instagram_business_account ? { id: String(a.instagram_business_account.id), username: a.instagram_business_account.username ?? null } : null,
     }));
+}
+
+export interface PageProfile {
+    name: string | null; pictureUrl: string | null; category: string | null; phone: string | null; website: string | null;
+    email: string | null; about: string | null; city: string | null; country: string | null; street: string | null;
+}
+
+/**
+ * A Page's public details, used to pre-fill business onboarding (name, logo, phone, city, category). Some fields need
+ * extra Page permissions; if Meta refuses them, the basic set (name, picture, category) is asked for instead.
+ */
+export async function fetchPageProfile(pageId: string, token: string): Promise<PageProfile> {
+    const full = 'name,about,category,phone,website,emails,single_line_address,location{city,country,street},picture.type(large){url}';
+    let p: any;
+    try { p = await graph(encodeURIComponent(pageId), { token, query: { fields: full } }); }
+    catch { p = await graph(encodeURIComponent(pageId), { token, query: { fields: 'name,category,picture.type(large){url}' } }); }
+    const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+        name: s(p.name), pictureUrl: s(p.picture?.data?.url), category: s(p.category), phone: s(p.phone),
+        website: s(p.website), email: Array.isArray(p.emails) ? s(p.emails[0]) : null, about: s(p.about),
+        city: s(p.location?.city), country: s(p.location?.country), street: s(p.location?.street) ?? s(p.single_line_address),
+    };
 }
 
 export async function subscribePage(pageId: string, token: string): Promise<void> {
@@ -274,11 +314,64 @@ export async function ingestMessages(
 export async function saveConnection(p: {
     organizationId: string; userId?: string; platform: MessagingPlatform; externalId: string; parentExternalId?: string;
     displayName?: string; displayPhone?: string; accessToken: string; expiresAt?: Date | null;
+    registrationPin?: string | null; lastError?: string | null;
 }) {
     return supabase.from('messaging_connections').upsert({
         organization_id: p.organizationId, connected_by: p.userId ?? null, platform: p.platform, external_id: p.externalId,
         parent_external_id: p.parentExternalId ?? null, display_name: p.displayName ?? null, display_phone: p.displayPhone ?? null,
         access_token_enc: encryptToken(p.accessToken), token_expires_at: p.expiresAt?.toISOString() ?? null,
-        status: 'ACTIVE', last_error: null, notified_expired_at: null, updated_at: new Date().toISOString(),
+        ...(p.registrationPin ? { registration_pin_enc: encryptToken(p.registrationPin) } : {}),
+        status: 'ACTIVE', last_error: p.lastError ?? null, notified_expired_at: null, updated_at: new Date().toISOString(),
     }, { onConflict: 'platform,external_id' }).select('id').single();
+}
+
+/**
+ * The quick first look at a directly connected Page (or the Instagram account linked to it): the most recent conversations
+ * and their incoming messages since `since`, stored like webhook messages. New messages keep arriving by webhook after this.
+ */
+export async function recentPageMessages(
+    conn: { platform: string; external_id: string; parent_external_id?: string | null }, token: string, since: number,
+): Promise<{ fetched: number; inserted: { id: string; organization_id: string }[] }> {
+    const ig = conn.platform === 'INSTAGRAM';
+    const pageId = ig ? conn.parent_external_id : conn.external_id;
+    if (!pageId) return { fetched: 0, inserted: [] };
+    const r = await graph(`${encodeURIComponent(String(pageId))}/conversations`, {
+        token,
+        query: {
+            ...(ig ? { platform: 'instagram' } : {}),
+            fields: 'updated_time,participants,messages.limit(10){id,message,from,created_time}',
+            limit: '10',
+        },
+    });
+    const own = new Set([String(conn.external_id), String(pageId)]);
+    const batch: InboundMessage[] = [];
+    for (const conv of r.data || []) {
+        if (Date.parse(conv.updated_time) < since) continue;
+        for (const m of conv.messages?.data || []) {
+            const from = m.from || {};
+            const at = Date.parse(m.created_time);
+            if (!m.message || !from.id || own.has(String(from.id)) || !(at >= since)) continue;
+            batch.push({
+                platform: conn.platform as MessagingPlatform, externalAccountId: String(conn.external_id), externalMessageId: String(m.id),
+                contactId: String(from.id), contactName: from.name ?? from.username ?? null, type: 'text', body: String(m.message),
+                sentAt: new Date(at), direction: 'IN',
+            } as InboundMessage);
+        }
+    }
+    return { fetched: batch.length, inserted: await ingestMessages(batch) };
+}
+
+export interface WhatsAppProfile { pictureUrl: string | null; about: string | null; description: string | null; email: string | null; website: string | null }
+
+/** The WhatsApp Business profile of a connected number (logo, about, email, website). WhatsApp has no message history to read. */
+export async function fetchWhatsAppProfile(phoneNumberId: string, token: string): Promise<WhatsAppProfile> {
+    const r = await graph(`${encodeURIComponent(phoneNumberId)}/whatsapp_business_profile`, {
+        token, query: { fields: 'about,description,email,profile_picture_url,websites' },
+    });
+    const p = r.data?.[0] ?? {};
+    const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+        pictureUrl: s(p.profile_picture_url), about: s(p.about), description: s(p.description), email: s(p.email),
+        website: Array.isArray(p.websites) ? s(p.websites[0]) : null,
+    };
 }

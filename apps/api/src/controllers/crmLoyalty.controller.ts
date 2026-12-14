@@ -251,6 +251,11 @@ export const sendCampaign = async (req: any, res: Response): Promise<any> => {
         if (result.skipped) return res.status(503).json({ error: 'Email sending is not configured on this server' });
 
         console.log(`[CRM] Campaign${customHtml ? ' (custom HTML)' : ''} by ${req.user?.id} for org ${organization_id}: ${result.sent} sent, ${result.failed} failed, audience ${JSON.stringify(audience)}`);
+        if (result.sent > 0) {
+            // Ticks "Send your first customer campaign" on the Getting Started card.
+            const { recordMilestone } = await import('../services/businessOnboarding/activation');
+            await recordMilestone(organization_id, 'campaign_sent', { sent: result.sent }).catch(() => false);
+        }
         res.json({ sent: result.sent, failed: result.failed, matched, without_email: withoutEmail });
     } catch (error: any) {
         console.error('[CRM] sendCampaign error:', error);
