@@ -8,9 +8,11 @@ import { trackSignupViewed, trackSignupSubmitted, trackSignupCompleted, trackSig
 export const Login: React.FC = () => {
     // A link such as /login?signup=1&type=individual (the "keep your receipt" card on a paid page) opens on sign-up for a person, not a business.
     const startParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    // A team link (?signup=1&org=<id>&orgName=<name>) opens on "join a business" with that business picked.
+    const invitedTo = startParams.get('org');
     const [isSignup, setIsSignup] = useState(startParams.get('signup') === '1');
     const [individual, setIndividual] = useState(startParams.get('type') === 'individual');
-    const [signupMode, setSignupMode] = useState<'CREATE' | 'JOIN'>('CREATE');
+    const [signupMode, setSignupMode] = useState<'CREATE' | 'JOIN'>(invitedTo ? 'JOIN' : 'CREATE');
     // One "viewed" per sign-up screen shown (business/personal × create/join).
     useEffect(() => {
         if (isSignup) trackSignupViewed(individual ? 'INDIVIDUAL' : 'BUSINESS', signupMode);
@@ -26,7 +28,7 @@ export const Login: React.FC = () => {
     const [organizationId, setOrganizationId] = useState('');
 
     // Organization Search State
-    const [searchQuery, setSearchQuery] = useState('');
+    const [searchQuery, setSearchQuery] = useState(() => (invitedTo ? startParams.get('orgName') ?? '' : ''));
     const [searchResults, setSearchResults] = useState<any[]>([]);
     const [isSearching, setIsSearching] = useState(false);
     const [showDropdown, setShowDropdown] = useState(false);
@@ -79,7 +81,13 @@ export const Login: React.FC = () => {
                 if (res.ok) {
                     const data = await res.json();
                     setSearchResults(data);
-                    setShowDropdown(true);
+                    // Picked by id from the server's answer, so a link can't dress one business up as another.
+                    const invited = invitedTo ? data.find((o: any) => o.id === invitedTo) : null;
+                    if (invited) {
+                        setOrganizationId(invited.id);
+                        setSearchQuery(invited.name);
+                    }
+                    setShowDropdown(!invited);
                 }
             } catch (err) {
                 console.error("Failed to search orgs", err);

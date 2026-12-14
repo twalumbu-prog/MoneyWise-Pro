@@ -63,8 +63,8 @@ export default function WelcomeScreen() {
 
     return (
         <View style={styles.root}>
-            {/* One background: a pale lavender wash at the top that flows into white by the buttons. */}
-            <LinearGradient colors={['#E4E9FF', '#F1F3FF', '#FFFFFF']} locations={[0, 0.5, 0.82]} style={StyleSheet.absoluteFill} />
+            {/* One background: a soft sky-blue wash at the top that flows into white by the buttons. */}
+            <LinearGradient colors={['#BFDBFE', '#E3F0FF', '#FFFFFF']} locations={[0, 0.5, 0.82]} style={StyleSheet.absoluteFill} />
 
             {/* The brand, small, top left, in the dark navy the login screen uses so it reads against the pale wash. */}
             <View style={[styles.brand, { top: insets.top + 10 }]} accessibilityRole="header" accessibilityLabel="Moneywise">
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 26, color: colors.text, textAlign: 'center' },
     body: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
     dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 14 },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D6DAF0' },
+    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#C9DBF8' },
     dotOn: { width: 18, backgroundColor: colors.blue },
     actions: { paddingHorizontal: 24, gap: 10 },
     error: { fontFamily: fonts.bodyMedium, fontSize: 12, color: '#B91C1C', textAlign: 'center' },

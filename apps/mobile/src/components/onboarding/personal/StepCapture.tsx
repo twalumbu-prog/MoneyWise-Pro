@@ -21,14 +21,13 @@ import { colors, fonts, radius } from '../../../theme/tokens';
  */
 const PROVIDER_LABEL: Record<string, string> = { MTN: 'MTN', AIRTEL: 'Airtel', ZAMTEL: 'Zamtel' };
 
-export function StepCapture({ ctx }: { ctx: StepContext }) {
+/**
+ * The capture set-up itself, shared by Personal's "capture" step and the last step of business onboarding.
+ */
+export function useCaptureSetup(preview: boolean) {
     const router = useRouter();
-    const momo = (ctx.money?.accounts ?? []).filter((a) => a.providerType === 'MOBILE_MONEY');
-    const names = [...new Set(momo.map((a) => PROVIDER_LABEL[a.providerCode ?? ''] ?? a.name))];
-    const title = names.length ? `Keep ${names.join(' and ')} up to date automatically` : ctx.def.title;
-
-    const [android, setAndroid] = useState(() => (ctx.preview ? null : getAndroidStatus()));
-    const [ios, setIos] = useState(() => (ctx.preview ? null : getIosStatus()));
+    const [android, setAndroid] = useState(() => (preview ? null : getAndroidStatus()));
+    const [ios, setIos] = useState(() => (preview ? null : getIosStatus()));
     const [previewOn, setPreviewOn] = useState(false);
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState<string | null>(null);
@@ -38,11 +37,11 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
     const [balances, setBalances] = useState<OpeningBalance[]>([]);
 
     const reread = useCallback(() => {
-        if (ctx.preview) return;
+        if (preview) return;
         setAndroid(getAndroidStatus());
         setIos(getIosStatus());
         if (Platform.OS === 'ios') void isIosShortcutSetUp().then((done) => { if (done) setGuideOpened(true); });
-    }, [ctx.preview]);
+    }, [preview]);
 
     useEffect(() => { reread(); }, [reread]);
 
@@ -52,10 +51,10 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
         return () => sub.remove();
     }, [reread]);
 
-    const supported = ctx.preview || (Platform.OS === 'android' ? androidCaptureAvailable : iosCaptureAvailable);
+    const supported = preview || (Platform.OS === 'android' ? androidCaptureAvailable : iosCaptureAvailable);
     const androidOn = !!android && (android.notificationAccess || android.smsPermission);
     const iosOn = !!ios?.hasToken;
-    const connected = ctx.preview ? previewOn : Platform.OS === 'android' ? androidOn : iosOn;
+    const connected = preview ? previewOn : Platform.OS === 'android' ? androidOn : iosOn;
 
     const act = async (fn: () => Promise<void>) => {
         setBusy(true); setErr(null);
@@ -63,12 +62,12 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
     };
 
     const androidNotifications = () => act(async () => {
-        if (ctx.preview) { setPreviewOn(true); return; }
+        if (preview) { setPreviewOn(true); return; }
         await setAndroidSources({ notifications: true, sms: !!android?.smsPermission });
         openNotificationAccessSettings();
     });
     const androidSms = () => act(async () => {
-        if (ctx.preview) { setPreviewOn(true); return; }
+        if (preview) { setPreviewOn(true); return; }
         const r = await requestSmsPermission();
         if (r === 'granted') await setAndroidSources({ notifications: !!android?.notificationAccess, sms: true });
         else if (r === 'blocked') setErr('SMS access is off for MoneyWise. Turn it on in Settings → Apps → MoneyWise → Permissions, or use notifications instead.');
@@ -76,7 +75,7 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
     // Past messages: only offered once both notification access and SMS access are on (the button stays disabled until then).
     const bothOn = !!android?.notificationAccess && !!android?.smsPermission;
     const importPast = () => act(async () => {
-        if (ctx.preview) { setImported(3); setBalances([{ provider: 'MTN', name: 'MTN MoMo', found: true, balance: 245.5 }]); return; }
+        if (preview) { setImported(3); setBalances([{ provider: 'MTN', name: 'MTN MoMo', found: true, balance: 245.5 }]); return; }
         if (!bothOn) return;
         // Reads the newest 300 texts, waits for the money ones to reach MoneyWise, then sets each mobile money account
         // from the newest balance its messages state (this replaces asking for accounts and balances on Android).
@@ -85,7 +84,7 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
         setBalances(r.balances);
     });
     const iphoneConnect = () => act(async () => {
-        if (ctx.preview) { setPreviewOn(true); return; }
+        if (preview) { setPreviewOn(true); return; }
         await connectIphone();
     });
     const openGuide = () => {
@@ -93,17 +92,8 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
         router.push('/capture-guide' as any);
     };
 
-    const finish = () => void ctx.run('continue', async () => {
-        if (!ctx.preview && autoPost) await momoCaptureService.updateSettings({ autoPost: true }).catch(() => undefined);
-        return ctx.service.saveStep('capture', 'done', { platform: Platform.OS, autoPost });
-    });
-
-    return (
-        <PersonalStepShell
-            def={{ ...ctx.def, title }} progress={ctx.progress} onBack={ctx.onBack} onSkip={ctx.skip}
-            onContinue={finish} continueDisabled={!connected} saving={ctx.saving} error={ctx.error ?? err}
-            continueLabel={ctx.single ? 'Done' : 'Continue'}
-        >
+    const body = (
+        <>
             <View style={styles.privacy}>
                 <ShieldCheck size={20} color={colors.textMuted} />
                 <Text style={styles.privacyText}>Only messages from MTN, Airtel and Zamtel are read. Nothing else leaves your phone.</Text>
@@ -111,7 +101,7 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
 
             {!supported ? (
                 <Text style={styles.muted}>This version of the app can’t capture messages yet. Update MoneyWise, then turn this on from Settings.</Text>
-            ) : Platform.OS === 'android' && !ctx.preview ? (
+            ) : Platform.OS === 'android' && !preview ? (
                 <View style={{ gap: 12, marginTop: 20 }}>
                     <Item done={!!android?.notificationAccess} title="Read money notifications" body="Works with any SMS app. You’ll switch MoneyWise on in Android settings, then come back here." action="Turn on" onPress={androidNotifications} busy={busy} />
                     <Item done={!!android?.smsPermission} title="Read money SMS" body="Also catches messages that arrive while notifications are muted." action="Allow" onPress={androidSms} busy={busy} />
@@ -148,7 +138,7 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
             ) : (
                 <View style={{ gap: 12, marginTop: 20 }}>
                     <Item done={connected} title="Connect this iPhone" body="So MoneyWise can read your mobile money messages and keep your balance up to date." action="Connect" onPress={iphoneConnect} busy={busy} />
-                    {(iosIntentAvailable || ctx.preview) && (
+                    {(iosIntentAvailable || preview) && (
                         <Item done={guideOpened} disabled={!connected} title="Add the automation" body="About a minute in the Shortcuts app. We’ll show you every tap." action="Start" onPress={openGuide} busy={false} />
                     )}
                 </View>
@@ -163,6 +153,29 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
                     <Switch value={autoPost} onValueChange={setAutoPost} accessibilityLabel="Book automatically" />
                 </View>
             )}
+        </>
+    );
+    return { body, connected, supported, autoPost, error: err };
+}
+
+export function StepCapture({ ctx }: { ctx: StepContext }) {
+    const momo = (ctx.money?.accounts ?? []).filter((a) => a.providerType === 'MOBILE_MONEY');
+    const names = [...new Set(momo.map((a) => PROVIDER_LABEL[a.providerCode ?? ''] ?? a.name))];
+    const title = names.length ? `Keep ${names.join(' and ')} up to date automatically` : ctx.def.title;
+    const { body, connected, autoPost, error } = useCaptureSetup(ctx.preview);
+
+    const finish = () => void ctx.run('continue', async () => {
+        if (!ctx.preview && autoPost) await momoCaptureService.updateSettings({ autoPost: true }).catch(() => undefined);
+        return ctx.service.saveStep('capture', 'done', { platform: Platform.OS, autoPost });
+    });
+
+    return (
+        <PersonalStepShell
+            def={{ ...ctx.def, title }} progress={ctx.progress} onBack={ctx.onBack} onSkip={ctx.skip}
+            onContinue={finish} continueDisabled={!connected} saving={ctx.saving} error={ctx.error ?? error}
+            continueLabel={ctx.single ? 'Done' : 'Continue'}
+        >
+            {body}
         </PersonalStepShell>
     );
 }

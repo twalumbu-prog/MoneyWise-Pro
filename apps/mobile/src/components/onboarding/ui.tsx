@@ -125,10 +125,10 @@ export const StepFooter: React.FC<StepFooterProps> = ({
                     onPress={onContinue}
                     loading={loading}
                     disabled={disabled}
-                    style={styles.footerContinueBtn}
+                    style={[styles.footerContinueBtn, continueLabel === 'Skip for now' && { backgroundColor: colors.chipActiveBg }]}
                 >
-                    <Text style={styles.btnText}>{continueLabel}</Text>
-                    <ArrowRight size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+                    <Text style={[styles.btnText, continueLabel === 'Skip for now' && { color: colors.text }]}>{continueLabel}</Text>
+                    <ArrowRight size={16} color={continueLabel === 'Skip for now' ? colors.text : '#FFFFFF'} style={{ marginLeft: 6 }} />
                 </PrimaryButton>
             )}
         </View>

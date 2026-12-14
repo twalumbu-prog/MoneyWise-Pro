@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { Stack } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, X, RefreshCw, Trash2 } from 'lucide-react-native';
+import { Plus, X, RefreshCw, Trash2, Check } from 'lucide-react-native';
 import { userService } from 'core';
 import type { UserProfile, UserRole } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
@@ -45,6 +45,12 @@ export default function TeamMembersScreen() {
         mutationFn: ({ id, role }: { id: string; role: UserRole }) => userService.update(id, { role }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
         onError: (e: Error) => Alert.alert('Could not update role', e.message),
+    });
+
+    const approve = useMutation({
+        mutationFn: (id: string) => userService.update(id, { status: 'ACTIVE' }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+        onError: (e: Error) => Alert.alert('Could not approve', e.message),
     });
 
     const remove = useMutation({
@@ -95,7 +101,7 @@ export default function TeamMembersScreen() {
                                 </View>
                                 <View style={[styles.statusPill, u.status === 'ACTIVE' && styles.statusActive]}>
                                     <Text style={[styles.statusText, u.status === 'ACTIVE' && styles.statusTextActive]}>
-                                        {u.status}
+                                        {u.status === 'PENDING_APPROVAL' ? 'PENDING' : u.status}
                                     </Text>
                                 </View>
                             </View>
@@ -113,6 +119,12 @@ export default function TeamMembersScreen() {
                             </View>
 
                             <View style={styles.actions}>
+                                {u.status === 'PENDING_APPROVAL' && (
+                                    <Pressable style={styles.actionBtn} disabled={approve.isPending} onPress={() => approve.mutate(u.id)} accessibilityRole="button">
+                                        <Check size={13} color={colors.positiveInk} />
+                                        <Text style={[styles.actionBtnText, { color: colors.positiveInk }]}>Approve</Text>
+                                    </Pressable>
+                                )}
                                 {u.status === 'INVITED' && (
                                     <Pressable style={styles.actionBtn} onPress={() => resend.mutate(u.id)}>
                                         <RefreshCw size={13} color={colors.blue} />

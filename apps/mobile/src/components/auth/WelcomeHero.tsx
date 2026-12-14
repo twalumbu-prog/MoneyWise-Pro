@@ -32,34 +32,34 @@ const TICK_MS = 3400;  // how long each front card stays
 const MOVE_MS = 1000;  // the shuffle itself
 const MTN_YELLOW = '#FFCB05';
 const AIRTEL_RED = '#F21016';
-const CARD_SHADOW = { shadowColor: '#5B5FC7', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } } as const;
+const CARD_SHADOW = { shadowColor: '#1D5FBF', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } } as const;
 
 const styles = StyleSheet.create({
     root: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     stackCard: {
         position: 'absolute', height: CARD_H, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, borderRadius: 24,
-        backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECEEFA', ...CARD_SHADOW, elevation: 4,
+        backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5EEFB', ...CARD_SHADOW, elevation: 4,
     },
     tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
     bare: { width: 48, height: 48 },
     cardTitle: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted },
     cardValue: { fontFamily: fonts.bodyBold, fontSize: 19, color: colors.text, marginTop: 2 },
     // capture
-    msgCard: { position: 'absolute', left: 0, right: 0, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECEEFA', padding: 16, ...CARD_SHADOW, elevation: 5 },
+    msgCard: { position: 'absolute', left: 0, right: 0, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5EEFB', padding: 16, ...CARD_SHADOW, elevation: 5 },
     msgHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     msgTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     msgFrom: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
     msgMeta: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginTop: 1 },
     msgText: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: '#374151', marginTop: 12 },
-    mwBox: { marginTop: 12, borderRadius: 16, backgroundColor: '#F3F5FF', padding: 12 },
+    mwBox: { marginTop: 12, borderRadius: 16, backgroundColor: '#EFF6FF', padding: 12 },
     mwHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
     mwName: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 11, color: colors.navy },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
     chipText: { fontFamily: fonts.bodyBold, fontSize: 11 },
     mwText: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 19, color: colors.text, minHeight: 38 },
-    skel: { position: 'absolute', height: 74, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECEEFA' },
+    skel: { position: 'absolute', height: 74, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5EEFB' },
     skelDot: { position: 'absolute', left: 16, top: 16, width: 26, height: 26, borderRadius: 13 },
-    skelBar: { position: 'absolute', left: 56, height: 7, borderRadius: 4, backgroundColor: '#EEF0F8' },
+    skelBar: { position: 'absolute', left: 56, height: 7, borderRadius: 4, backgroundColor: '#EAF2FD' },
     // grow (mirrors the Grow page: header, chart, callout, month card)
     gRoot: { flex: 1, paddingTop: 46 },
     gHeader: { paddingHorizontal: 22 },

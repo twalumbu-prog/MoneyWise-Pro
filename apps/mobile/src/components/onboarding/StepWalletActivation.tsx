@@ -13,6 +13,8 @@ interface Props {
     onBack: () => void;
     onProceed: () => Promise<void>;
     saving: boolean;
+    /** The wallet is the only money source picked, so it can't be skipped. */
+    required?: boolean;
 }
 
 export const StepWalletActivation: React.FC<Props> = ({
@@ -20,6 +22,7 @@ export const StepWalletActivation: React.FC<Props> = ({
     onBack,
     onProceed,
     saving,
+    required = false,
 }) => {
     const [status, setStatus] = useState<WalletStatus | null>(null);
     const [loading, setLoading] = useState(true);
@@ -123,15 +126,17 @@ export const StepWalletActivation: React.FC<Props> = ({
                     ))}
                 </View>
 
-                <Pressable onPress={onProceed} style={styles.skipBtn}>
-                    <Text style={styles.skipBtnText}>Skip for now & Continue to Dashboard →</Text>
-                </Pressable>
+                {!required && (
+                    <Pressable onPress={onProceed} style={styles.skipBtn}>
+                        <Text style={styles.skipBtnText}>Skip for now →</Text>
+                    </Pressable>
+                )}
             </ScrollView>
 
             <StepFooter
                 onBack={onBack}
-                onContinue={onProceed}
-                continueLabel="Skip for now"
+                onContinue={required ? () => void handleActivate() : onProceed}
+                continueLabel={required ? 'Activate wallet' : 'Skip for now'}
             />
         </View>
     );

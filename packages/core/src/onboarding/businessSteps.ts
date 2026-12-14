@@ -174,8 +174,8 @@ export const BUSINESS_STEPS: Record<BusinessStepKey, BusinessStepDef> = {
     team: {
         key: 'team', chapter: 'machine', required: false,
         title: 'Invite your team',
-        subtitle: 'Staff request money, you approve, and receipts come in automatically.',
-        help: 'Invite people by email. They get a link to join this business. You can change roles later in Settings → Users.',
+        subtitle: 'So you’re not the only one doing it all. Staff ask for money in the app, you approve it, and receipts show where every kwacha went.',
+        help: 'Share the team link or invite people by email. People who use the link ask to join and wait for your approval. You can change roles later in Settings → Users.',
     },
     wallet: {
         key: 'wallet', chapter: 'start', required: false,

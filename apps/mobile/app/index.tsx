@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { onboardingService } from 'core';
 import { useAuth } from '../src/context/AuthContext';
 import { socialOrgPickPending, clearSocialOrgPick } from '../src/lib/socialAuth';
+import { onboardingDoneCache } from '../src/lib/onboardingDone';
 import { takeTapCode } from '../src/lib/pendingTap';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { cacheStoreSync } from '../src/platform/storage';
@@ -13,9 +14,6 @@ import { cacheStoreSync } from '../src/platform/storage';
 /** Set once anyone has signed in on this device: from then on a signed-out start goes to Log in, not the welcome carousel. */
 const SIGNED_IN_BEFORE_KEY = 'device-has-signed-in';
 const signedInBefore = () => { try { return cacheStoreSync.getItem(SIGNED_IN_BEFORE_KEY) === '1'; } catch { return true; } };
-
-// Orgs whose onboarding is known-finished this session — avoids re-checking on every visit.
-const onboardingDoneCache = new Set<string>();
 
 const isPersonalOrg = (name?: string | null) => {
     if (!name) return false;
@@ -39,7 +37,7 @@ export default function Index() {
     const [switchError, setSwitchError] = useState<string | null>(null);
 
     const [needsOnboarding, setNeedsOnboarding] = useState<boolean | null>(null);
-    const [onboardingFlow, setOnboardingFlow] = useState<'LEGACY' | 'PERSONAL_V2'>('LEGACY');
+    const [onboardingFlow, setOnboardingFlow] = useState<'LEGACY' | 'PERSONAL_V2' | 'BUSINESS_V2'>('LEGACY');
 
     const activeOrgs = useMemo(
         () => userOrganizations.filter((uo) => uo.status === 'ACTIVE' || !uo.status),
@@ -112,7 +110,7 @@ export default function Index() {
         ])
             .then(s => {
                 if (cancelled) return;
-                setOnboardingFlow(s.flow === 'PERSONAL_V2' ? 'PERSONAL_V2' : 'LEGACY');
+                setOnboardingFlow(s.flow ?? 'LEGACY');
                 if (s.progress?.status === 'COMPLETED') {
                     onboardingDoneCache.add(organizationId);
                     setNeedsOnboarding(false);
@@ -231,7 +229,10 @@ export default function Index() {
         );
     }
 
-    if (needsOnboarding) return <Redirect href={onboardingFlow === 'PERSONAL_V2' ? '/personal-onboarding' : '/onboarding'} />;
+    if (needsOnboarding) {
+        const href = onboardingFlow === 'PERSONAL_V2' ? '/personal-onboarding' : onboardingFlow === 'BUSINESS_V2' ? '/business-onboarding' : '/onboarding';
+        return <Redirect href={href as any} />;
+    }
 
     // A tap-to-pay link opened before signing in: go to it now.
     const pendingTap = takeTapCode();

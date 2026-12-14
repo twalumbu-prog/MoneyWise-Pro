@@ -147,6 +147,7 @@ export default function RootLayout() {
                         <Stack.Screen name="index" />
                         <Stack.Screen name="(auth)" />
                         <Stack.Screen name="onboarding" options={{ animation: 'slide_from_right' }} />
+                        <Stack.Screen name="business-onboarding" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="(tabs)" />
                         <Stack.Screen name="inbox" options={{ animation: 'slide_from_right' }} />
                         {/* The link a connected service (Gmail) returns to: it only steps back, so it shouldn't slide. */}

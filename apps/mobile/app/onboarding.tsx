@@ -50,6 +50,7 @@ export default function OnboardingScreen() {
             .then((s) => {
                 if (cancelled) return;
                 if (s.flow === 'PERSONAL_V2') { router.replace('/personal-onboarding'); return; }
+                if (s.flow === 'BUSINESS_V2') { router.replace('/business-onboarding' as any); return; }
                 setState(s);
                 const orgName = (s.organization?.name || authOrgName || '').toLowerCase();
                 const personal = orgName.includes('personal') || orgName.includes('workspace') || orgName.includes('individual');
