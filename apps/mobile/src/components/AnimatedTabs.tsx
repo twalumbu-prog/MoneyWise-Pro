@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Pressable, LayoutChangeEvent, StyleProp, ViewStyle, StyleSheet } from 'react-native';
+import { View, Pressable, LayoutChangeEvent, StyleProp, ViewStyle, Platform, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 
 /**
@@ -33,6 +33,8 @@ interface AnimatedSegmentedProps {
     /** Applied to every Pressable item (padding, flex, alignItems — NOT background/shadow, which now lives on the indicator). */
     itemStyle?: StyleProp<ViewStyle>;
 }
+
+const ANDROID_FLAT: ViewStyle = { elevation: 0, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' };
 
 export function AnimatedSegmented({ value, onChange, items, trackStyle, indicatorStyle, itemStyle }: AnimatedSegmentedProps) {
     const layouts = useRef<Record<string, { x: number; y: number; width: number; height: number }>>({});
@@ -86,22 +88,20 @@ export function AnimatedSegmented({ value, onChange, items, trackStyle, indicato
     }));
 
     // Android draws a view with elevation above its siblings whatever their order, so an indicator with a shadow
-    // (elevation) would cover the labels. Lift each item just above it; with no background an item casts no shadow.
-    const indicatorElevation = StyleSheet.flatten(indicatorStyle)?.elevation ?? 0;
-    const above = indicatorElevation > 0 ? { elevation: indicatorElevation + 1, zIndex: 1 } : null;
+    // (elevation) covered the labels. There it has no elevation, and a faint outline stands in for the shadow.
 
     return (
         <View style={[{ flexDirection: 'row', position: 'relative' }, trackStyle]}>
             <Animated.View
                 pointerEvents="none"
-                style={[{ position: 'absolute', top: 0, left: 0 }, indicatorStyle, indicatorAnimStyle]}
+                style={[{ position: 'absolute', top: 0, left: 0 }, indicatorStyle, Platform.OS === 'android' && (StyleSheet.flatten(indicatorStyle)?.elevation ?? 0) > 0 && ANDROID_FLAT, indicatorAnimStyle]}
             />
             {items.map((item) => (
                 <Pressable
                     key={item.value}
                     onLayout={(e) => handleLayout(item.value, e)}
                     onPress={() => onChange(item.value)}
-                    style={[itemStyle, above]}
+                    style={itemStyle}
                 >
                     {item.content}
                 </Pressable>
