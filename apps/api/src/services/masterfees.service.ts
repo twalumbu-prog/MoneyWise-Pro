@@ -359,6 +359,12 @@ function resolveItemCategory(item: MFInvoiceItem, categoriesByName: Map<string, 
 
     const tag = String(item.category || '').trim().toLowerCase();
 
+    // Tour and camp charges arrive tagged "tuition", "Application Forms" or "School Tours" for the same fee; book them all as tours.
+    if (/educational\s*tour|camp\s*trip/i.test(String(item.description || ''))) {
+        const tours = categoriesByName.get('school tours');
+        if (tours) return tours;
+    }
+
     // 1. Direct name match — if MF already gives us the exact category name, trust it.
     if (tag && tag !== 'general' && tag !== 'other') {
         const direct = categoriesByName.get(tag);
