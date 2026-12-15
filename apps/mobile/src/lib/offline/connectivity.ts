@@ -12,12 +12,13 @@ import Constants from 'expo-constants';
  */
 
 const API_URL: string = ((Constants.expoConfig?.extra as any)?.apiUrl ?? '').replace(/\/$/, '');
-const PING_ONLINE_MS = 45_000;
+const SUPABASE_URL: string = ((Constants.expoConfig?.extra as any)?.supabaseUrl ?? '').replace(/\/$/, '');
+const PING_ONLINE_MS = 30_000;
 const PING_OFFLINE_MS = 8_000;
-// Generous: a sleeping server (a Vercel preview, a cold start) can take several seconds to answer, and that is not "offline".
-const PING_TIMEOUT_MS = 12_000;
+// A sleeping API (a cold start) can take several seconds to answer, and that is not "offline"; the sign-in server never sleeps.
+const PING_TIMEOUT_MS = 8_000;
 /** A second look before saying "offline": one slow or dropped ping is not an outage. */
-const RECHECK_MS = 3_000;
+const RECHECK_MS = 1_500;
 
 let online = true;
 const listeners = new Set<() => void>();
@@ -43,29 +44,43 @@ export function isNetworkError(e: unknown): boolean {
     return e instanceof TypeError || /network request failed|failed to fetch|network error|timed out|timeout|aborted|load failed|offline/i.test(msg);
 }
 
-async function ping(): Promise<boolean> {
+/**
+ * Asks both servers the app depends on (the API and sign-in) and takes the first answer. Two addresses, because a connection to one
+ * can stay dead after the phone changes network while the other works, which kept the app saying "offline" until it was restarted.
+ * Every address is different each time, so a stored copy of an old answer can never pass for a live one.
+ */
+function ping(): Promise<boolean> {
+    const urls = [`${API_URL}/?ping=${Date.now()}`, ...(SUPABASE_URL ? [`${SUPABASE_URL}/auth/v1/health?ping=${Date.now()}`] : [])];
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), PING_TIMEOUT_MS);
-    try {
-        await fetch(`${API_URL}/`, { method: 'GET', signal: ctrl.signal });
-        return true;
-    } catch {
-        return false;
-    } finally {
-        clearTimeout(t);
-    }
+    return new Promise<boolean>((resolve) => {
+        let left = urls.length;
+        const finish = (ok: boolean) => { clearTimeout(t); resolve(ok); ctrl.abort(); };
+        const t = setTimeout(() => finish(false), PING_TIMEOUT_MS);
+        urls.forEach((u) => {
+            fetch(u, { method: 'GET', cache: 'no-store', signal: ctrl.signal })
+                .then(() => finish(true), () => { left -= 1; if (left === 0) finish(false); });
+        });
+    });
 }
 
-/** Asks the API whether it can be reached right now. While online, it takes two failed pings in a row to say "offline". */
-export async function probe(): Promise<boolean> {
-    if (!API_URL) return online;
-    let ok = await ping();
-    if (!ok && online) {
-        await new Promise((r) => setTimeout(r, RECHECK_MS));
-        ok = await ping();
-    }
-    if (ok) markOnline(); else markOffline();
-    return ok;
+let probing: Promise<boolean> | null = null;
+/**
+ * Asks whether MoneyWise can be reached right now. While online, it takes two failed pings in a row to say "offline".
+ * One check at a time: an old, slow failure must not overwrite a newer success.
+ */
+export function probe(): Promise<boolean> {
+    if (!API_URL) return Promise.resolve(online);
+    if (probing) return probing;
+    probing = (async () => {
+        let ok = await ping();
+        if (!ok && online) {
+            await new Promise((r) => setTimeout(r, RECHECK_MS));
+            ok = await ping();
+        }
+        if (ok) markOnline(); else markOffline();
+        return ok;
+    })().finally(() => { probing = null; });
+    return probing;
 }
 
 let started = false;

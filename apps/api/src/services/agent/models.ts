@@ -22,7 +22,7 @@ export interface AssistantModel {
 
 export const ASSISTANT_MODELS: AssistantModel[] = [
     {
-        id: 'anthropic/claude-sonnet-4-5',
+        id: 'anthropic/claude-sonnet-4.5',
         label: 'Claude Sonnet 4.5',
         vendor: 'Anthropic',
         blurb: 'Best all-round reasoning and tool use. Recommended default.',
@@ -30,8 +30,8 @@ export const ASSISTANT_MODELS: AssistantModel[] = [
         toolUse: true,
     },
     {
-        id: 'anthropic/claude-3-5-haiku',
-        label: 'Claude Haiku 3.5',
+        id: 'anthropic/claude-haiku-5.5',
+        label: 'Claude Haiku 5.5',
         vendor: 'Anthropic',
         blurb: 'Fast and cheap. Good for lookups and simple summaries.',
         tier: 'fast',
@@ -62,21 +62,18 @@ export const ASSISTANT_MODELS: AssistantModel[] = [
         toolUse: true,
     },
     {
-        id: 'google/gemini-2.5-pro',
-        label: 'Gemini 2.5 Pro',
+        id: 'google/gemini-3.1-pro-preview',
+        label: 'Gemini 3.1 Pro',
         vendor: 'Google',
         blurb: 'Deeper analysis over large result sets.',
         tier: 'deep',
         toolUse: true,
     },
     {
-        id: 'deepseek/deepseek-r1',
-        label: 'DeepSeek R1',
+        id: 'deepseek/deepseek-v4-pro',
+        label: 'DeepSeek V4 Pro',
         vendor: 'DeepSeek',
-        // Free providers serving R1 accept `tools` but don't implement structured
-        // tool calling — the model then writes its tool call into the prose and
-        // the answer is unusable. It needs a paid provider to work here.
-        blurb: 'Thorough step-by-step reasoning, but slower. Needs OpenRouter credits to use tools.',
+        blurb: 'Thorough step-by-step reasoning, but slower.',
         tier: 'deep',
         toolUse: true,
     },
@@ -92,8 +89,29 @@ export const ASSISTANT_MODELS: AssistantModel[] = [
  */
 export const DEFAULT_ASSISTANT_MODEL = 'google/gemini-3.5-flash-lite';
 
+/** Ids the menu used to offer (people have them saved), and what they mean now. */
+const RENAMED: Record<string, string> = {
+    'anthropic/claude-sonnet-4-5': 'anthropic/claude-sonnet-4.5',
+    'anthropic/claude-3-5-haiku': 'anthropic/claude-haiku-5.5',
+    'google/gemini-2.5-pro': 'google/gemini-3.1-pro-preview',
+    'deepseek/deepseek-r1': 'deepseek/deepseek-v4-pro',
+};
+export const currentModelId = (id: string): string => RENAMED[id] ?? id;
+
+/**
+ * What to try, in order, when the chosen model cannot answer (rate limited, refused or down at its provider).
+ * Backups come from OTHER vendors: on 15 Dec 2026 both of Google's routes failed at once, so a second Google
+ * model would not have helped. OpenRouter moves down this list by itself, within the same request.
+ */
+const BACKUPS = ['openai/gpt-4o-mini', 'anthropic/claude-haiku-5.5'];
+export function modelChain(model: string): string[] {
+    const vendor = model.split('/')[0];
+    return [model, ...BACKUPS.filter(b => b.split('/')[0] !== vendor)];
+}
+
 export function resolveModel(requested?: string): string {
     if (!requested) return DEFAULT_ASSISTANT_MODEL;
-    const hit = ASSISTANT_MODELS.find(m => m.id === requested);
+    const id = currentModelId(requested);
+    const hit = ASSISTANT_MODELS.find(m => m.id === id);
     return hit ? hit.id : DEFAULT_ASSISTANT_MODEL;
 }

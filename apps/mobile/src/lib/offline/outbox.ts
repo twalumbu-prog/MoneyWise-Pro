@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { cashbookService, scheduleService } from 'core';
 import { cacheStoreSync } from '../../platform/storage';
 import { queryClient } from '../queryClient';
-import { isNetworkError, markOffline } from './connectivity';
+import { isNetworkError, probe } from './connectivity';
 
 /**
  * The outbox: things the person did while the phone could not reach MoneyWise, kept on the phone until it can.
@@ -88,7 +88,7 @@ export function flushOutbox(ctx: { userId: string; orgId: string | null }): Prom
                 discardOutboxItem(item.id);
                 sent++;
             } catch (e: any) {
-                if (isNetworkError(e)) { markOffline(); break; }
+                if (isNetworkError(e)) { void probe(); break; } // still queued; useOfflineSync tries again
                 // The server answered and refused (e.g. the account was deleted): keep it, mark it, and move on to the next.
                 write(snapshot.map((i) => (i.id === item.id ? { ...i, tries: i.tries + 1, failed: String(e?.message || 'Could not be saved') } : i)));
             }

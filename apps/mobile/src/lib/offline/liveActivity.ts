@@ -26,9 +26,12 @@ export const liveActivityAvailable = (): boolean => {
 };
 
 /**
- * Android 16+: the same status in the phone's OWN island / status-bar chip (HyperOS Super Island, Samsung Now Bar, Pixel chip),
- * via a "Live Update" notification posted by the momo-capture module. When this is available the in-app pill is not drawn, so the
- * person never sees two islands. Older phones and older app binaries (no such function) keep the in-app pill.
+ * Android phones with their own island / status-bar chip (Android 16+: HyperOS, One UI, Pixel) show the status THERE, through a
+ * "Live Update" notification posted by the momo-capture module, and the app draws no pill, so there are never two. Every other phone
+ * gets the app's own pill (OfflineIndicator). Both stay up for as long as the phone is offline and go once it is back.
+ *
+ * Only a running app can take that notification down, so it is removed whenever the app leaves the screen (hideSystemStatus) and
+ * put back if the phone is still offline when the person returns. Left up, it used to stay long after the connection was back.
  */
 interface AndroidStatusNative {
     systemStatusSupported?(): boolean;
@@ -39,44 +42,42 @@ const androidNative: AndroidStatusNative | null = Platform.OS === 'android' ? re
 
 /** True when this Android phone shows MoneyWise's connection status in its own island / chip (so the app draws nothing). */
 export const androidSystemStatusAvailable = (): boolean => {
-    try { return !!androidNative?.systemStatusSupported?.(); } catch { return false; }
+    try { return !!androidNative?.showSystemStatus && !!androidNative.systemStatusSupported?.(); } catch { return false; }
 };
 
-let androidShown = false;
-let androidClearTimer: ReturnType<typeof setTimeout> | null = null;
-function syncAndroidStatus(online: boolean, waiting: number) {
-    if (!androidNative?.showSystemStatus || !androidSystemStatusAvailable()) return;
-    try {
-        if (androidClearTimer) { clearTimeout(androidClearTimer); androidClearTimer = null; }
-        if (!online) {
-            peakWaiting = Math.max(peakWaiting, waiting);
-            androidShown = androidNative.showSystemStatus('Offline', 'MoneyWise is offline',
-                waiting > 0 ? `${waiting} saved on your phone. They sync when you're back online.` : "Working from your phone. Changes sync when you're back online.");
-        } else if (androidShown) {
-            const synced = peakWaiting;
-            androidNative.showSystemStatus('Online', 'Back online', synced > 0 ? `${synced} synced` : 'All caught up');
-            androidShown = false; peakWaiting = 0;
-            androidClearTimer = setTimeout(() => { try { androidNative.clearSystemStatus?.(); } catch { /* ignore */ } }, 4000);
-        }
-    } catch { /* never let an indicator break the app */ }
+/** How long "Back online" stays up. */
+const ONLINE_MS = 4000;
+let peakWaiting = 0;       // the most that were waiting during this outage: what "synced" reports when the connection returns
+let outage = false;        // "offline" was said, so "back online" is worth saying
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Android: takes the status down now: after "Back online", on leaving the app, and at start in case an earlier run left one behind. */
+export function hideSystemStatus() {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    try { androidNative?.clearSystemStatus?.(); } catch { /* ignore */ }
 }
 
-let peakWaiting = 0;       // the most that were waiting during this outage: what "synced" reports when the connection returns
-let active = false;
-
-/** Call whenever the connection or the number of saved items changes. */
+/** Call whenever the connection or the number of saved items changes, and when the person returns to the app while offline. */
 export async function syncLiveActivity(online: boolean, waiting: number): Promise<void> {
-    if (Platform.OS === 'android') { syncAndroidStatus(online, waiting); return; }
-    if (!native || !liveActivityAvailable()) return;
+    const android = androidSystemStatusAvailable();
+    if (!android && !liveActivityAvailable()) { hideSystemStatus(); return; }
     try {
         if (!online) {
+            outage = true;
             peakWaiting = Math.max(peakWaiting, waiting);
-            active = await native.show(waiting, false, 0);
-        } else if (active) {
-            // Back online: say so for a few seconds, then take it down.
+            if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+            if (android) androidNative?.showSystemStatus?.('Offline', 'MoneyWise is offline',
+                waiting > 0 ? `${waiting} saved on your phone. They sync when you're back online.` : "Working from your phone. Changes sync when you're back online.");
+            else await native?.show(waiting, false, 0);
+        } else if (outage) {
             const synced = peakWaiting;
-            await native.end(0, synced, 4);
-            active = false; peakWaiting = 0;
+            outage = false; peakWaiting = 0;
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = setTimeout(hideSystemStatus, ONLINE_MS);
+            if (android) androidNative?.showSystemStatus?.('Online', 'Back online', synced > 0 ? `${synced} synced` : 'All caught up');
+            else await native?.end(0, synced, 4);
+        } else if (!hideTimer) { // online with nothing to say: remove what an earlier run of the app may have left up
+            if (android) hideSystemStatus(); else await native?.end(0, 0, 0);
         }
     } catch { /* never let an indicator break the app */ }
 }

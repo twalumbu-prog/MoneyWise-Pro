@@ -39,7 +39,7 @@ async function main() {
             await updatePreferences(STEPHEN, { notifications: { channel: 'EMAIL' } });
             await updatePreferences(STEPHEN, { ai: { assistant_model: 'anthropic/claude-sonnet-4-5' } });
             const p = await getPreferences(STEPHEN);
-            must(p.notifications.channel === 'EMAIL' && p.ai.assistant_model === 'anthropic/claude-sonnet-4-5', 'not persisted/merged');
+            must(p.notifications.channel === 'EMAIL' && p.ai.assistant_model === 'anthropic/claude-sonnet-4.5', 'not persisted/merged');
         });
         await step('email-only: no push for personal-workspace events, push still sent for business events', async () => {
             must((await filterUserIdsForPush([STEPHEN], PERSONAL_ORG)).length === 0, 'push not suppressed');

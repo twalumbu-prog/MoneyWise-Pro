@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { cacheStoreSync } from '../platform/storage';
+import { isOnline } from './offline/connectivity';
 
 /**
  * Mirrors apps/web/src/lib/queryClient.ts. The policy matters more here, not
@@ -14,7 +15,8 @@ export const queryClient = new QueryClient({
         queries: {
             staleTime: 30 * 1000,
             gcTime: MAX_CACHE_AGE_MS,
-            retry: 2,
+            // Once the app knows it is offline, retrying only keeps the spinner up. useOfflineSync reloads the page on reconnect.
+            retry: (failures) => isOnline() && failures < 2,
             // No window to focus; React Query's RN focus manager handles AppState.
             refetchOnReconnect: true,
         },

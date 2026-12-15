@@ -18,6 +18,8 @@ import { AgentContext, AgentEvent, ToolEffect, isProposal } from './types';
 import { dispatch, getTool, toolsForRole } from './registry';
 import { isWidgetResult } from './tools/viz.tools';
 import { buildSystemPrompt } from './prompt';
+import { modelChain } from './models';
+import { friendlyProviderError } from './providerError';
 import { recordLlm } from '../usage.service';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -103,7 +105,8 @@ export async function runAgent(params: {
     const { ctx, model, emit, signal } = params;
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
-        emit({ type: 'error', message: 'The assistant is not configured — OPENROUTER_API_KEY is missing.' });
+        console.error('[Agent] OPENROUTER_API_KEY is missing');
+        emit({ type: 'error', message: friendlyProviderError('OpenRouter 401: no key') });
         return { messages: params.messages, text: '', widgets: [], stopReason: 'error' };
     }
 
@@ -191,7 +194,7 @@ export async function runAgent(params: {
                     type: 'error',
                     message:
                         'That model could not use the data tools properly, so it had nothing real to answer with. ' +
-                        'Pick a different model from the menu — Gemini 2.5 Flash and Claude are reliable here.',
+                        'Pick a different model from the menu. Claude is reliable here.',
                 });
                 return { messages: strip(messages), text: fullText, widgets, stopReason: 'error' };
             }
@@ -358,7 +361,8 @@ async function streamTurn(params: {
     signal?: AbortSignal;
 }): Promise<StreamedTurn> {
     const body: Record<string, any> = {
-        model: params.model,
+        // The chosen model, then backups from other vendors: OpenRouter moves on when one is rate limited or refuses.
+        models: modelChain(params.model),
         messages: params.extraSystem
             ? [...params.messages, { role: 'system', content: params.extraSystem }]
             : params.messages,
@@ -448,6 +452,7 @@ async function streamTurn(params: {
     };
 
     let streamUsage: any = null;
+    let servedBy: string | null = null;
     for await (const chunk of pump()) {
         buffer += chunk;
         const lines = buffer.split('\n');
@@ -465,6 +470,10 @@ async function streamTurn(params: {
             } catch {
                 continue; // partial JSON across chunk boundary; the buffer keeps the rest
             }
+
+            // A provider can fail after the 200 went out; it then says so inside the stream. Ignoring it left an empty reply.
+            if (parsed.error) throw new Error(`OpenRouter ${parsed.error.code ?? 500}: ${JSON.stringify(parsed.error)}`);
+            if (parsed.model && !servedBy) servedBy = parsed.model;
 
             if (parsed.usage) streamUsage = parsed.usage; // sent on the last chunk, which has no delta
 
@@ -527,7 +536,7 @@ async function streamTurn(params: {
         params.emit({ type: 'text', delta: text.slice(emittedUpTo) });
     }
 
-    if (streamUsage) recordLlm({ usage: streamUsage }, { provider: 'OpenRouter', model: params.model, kind: 'llm_chat', meta: { feature: 'assistant' } });
+    if (streamUsage) recordLlm({ usage: streamUsage }, { provider: 'OpenRouter', model: servedBy ?? params.model, kind: 'llm_chat', meta: { feature: 'assistant' } });
     return { text: leaked ? '' : text, toolCalls, leaked, finishReason };
 }
 
@@ -581,14 +590,4 @@ function summarise(ok: boolean, result: any): string {
     if (Array.isArray(result.matches)) return `${result.matches.length} topic${result.matches.length === 1 ? '' : 's'}`;
     if (Array.isArray(result.requisitions)) return `${result.requisitions.length} requisition${result.requisitions.length === 1 ? '' : 's'}`;
     return 'done';
-}
-
-function friendlyProviderError(raw: string): string {
-    if (/401|403|No auth credentials/i.test(raw)) return 'The assistant could not authenticate with the model provider. Check OPENROUTER_API_KEY.';
-    if (/402|credit|quota|insufficient/i.test(raw)) {
-        return 'The assistant is out of OpenRouter credit, so no model can run. Add credits at openrouter.ai/settings/credits — this is an account balance issue, not a problem with your question.';
-    }
-    if (/429|rate limit/i.test(raw)) return 'The model is rate limited right now. Try again in a moment, or pick a different model.';
-    if (/404|not a valid model|model not found/i.test(raw)) return 'That model is unavailable on OpenRouter right now. Pick a different one from the model menu.';
-    return 'The model request failed. Try again, or switch models if it persists.';
 }

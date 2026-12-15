@@ -448,6 +448,9 @@ export async function openRouterComplete(
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) throw new Error('OPENROUTER_API_KEY not configured');
     const model = opts.model || process.env.OPENROUTER_TEXT_MODEL || 'google/gemini-2.5-flash-lite';
+    // A second Google model with its own limit, for when the first is rate limited (it was, for most of 15 Dec 2026). Kept within
+    // Google on purpose: these prompts can hold message and email text, and that is the provider the privacy policy names.
+    const models = model.startsWith('google/') ? Array.from(new Set([model, 'google/gemini-3.5-flash-lite'])) : [model];
     const messages: LLMMessage[] = [
         ...(opts.system ? [{ role: 'system' as const, content: opts.system }] : []),
         { role: 'user', content: prompt },
@@ -458,13 +461,13 @@ export async function openRouterComplete(
         const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...OR_HEADERS },
-            body: JSON.stringify({ model, messages, temperature: 0.2, ...(opts.jsonObject ? { response_format: { type: 'json_object' }, max_tokens: 1500 } : {}) }),
+            body: JSON.stringify({ models, messages, temperature: 0.2, ...(opts.jsonObject ? { response_format: { type: 'json_object' }, max_tokens: 1500 } : {}) }),
             signal: controller.signal as any,
         });
         if (!resp.ok) throw new Error(`OpenRouter ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
         const data: any = await resp.json();
         const text = data.choices?.[0]?.message?.content;
-        recordLlm(data, { provider: 'OpenRouter', model, kind: 'llm_chat' });
+        recordLlm(data, { provider: 'OpenRouter', model: data.model ?? model, kind: 'llm_chat' });
         if (!text) throw new Error('OpenRouter: empty response');
         return opts.jsonObject ? firstJsonObject(String(text)) : String(text);
     } finally {

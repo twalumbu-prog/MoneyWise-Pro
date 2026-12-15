@@ -11,7 +11,7 @@
  */
 import { accountsOf, getAllPaymentInfo } from './paymentInfo.service';
 import { supabase } from '../lib/supabase';
-import { ASSISTANT_MODELS } from './agent/models';
+import { ASSISTANT_MODELS, currentModelId } from './agent/models';
 import { PROVIDER_CATALOG } from './ai/ai.settings.service';
 
 export const NOTIFY_CHANNELS = ['BOTH', 'APP', 'EMAIL'] as const;
@@ -72,7 +72,8 @@ function normalizeTopics(raw: any): PushTopicSettings {
 export function normalizePreferences(raw: any): UserPreferences {
     const src = raw && typeof raw === 'object' ? raw : {};
     const channel = NOTIFY_CHANNELS.includes(src.notifications?.channel) ? src.notifications.channel : DEFAULT_PREFERENCES.notifications.channel;
-    const assistant = ASSISTANT_MODELS.some((m) => m.id === src.ai?.assistant_model) ? src.ai.assistant_model : null;
+    const savedModel = typeof src.ai?.assistant_model === 'string' ? currentModelId(src.ai.assistant_model) : null;
+    const assistant = ASSISTANT_MODELS.some((m) => m.id === savedModel) ? savedModel : null;
     const cat = CATEGORIZATION_MODELS.some((m) => m.id === src.ai?.categorization_model) ? src.ai.categorization_model : null;
     const dest = SALARY_DESTINATIONS.includes(src.payroll?.destination) ? src.payroll.destination : DEFAULT_PREFERENCES.payroll.destination;
     const accountId = typeof src.payroll?.account_id === 'string' && dest !== 'PERSONAL_WALLET' ? src.payroll.account_id : null;
@@ -109,7 +110,7 @@ export async function updatePreferences(userId: string, patch: any): Promise<Use
         }
     }
     if (patch?.ai?.assistant_model !== undefined) {
-        const v = patch.ai.assistant_model;
+        const v = typeof patch.ai.assistant_model === 'string' ? currentModelId(patch.ai.assistant_model) : patch.ai.assistant_model;
         if (v !== null && !ASSISTANT_MODELS.some((m) => m.id === v)) bad('That Assistant model is not available.');
         next.ai.assistant_model = v;
     }

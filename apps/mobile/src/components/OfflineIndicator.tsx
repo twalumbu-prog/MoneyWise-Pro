@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, CloudUpload, WifiOff } from 'lucide-react-native';
 import { fonts } from '../theme/tokens';
@@ -11,13 +11,13 @@ import { flushOutbox } from '../lib/offline/outbox';
 import { androidSystemStatusAvailable } from '../lib/offline/liveActivity';
 
 /**
- * Tells the person, at all times, that the phone is working offline.
+ * Tells the person that the phone is offline, for as long as it is, and says "Back online" for a moment when it ends.
  *
  * iPhones with a Dynamic Island: a black capsule is drawn over the island, a little wider than it, with a signal mark on one side
  * of the camera and the number of saved items on the other. It opens into a money card (what's saved, as a row of coins waiting to
  * be sent), then settles back for as long as the phone is offline. Tap to open it again. When the connection returns it opens in
- * green and the coins fill in.
- * Android 16 phones with their own island / chip (HyperOS, One UI, Pixel): the phone shows it there, and nothing is drawn here.
+ * green, the coins fill in, and it goes.
+ * Android phones with their own island / chip (HyperOS, One UI, Pixel): the phone shows it there, and nothing is drawn here.
  * Every other phone: a slim pill just under the status bar does the same job.
  *
  * (This lives inside the app. A true system Live Activity, visible while the app is closed, needs native iOS code; see the notes.)
@@ -26,10 +26,32 @@ import { androidSystemStatusAvailable } from '../lib/offline/liveActivity';
 const ISLAND_W = 196, ISLAND_H = 37, ISLAND_TOP = 11;
 const OPEN_H = 112, PILL_OPEN_H = 80;
 const COINS = 8;
+/** How long "Back online" stays up. */
+const SYNCED_MS = 3000;
 const AMBER = '#F5A524', GREEN = '#34C759';
 
+/** Decides when there is something to show. The capsule is only mounted while there is, so it always starts from a clean, visible state. */
 export const OfflineIndicator: React.FC = () => {
     const online = useOnline();
+    const waiting = useOutbox().filter((i) => !i.failed).length;
+    const [mode, setMode] = useState<'hidden' | 'offline' | 'synced'>('hidden');
+    const [syncedCount, setSyncedCount] = useState(0);
+    const peak = useRef(0); // the most that were waiting during this outage
+
+    useEffect(() => { if (!online) peak.current = Math.max(peak.current, waiting); }, [online, waiting]);
+    useEffect(() => {
+        if (!online) { setMode('offline'); return; }
+        setSyncedCount(peak.current); peak.current = 0;
+        setMode((m) => (m === 'offline' ? 'synced' : m));
+        // The only thing that takes it down, and nothing the person taps can stop it.
+        const t = setTimeout(() => setMode('hidden'), SYNCED_MS);
+        return () => clearTimeout(t);
+    }, [online]);
+
+    return mode === 'hidden' ? null : <Capsule mode={mode} syncedCount={syncedCount} />;
+};
+
+const Capsule: React.FC<{ mode: 'offline' | 'synced'; syncedCount: number }> = ({ mode, syncedCount }) => {
     const items = useOutbox();
     const insets = useSafeAreaInsets();
     const reduced = useReducedMotion();
@@ -40,13 +62,8 @@ export const OfflineIndicator: React.FC = () => {
     const waiting = items.filter((i) => !i.failed);
     const failed = items.filter((i) => i.failed);
 
-    const [shown, setShown] = useState(false);            // mounted at all
-    const [mode, setMode] = useState<'offline' | 'synced'>('offline');
-    const [syncedCount, setSyncedCount] = useState(0);
-    const wasOnline = useRef(true);
-    const prevWaiting = useRef(0);
     const open = useSharedValue(0);                        // 0 = island size / compact, 1 = swollen
-    const vis = useSharedValue(0);                         // 0 = gone, 1 = present
+    const vis = useSharedValue(1);                         // 1 = present, 0 = gone
     const pulse = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -57,30 +74,27 @@ export const OfflineIndicator: React.FC = () => {
     };
 
     useEffect(() => {
-        if (!online) {
-            wasOnline.current = false;
-            setMode('offline'); setShown(true);
-            vis.value = withTiming(1, { duration: 200 });
+        vis.value = 1;
+        if (mode === 'offline') {
             pulse.value = withRepeat(withSequence(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), withTiming(0, { duration: 900, easing: Easing.inOut(Easing.quad) })), -1);
             swell(4200);
-        } else if (!wasOnline.current) {
-            wasOnline.current = true;
-            setSyncedCount(prevWaiting.current);
-            setMode('synced');
-            pulse.value = 0;
-            swell(2600);
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = setTimeout(() => {
-                open.value = withSpring(0, { damping: 17, stiffness: 190 });
-                vis.value = withTiming(0, { duration: 260 });
-                setTimeout(() => setShown(false), 300);
-            }, 2800);
+        } else {
+            pulse.value = withTiming(1, { duration: 200 });
+            swell(SYNCED_MS - 500);
+            vis.value = withDelay(SYNCED_MS - 300, withTiming(0, { duration: 260 }));
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [online]);
-    useEffect(() => { prevWaiting.current = Math.max(prevWaiting.current, waiting.length); if (online && waiting.length === 0 && wasOnline.current) prevWaiting.current = 0; }, [waiting.length, online]);
-    useEffect(() => { if (!online && waiting.length > 0) swell(2600); /* a new item was just saved: show it */ // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mode]);
+    useEffect(() => { if (mode === 'offline' && waiting.length > 0) swell(2600); /* a new item was just saved: show it */ // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [waiting.length]);
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+    const onPress = () => {
+        if (mode === 'offline') {
+            if (open.value > 0.5) open.value = withSpring(0, { damping: 17, stiffness: 190 }); else swell(4200);
+            void probe();
+        } else if (user) void flushOutbox({ userId: user.id, orgId: organizationId });
+    };
 
     const tint = mode === 'synced' ? GREEN : AMBER;
 
@@ -94,7 +108,6 @@ export const OfflineIndicator: React.FC = () => {
     const detail = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0.55, 1], [0, 1], 'clamp') }));
     const compactLabel = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0, 0.3], [1, 0], 'clamp') }));
 
-    if (!shown) return null;
     // Android phones with their own island / status-bar chip show the status there (liveActivity.ts): never draw a second one.
     const phoneShowsIt = Platform.OS === 'android' && androidSystemStatusAvailable();
 
@@ -109,7 +122,7 @@ export const OfflineIndicator: React.FC = () => {
 
     return (
         <View pointerEvents="box-none" style={[styles.wrap, { top }]}>
-            {!phoneShowsIt && <Pressable onPress={() => { open.value = withSpring(open.value > 0.5 ? 0 : 1, { damping: 14, stiffness: 180 }); if (timer.current) clearTimeout(timer.current); if (!online) void probe(); else if (user) void flushOutbox({ userId: user.id, orgId: organizationId }); }} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
+            {!phoneShowsIt && <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
                 <Animated.View style={[styles.capsule, { borderColor: `${tint}55` }, capsule]}>
                     {/* resting: the mark one side of the camera, the count the other */}
                     <Animated.View style={[StyleSheet.absoluteFill, styles.compact, !hasIsland && styles.compactPill, compactLabel]} pointerEvents="none">
