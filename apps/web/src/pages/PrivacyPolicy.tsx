@@ -14,7 +14,7 @@ export const PrivacyPolicy = () => {
                     </Link>
                 </div>
                 <h1 className="text-3xl font-bold text-[#1F1F1F] mb-2">Privacy Policy</h1>
-                <p className="text-sm text-gray-500 mb-8">Last Updated: December 7, 2026 &bull; Effective Date: December 7, 2026</p>
+                <p className="text-sm text-gray-500 mb-8">Last Updated: December 15, 2026 &bull; Effective Date: December 15, 2026</p>
 
                 <div className="prose prose-indigo max-w-none space-y-6 text-gray-700">
                     <section>
@@ -68,6 +68,22 @@ export const PrivacyPolicy = () => {
                                 <em>Why accessed:</em> When you use the "Send Money &rarr; Mobile Money" feature, you can optionally choose to search your phone's address book to select a recipient rather than manually typing their phone number.
                                 <br />
                                 <em>Handling &amp; Privacy:</em> Contacts are read locally on your device in real-time solely to fill in the recipient's phone number. <strong>Your contacts are never uploaded to our servers, never stored, never synced, and never shared with or sold to third parties.</strong>
+                            </li>
+                            <li>
+                                <strong>SMS Messages (Android, optional):</strong>
+                                <br />
+                                <em>Why accessed:</em> Only if you turn on <strong>Capture MoMo &amp; Airtel messages</strong> and grant the SMS permission. MoneyWise Pro then reads mobile money confirmation messages, such as those from MTN MoMo, Airtel Money and Zamtel Kwacha, to record your transactions and balances. When you turn it on, or when you choose to import messages, it can also look through recent messages already on your phone for past confirmations. New messages are captured even when the app is closed, until you turn capture off.
+                                <br />
+                                <em>Handling &amp; Privacy:</em> Messages are checked on your phone first. Only those that look like mobile money transactions are sent to our servers over an encrypted connection, with the sender name and time. All other messages stay on your phone, including anything sent from an ordinary phone number. A recognised transaction is added to the matching mobile money account in MoneyWise Pro, and you can then review it and choose its category. If our system cannot read a message that looks like a payment, its text may be sent to our AI provider to interpret it, with long numbers such as phone and account numbers masked first. <strong>We never send SMS on your behalf, never use SMS data for advertising, and never sell it.</strong>
+                                <br />
+                                <em>Your control:</em> You can turn capture off in the app, or revoke the SMS permission in your phone&apos;s settings, at any time. Captured messages are kept with your account so you can review them, and you can ask us to delete them using the contact details in this policy.
+                            </li>
+                            <li>
+                                <strong>Notification Access (Android, optional):</strong>
+                                <br />
+                                <em>Why accessed:</em> An alternative to SMS access. If you turn it on, MoneyWise Pro reads mobile money alerts as they appear in your notifications.
+                                <br />
+                                <em>Handling &amp; Privacy:</em> The same checks, handling and controls as for SMS messages apply. Other notifications are ignored and stay on your phone.
                             </li>
                             <li>
                                 <strong>Camera &amp; Photo Library:</strong>
@@ -196,8 +212,8 @@ export const PrivacyPolicy = () => {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-2 font-medium text-gray-900">OpenRouter / AI Providers</td>
-                                        <td className="px-4 py-2">AI Assistant &amp; receipt text recognition</td>
-                                        <td className="px-4 py-2">User queries and receipt text (not used for model training)</td>
+                                        <td className="px-4 py-2">AI Assistant, receipt text recognition &amp; reading mobile money messages</td>
+                                        <td className="px-4 py-2">User queries, receipt text, and mobile money message text with long numbers masked (not used for model training)</td>
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-2 font-medium text-gray-900">PostHog</td>
@@ -298,7 +314,7 @@ export const PrivacyPolicy = () => {
                             <li><strong>Erasure (Right to be Forgotten):</strong> Request the permanent deletion of your account and personal data.</li>
                             <li><strong>Restriction &amp; Objection:</strong> Object to or request restriction of certain processing activities.</li>
                             <li><strong>Revocation of Integration:</strong> Disconnect third-party services (such as QuickBooks Online) at any time.</li>
-                            <li><strong>Permission Management:</strong> Revoke app permissions (Camera, Photos, Contacts, Microphone, Notifications) at any time through your device&apos;s system settings.</li>
+                            <li><strong>Permission Management:</strong> Revoke app permissions (SMS, Notification access, Camera, Photos, Contacts, Microphone, Notifications) at any time through your device&apos;s system settings.</li>
                         </ul>
                         <p className="text-sm">
                             To exercise any of these rights, contact us at: <a href="mailto:stephe@blueopus.cloud" className="text-brand-green hover:underline">stephe@blueopus.cloud</a>
