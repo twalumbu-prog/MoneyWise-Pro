@@ -372,7 +372,7 @@ export const savingsService = {
                 image_url: imageUrl,
                 invite_code: kind === 'GROUP' ? inviteCode() : null,
                 created_by: params.userId,
-                ...(kind === 'GROUP' ? {} : details),
+                ...details,
             })
             .select('*')
             .single();

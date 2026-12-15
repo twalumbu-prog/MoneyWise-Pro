@@ -11,6 +11,7 @@ import { StepGmail } from './StepGmail';
 import { StepAssets } from './StepAssets';
 import { StepNetWorth } from './StepNetWorth';
 import { StepBills } from './StepBills';
+import { StepSavings } from './StepSavings';
 import { StepGrow } from './StepGrow';
 import { StepReminders } from './StepReminders';
 import { StepKyc } from './StepKyc';
@@ -29,6 +30,7 @@ export const STEP_COMPONENTS: Partial<Record<PersonalStepKey, React.FC<{ ctx: St
     assets: StepAssets,
     net_worth: StepNetWorth,
     bills: StepBills,
+    savings: StepSavings,
     grow: StepGrow,
     reminders: StepReminders,
     kyc: StepKyc,

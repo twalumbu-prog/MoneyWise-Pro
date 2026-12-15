@@ -15,7 +15,7 @@
 export type PersonalStepKey =
     | 'name' | 'dob' | 'phone' | 'avatar' | 'intents'
     | 'accounts' | 'capture' | 'gmail' | 'assets' | 'net_worth'
-    | 'bills' | 'grow' | 'reminders'
+    | 'bills' | 'savings' | 'grow' | 'reminders'
     | 'kyc' | 'wallet';
 
 export type PersonalChapter = 'about' | 'money' | 'plan' | 'unlock';
@@ -129,6 +129,13 @@ export const PERSONAL_STEPS: PersonalStepDef[] = [
         subtitle: 'We’ll remind you before each one is due.',
         help: 'On each due date MoneyWise reminds you and prepares a payment request for you to approve. Nothing is ever paid without you.',
         checklistLabel: 'Add your regular bills',
+    },
+    {
+        key: 'savings', chapter: 'plan', required: false, built: true,
+        title: 'What are you saving for?',
+        subtitle: 'Pick one or add your own. We’ll set it up.',
+        help: 'A savings goal is its own pot inside MoneyWise, so what you put away stays separate from what you spend. Saving with others gives you a link to share, and friends and family can add to the pot from their phones.',
+        checklistLabel: 'Start saving for something',
     },
     {
         key: 'grow', chapter: 'plan', required: false, built: true,
@@ -281,4 +288,62 @@ export function nextBillDue(cadence: BillCadence, opts: { day?: number | null; w
     let d = at(t.getFullYear(), t.getMonth());
     if (d < t) d = at(t.getFullYear(), t.getMonth() + 1);
     return iso(d);
+}
+
+// ── Savings (step "savings") ─────────────────────────────────────────────────
+
+export type SavingsMode = 'ALONE' | 'GROUP';
+
+export interface SavingsSuggestion { key: string; label: string; emoji: string; target: number | null; hint?: string }
+
+/** Ideas shown with a plus under the suggestions. */
+export const SAVINGS_IDEAS: Record<SavingsMode, SavingsSuggestion[]> = {
+    ALONE: [
+        { key: 'phone', label: 'New phone', emoji: '📱', target: null },
+        { key: 'trip', label: 'Trip', emoji: '✈️', target: null },
+        { key: 'rent_buffer', label: 'Rent buffer', emoji: '🏠', target: null },
+        { key: 'school', label: 'School fees', emoji: '🎒', target: null },
+        { key: 'business', label: 'Business capital', emoji: '💼', target: null },
+        { key: 'wedding', label: 'Wedding', emoji: '💍', target: null },
+        { key: 'car', label: 'Car', emoji: '🚗', target: null },
+        { key: 'christmas', label: 'Christmas', emoji: '🎄', target: null },
+    ],
+    GROUP: [
+        { key: 'chilimba', label: 'Chilimba', emoji: '🤝', target: null },
+        { key: 'family_fund', label: 'Family fund', emoji: '👨‍👩‍👧', target: null },
+        { key: 'group_trip', label: 'Trip together', emoji: '🚌', target: null },
+        { key: 'wedding_g', label: 'Wedding contributions', emoji: '💍', target: null },
+        { key: 'church', label: 'Church project', emoji: '⛪', target: null },
+        { key: 'funeral', label: 'Funeral support', emoji: '🕊️', target: null },
+    ],
+};
+
+/**
+ * What to put first, from what we already know: regular bills (school fees, rent), loans and the monthly bills total
+ * (an emergency fund is three months of them). No AI: every suggestion says where it came from.
+ */
+export function savingsSuggestions(input: {
+    mode: SavingsMode;
+    bills: { title: string; amount: number }[];
+    gmailBills?: { key: string; label: string; amount: number | null }[];
+    loans?: { name: string; value: number }[];
+    monthlyBills?: number | null;
+}): SavingsSuggestion[] {
+    if (input.mode === 'GROUP') return SAVINGS_IDEAS.GROUP.slice(0, 3);
+    const out: SavingsSuggestion[] = [];
+    const round = (n: number) => Math.round(n / 50) * 50;
+    const monthly = input.monthlyBills ?? 0;
+    out.push({ key: 'emergency', label: 'Emergency fund', emoji: '🛟', target: monthly > 0 ? round(monthly * 3) : null, hint: monthly > 0 ? '3 months of your bills' : 'For the unexpected' });
+    const bill = (re: RegExp, key: string) => {
+        const b = input.bills.find((x) => re.test(x.title));
+        if (b) return { amount: b.amount, src: 'from your bills' };
+        const g = (input.gmailBills ?? []).find((x) => x.key === key);
+        return g ? { amount: g.amount ?? 0, src: 'found in your email' } : null;
+    };
+    const school = bill(/school/i, 'school_fees');
+    if (school) out.push({ key: 'school', label: 'School fees', emoji: '🎒', target: school.amount > 0 ? round(school.amount) : null, hint: school.src });
+    const rent = bill(/rent/i, 'rent');
+    if (rent) out.push({ key: 'rent_buffer', label: 'Rent buffer', emoji: '🏠', target: rent.amount > 0 ? round(rent.amount * 3) : null, hint: '3 months of rent' });
+    for (const l of (input.loans ?? []).slice(0, 1)) out.push({ key: `loan-${l.name}`, label: `Pay off ${l.name}`, emoji: '🏦', target: l.value > 0 ? round(l.value) : null, hint: 'your loan' });
+    return out.slice(0, 3);
 }

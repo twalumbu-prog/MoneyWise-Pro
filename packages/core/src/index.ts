@@ -130,9 +130,9 @@ export type { PersonalOnboardingState, PersonalMoney, PersonalAccount, PersonalH
 export {
     PERSONAL_STEPS, PERSONAL_STEP_KEYS, PERSONAL_CHAPTERS, personalStepDef, builtPersonalSteps, hidePersonalSteps, firstOpenPersonalStep,
     personalRequiredDone, personalChecklist, personalProgress, PERSONAL_INTENTS, zambianNetwork, zambianMobileDigits,
-    BILL_SUGGESTIONS, BILL_CADENCE_LABEL, billMonthly, nextBillDue,
+    BILL_SUGGESTIONS, BILL_CADENCE_LABEL, billMonthly, nextBillDue, SAVINGS_IDEAS, savingsSuggestions,
 } from './onboarding/personalSteps';
-export type { BillCadence, BillCategory, BillSuggestion } from './onboarding/personalSteps';
+export type { BillCadence, BillCategory, BillSuggestion, SavingsMode, SavingsSuggestion } from './onboarding/personalSteps';
 export type { PersonalStepKey, PersonalChapter, PersonalStepState, PersonalStepRecord, PersonalStepsMap, PersonalStepDef } from './onboarding/personalSteps';
 export {
     BUSINESS_STEPS, BUSINESS_CHAPTERS, BUSINESS_GOALS, BUSINESS_PAIN_POINTS, BUSINESS_TEAM_SIZES, BUSINESS_RECORD_FORMATS,

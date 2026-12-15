@@ -18,8 +18,8 @@ bad(savingsPatch({ kind: 'GROUP' }, { targetAmount: null }, today));
 bad(savingsPatch({ kind: 'GOAL' }, { targetAmount: -5 }, today));
 assert.deepEqual(ok(savingsPatch({ kind: 'GROUP' }, { targetAmount: '1500.555' }, today)), { target_amount: 1500.56 });
 
-// A group ignores the personal details.
-assert.deepEqual(ok(savingsPatch({ kind: 'GROUP' }, { description: 'x', frequency: 'DAILY', productUrl: 'a.com' }, today)), {});
+// A group ignores the description and product link, but keeps a date and how often to add.
+assert.deepEqual(ok(savingsPatch({ kind: 'GROUP' }, { description: 'x', frequency: 'DAILY', productUrl: 'a.com' }, today)), { frequency: 'DAILY' });
 
 // A passed date may be kept, but not newly chosen.
 assert.deepEqual(ok(savingsPatch({ kind: 'GOAL', target_date: '2026-01-01' }, { targetDate: '2026-01-01' }, today)), {});

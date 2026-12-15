@@ -8,7 +8,7 @@
 export const PERSONAL_STEP_KEYS = [
     'name', 'dob', 'phone', 'avatar', 'intents',
     'accounts', 'capture', 'gmail', 'assets', 'net_worth',
-    'bills', 'grow', 'reminders',
+    'bills', 'savings', 'grow', 'reminders',
     'kyc', 'wallet',
 ] as const;
 

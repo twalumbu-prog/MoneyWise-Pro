@@ -33,10 +33,8 @@ export function savingsPatch(goal: CurrentSavings, input: SavingsEditInput, toda
             patch.target_amount = target;
         }
     }
-    // A group has only a name and a target.
-    if (goal.kind === 'GROUP') return { patch };
-
-    if (input.description !== undefined) patch.description = text(input.description, 500) || null;
+    // A group has a name, a target, a date and how often to add; no description.
+    if (goal.kind !== 'GROUP' && input.description !== undefined) patch.description = text(input.description, 500) || null;
 
     if (input.targetDate !== undefined) {
         const date = blank(input.targetDate) ? null : String(input.targetDate);
