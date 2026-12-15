@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { maybeAutoCategorizePersonal } from './personalRequisitionClassifier.service';
 import { getExpenditure } from '../controllers/report.controller';
 import { callHandler } from './agent/internalCall';
+import { budgetsForMonth } from '../utils/monthBudget';
 
 const round2 = (n: number) => Math.round(Number(n) * 100) / 100;
 
@@ -81,14 +82,15 @@ export async function getSendSummary(orgId: string, userId: string, requisitionI
     const payment = round2(accountAmount);
     const spentBefore = round2(Math.max(0, spentAfter - payment));
 
-    const { data: b } = await supabase.from('budgets').select('amount').eq('organization_id', orgId).eq('qb_account_id', accountId).eq('period_type', 'MONTHLY').eq('start_date', month.start).maybeSingle();
-    const budgetAmount = b ? round2(Number((b as any).amount)) : null;
+    // Every saved row for the account, not just this month's: a budget set earlier carries forward.
+    const { data: rows } = await supabase.from('budgets').select('*').eq('organization_id', orgId).eq('qb_account_id', accountId);
+    const budgetAmount = budgetsForMonth((rows ?? []) as any[], month.start).get(String(accountId)) ?? null;
 
     return {
         ...base, status: 'ready', amount: payment,
         account: { id: (acc as any).id, name: (acc as any).name, code: (acc as any).code ?? null },
         spentBefore, spentAfter,
-        budget: budgetAmount && budgetAmount > 0
+        budget: budgetAmount
             ? { amount: budgetAmount, remaining: round2(budgetAmount - spentAfter), over: spentAfter > budgetAmount, percentUsed: Math.round((spentAfter / budgetAmount) * 100) }
             : null,
     };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator, Alert, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { OrgAvatar } from '../OrgAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { colors, fonts, radius } from '../../theme/tokens';
 import { SheetModal } from '../SheetModal';
+import { AnimatedSegmented, AnimatedTabContent } from '../AnimatedTabs';
 
 interface Props {
     visible: boolean;
@@ -33,6 +34,8 @@ const isPersonalOrg = (name?: string | null) => {
 
 export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
     const insets = useSafeAreaInsets();
+    // Always the same height, so the sheet doesn't jump when switching tabs.
+    const { height: screenHeight } = useWindowDimensions();
     const router = useRouter();
     const queryClient = useQueryClient();
     const {
@@ -49,7 +52,9 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
     const personalOrgs = activeOrgs.filter((uo) => isPersonalOrg(uo.organization?.name));
     const businessOrgs = activeOrgs.filter((uo) => !isPersonalOrg(uo.organization?.name));
 
-    const currentList = activeTab === 'PERSONAL' ? personalOrgs : businessOrgs;
+    // The account in use is always first; the rest keep their order.
+    const currentList = [...(activeTab === 'PERSONAL' ? personalOrgs : businessOrgs)]
+        .sort((a, b) => Number(b.organization?.id === organizationId) - Number(a.organization?.id === organizationId));
 
     const handleSwitch = async (targetOrgId: string) => {
         if (targetOrgId === organizationId || switchingId) return;
@@ -88,7 +93,7 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
 
     return (
         <SheetModal visible={visible} onRequestClose={onClose}>
-            <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <View style={[styles.sheet, { height: Math.round(screenHeight * 0.67), paddingBottom: Math.max(insets.bottom, 16) }]}>
                 <View style={styles.handle} />
 
                 <View style={styles.header}>
@@ -106,32 +111,33 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
                     </Pressable>
                 </View>
 
+                {/* Personal | MoneyWise Pro */}
+                <View style={styles.tabWrap}>
+                    <AnimatedSegmented
+                        value={activeTab}
+                        onChange={(v) => setActiveTab(v as 'PERSONAL' | 'BUSINESS')}
+                        trackStyle={styles.tabTrack}
+                        indicatorStyle={styles.tabIndicator}
+                        itemStyle={styles.tabBtn}
+                        items={(['PERSONAL', 'BUSINESS'] as const).map((tab) => ({
+                            value: tab,
+                            content: (
+                                <Text style={[styles.tabBtnText, activeTab === tab && styles.tabBtnTextActive]}>
+                                    {tab === 'PERSONAL' ? `Personal (${personalOrgs.length})` : `MoneyWise Pro (${businessOrgs.length})`}
+                                </Text>
+                            ),
+                        }))}
+                    />
+                </View>
+
+                <AnimatedTabContent tabKey={activeTab} index={activeTab === 'BUSINESS' ? 1 : 0} style={styles.scroll}>
                 <ScrollView
+                    key={activeTab}
                     style={styles.scroll}
                     contentContainerStyle={styles.body}
                     showsVerticalScrollIndicator={true}
                     bounces={true}
                 >
-                    {/* Account Switcher Tab Toggle Bar */}
-                    <View style={styles.tabTrack}>
-                        <Pressable
-                            style={[styles.tabBtn, activeTab === 'PERSONAL' && styles.tabBtnActive]}
-                            onPress={() => setActiveTab('PERSONAL')}
-                        >
-                            <Text style={[styles.tabBtnText, activeTab === 'PERSONAL' && styles.tabBtnTextActive]}>
-                                Personal ({personalOrgs.length})
-                            </Text>
-                        </Pressable>
-                        <Pressable
-                            style={[styles.tabBtn, activeTab === 'BUSINESS' && styles.tabBtnActive]}
-                            onPress={() => setActiveTab('BUSINESS')}
-                        >
-                            <Text style={[styles.tabBtnText, activeTab === 'BUSINESS' && styles.tabBtnTextActive]}>
-                                MoneyWise Pro ({businessOrgs.length})
-                            </Text>
-                        </Pressable>
-                    </View>
-
                     <Text style={styles.sectionTitle}>
                         {activeTab === 'PERSONAL' ? 'PERSONAL ACCOUNT' : 'MONEYWISE PRO ACCOUNTS'}
                     </Text>
@@ -150,6 +156,7 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
                                     onPress={() => void handleSwitch(org.id)}
                                     style={({ pressed }) => [
                                         styles.orgRow,
+                                        isCurrent && styles.orgRowActive,
                                         pressed && !isCurrent && { opacity: 0.7 },
                                     ]}
                                 >
@@ -166,7 +173,7 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
                                         <ActivityIndicator size="small" color={colors.blue} />
                                     ) : isCurrent ? (
                                         <View style={styles.activeBadge}>
-                                            <Check size={14} color={colors.blue} />
+                                            <Check size={14} color={colors.textMuted} />
                                             <Text style={styles.activeBadgeText}>Active</Text>
                                         </View>
                                     ) : null}
@@ -183,8 +190,10 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
                         </View>
                     )}
 
-                    <View style={styles.divider} />
+                </ScrollView>
+                </AnimatedTabContent>
 
+                <View style={styles.footer}>
                     <Pressable
                         onPress={handleSignOut}
                         style={({ pressed }) => [styles.signOutRow, pressed && { opacity: 0.7 }]}
@@ -194,7 +203,7 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
                         </View>
                         <Text style={styles.signOutText}>Sign Out</Text>
                     </Pressable>
-                </ScrollView>
+                </View>
             </View>
         </SheetModal>
     );
@@ -203,7 +212,7 @@ export const AccountMenuSheet: React.FC<Props> = ({ visible, onClose }) => {
 const styles = StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,42,60,0.5)' },
     sheet: {
-        position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '85%',
+        position: 'absolute', left: 0, right: 0, bottom: 0,
         backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
         overflow: 'hidden',
     },
@@ -221,14 +230,15 @@ const styles = StyleSheet.create({
     userName: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.navy },
     userRole: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted },
     closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.canvasAlt, alignItems: 'center', justifyContent: 'center' },
-    scroll: { flexShrink: 1 },
-    body: { padding: 20, gap: 10, paddingBottom: 24 },
+    scroll: { flex: 1 },
+    body: { paddingHorizontal: 20, paddingTop: 4, gap: 10, paddingBottom: 16 },
+    tabWrap: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
+    footer: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
     tabTrack: {
         flexDirection: 'row',
         backgroundColor: '#F3F4F6',
         borderRadius: radius.pill,
         padding: 4,
-        marginBottom: 8,
     },
     tabBtn: {
         flex: 1,
@@ -237,7 +247,8 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         borderRadius: radius.pill,
     },
-    tabBtnActive: {
+    tabIndicator: {
+        borderRadius: radius.pill,
         backgroundColor: '#FFFFFF',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 1 },
@@ -278,6 +289,7 @@ const styles = StyleSheet.create({
         borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
         backgroundColor: colors.surface,
     },
+    orgRowActive: { borderColor: '#B4BAC4' },
     orgIconWrap: {
         width: 36, height: 36, borderRadius: 18, backgroundColor: colors.canvasAlt,
         alignItems: 'center', justifyContent: 'center',
@@ -292,10 +304,9 @@ const styles = StyleSheet.create({
     activeBadge: {
         flexDirection: 'row', alignItems: 'center', gap: 4,
         paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill,
-        backgroundColor: '#EBF4FF',
+        backgroundColor: '#F3F4F6',
     },
-    activeBadgeText: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.blue },
-    divider: { height: 1, backgroundColor: colors.border, marginVertical: 6 },
+    activeBadgeText: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.textMuted },
     signOutRow: {
         flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14,
         borderRadius: radius.md, borderWidth: 1, borderColor: '#FEE2E2',

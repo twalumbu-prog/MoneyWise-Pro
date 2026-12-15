@@ -36,6 +36,13 @@ async function main() {
             must(s.spentAfter !== null && s.spentBefore === Math.max(0, s.spentAfter - 100), `before/after ${s.spentBefore}/${s.spentAfter}`);
             must(s.budget && s.budget.amount === 1000 && s.budget.remaining === 1000 - s.spentAfter! && s.budget.over === false, JSON.stringify(s.budget));
         });
+        await step('a budget set in an earlier month carries forward', async () => {
+            const earlier = new Date(monthStart); earlier.setUTCMonth(earlier.getUTCMonth() - 2);
+            await supabase.from('budgets').update({ start_date: earlier.toISOString().slice(0, 10) }).eq('organization_id', orgId).eq('qb_account_id', accId);
+            const id = await mkReq([{ account_id: accId }]); created.push(id);
+            const s = await getSendSummary(orgId, STEPHEN, id, 4000);
+            must(s.budget && s.budget.amount === 1000, JSON.stringify(s.budget));
+        });
         await step('no categorisation within the wait → pending, nothing invented', async () => {
             const id = await mkReq([]); created.push(id);
             const s = await getSendSummary(orgId, STEPHEN, id, 2500);

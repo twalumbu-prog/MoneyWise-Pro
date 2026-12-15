@@ -24,6 +24,7 @@ import { getExpenditure } from '../../../controllers/report.controller';
 import { createRequisition } from '../../../controllers/requisition.controller';
 import { autoAuthorizeAndDisburse } from '../../../controllers/disbursement.controller';
 import { listInvestmentTargets, walletTransferToInvestmentTarget } from '../../../controllers/invest.controller';
+import { budgetsForMonth } from '../../../utils/monthBudget';
 
 const kwacha = (n: number) => `K${Number(n).toLocaleString('en-ZM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const invalid = (m: string): never => { throw new Error(`INVALID_ARGUMENTS: ${m}`); };
@@ -169,16 +170,17 @@ const getBudgetStatus: ToolDefinition = {
     handler: async (ctx) => {
         const m = thisMonth(ctx.today);
         const [{ data: budgets }, spend] = await Promise.all([
-            supabase.from('budgets').select('qb_account_id, qb_account_name, amount').eq('organization_id', ctx.organizationId).eq('period_type', 'MONTHLY').eq('start_date', m.start),
+            supabase.from('budgets').select('*').eq('organization_id', ctx.organizationId),
             callHandler(getExpenditure, { ...ctx, role: 'ADMIN' }, { query: { startDate: m.start, endDate: m.end, mode: 'EXPENSE' } }),
         ]);
         const spent = new Map<string, number>();
         for (const r of (Array.isArray(spend.body) ? spend.body : []) as any[]) {
             if (r.type === 'EXPENSE') spent.set(String(r.account_id), Number(r.total_amount) || 0);
         }
-        const rows = (budgets ?? []).map((b: any) => {
-            const used = round2(spent.get(String(b.qb_account_id)) ?? 0);
-            return { category: b.qb_account_name, budget: Number(b.amount), spent: used, remaining: round2(Number(b.amount) - used), over: used > Number(b.amount) };
+        const names = new Map((budgets ?? []).map((b: any) => [String(b.qb_account_id), b.qb_account_name]));
+        const rows = [...budgetsForMonth((budgets ?? []) as any[], m.start)].map(([id, amount]) => {
+            const used = round2(spent.get(id) ?? 0);
+            return { category: names.get(id), budget: amount, spent: used, remaining: round2(amount - used), over: used > amount };
         });
         return { month: m.start.slice(0, 7), budgets: rows, note: rows.length ? undefined : 'No budgets set for this month — offer set_budgets.' };
     },
