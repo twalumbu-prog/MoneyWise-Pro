@@ -25,6 +25,9 @@ export function usePersonalOnboarding() {
         queryFn: () => personalOnboardingService.getState(),
     });
     const state = query.data?.flow === 'PERSONAL_V2' ? query.data : null;
+    // The accounts step is left out only because SMS capture fills it in. Someone who skipped capture has nothing to
+    // fill it, so it comes back for them (in the Home checklist).
+    if (androidCaptureAvailable && smsReadingInBuild && state) hidePersonalSteps(state.steps.capture?.state === 'skipped' ? [] : ['accounts']);
     const checklist = state ? personalChecklist(state.steps) : [];
     return { state, checklist, isLoading: query.isLoading };
 }

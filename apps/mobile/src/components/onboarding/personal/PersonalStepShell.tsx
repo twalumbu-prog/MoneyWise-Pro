@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { SlideContext } from './slide';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, useReducedMotion } from 'react-native-reanimated';
-import { View, Text, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, KeyboardAvoidingView, ScrollView, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, HelpCircle, X, AlertCircle } from 'lucide-react-native';
 import { PERSONAL_CHAPTERS, type PersonalStepDef } from 'core';
@@ -54,7 +54,7 @@ export function PersonalStepShell({
     const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: slideX ? slideX.value : 0 }] }));
 
     return (
-        <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top + 8 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top + 8 }]} behavior="padding">
             <View style={styles.header}>
                 {onBack ? (
                     <Pressable onPress={onBack} disabled={busy} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.circleBtn}>

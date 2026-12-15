@@ -5,9 +5,10 @@ import { CheckCircle2, Circle, ShieldCheck } from 'lucide-react-native';
 import { momoCaptureService, formatKwacha } from 'core';
 import { PersonalStepShell } from './PersonalStepShell';
 import type { StepContext } from './stepContext';
+import { AndroidCaptureGuide, type AndroidGuideKind } from './AndroidCaptureGuide';
 import {
     androidCaptureAvailable, iosIntentAvailable, iosCaptureAvailable, getAndroidStatus, getIosStatus, setAndroidSources,
-    requestSmsPermission, openNotificationAccessSettings, connectIphone, isIosShortcutSetUp,
+    connectIphone, isIosShortcutSetUp,
     importFirstTime, smsReadingInBuild, FIRST_IMPORT_COUNT, type OpeningBalance,
 } from '../../../lib/momoCapture';
 import { colors, fonts, radius } from '../../../theme/tokens';
@@ -35,6 +36,8 @@ export function useCaptureSetup(preview: boolean) {
     const [autoPost, setAutoPost] = useState(false);
     const [imported, setImported] = useState<number | null>(null);
     const [balances, setBalances] = useState<OpeningBalance[]>([]);
+    // Android: the guided walkthrough for the switches that live in system settings.
+    const [guide, setGuide] = useState<AndroidGuideKind | null>(null);
 
     const reread = useCallback(() => {
         if (preview) return;
@@ -44,6 +47,13 @@ export function useCaptureSetup(preview: boolean) {
     }, [preview]);
 
     useEffect(() => { reread(); }, [reread]);
+
+    // Notification access was switched on in Settings but capture was never configured (the person did it by hand, or
+    // an earlier try stopped half way): finish it, so "done" on screen means messages really are being read.
+    useEffect(() => {
+        if (preview || Platform.OS !== 'android' || !android?.notificationAccess || android.notificationsEnabled) return;
+        void setAndroidSources({ notifications: true, sms: !!android.smsPermission && android.smsEnabled }).then(reread).catch(() => undefined);
+    }, [preview, android, reread]);
 
     // Coming back from Settings / Shortcuts: read the real state again.
     useEffect(() => {
@@ -61,17 +71,8 @@ export function useCaptureSetup(preview: boolean) {
         try { await fn(); } catch (e: any) { setErr(e?.message || 'Something went wrong. Try again.'); } finally { setBusy(false); reread(); }
     };
 
-    const androidNotifications = () => act(async () => {
-        if (preview) { setPreviewOn(true); return; }
-        await setAndroidSources({ notifications: true, sms: !!android?.smsPermission });
-        openNotificationAccessSettings();
-    });
-    const androidSms = () => act(async () => {
-        if (preview) { setPreviewOn(true); return; }
-        const r = await requestSmsPermission();
-        if (r === 'granted') await setAndroidSources({ notifications: !!android?.notificationAccess, sms: true });
-        else if (r === 'blocked') setErr('SMS access is off for MoneyWise. Turn it on in Settings → Apps → MoneyWise → Permissions, or use notifications instead.');
-    });
+    const androidNotifications = () => { if (preview) { setPreviewOn(true); return; } setGuide('notifications'); };
+    const androidSms = () => { if (preview) { setPreviewOn(true); return; } setGuide('sms'); };
     // Past messages: only offered once both notification access and SMS access are on (the button stays disabled until then).
     const bothOn = !!android?.notificationAccess && !!android?.smsPermission;
     const importPast = () => act(async () => {
@@ -103,7 +104,7 @@ export function useCaptureSetup(preview: boolean) {
                 <Text style={styles.muted}>This version of the app can’t capture messages yet. Update MoneyWise, then turn this on from Settings.</Text>
             ) : Platform.OS === 'android' && !preview ? (
                 <View style={{ gap: 12, marginTop: 20 }}>
-                    <Item done={!!android?.notificationAccess} title="Read money notifications" body="Works with any SMS app. You’ll switch MoneyWise on in Android settings, then come back here." action="Turn on" onPress={androidNotifications} busy={busy} />
+                    <Item done={!!android?.notificationAccess} title="Read money notifications" body="Works with any SMS app. We’ll show you where to switch it on in Android settings." action="Show me" onPress={androidNotifications} busy={busy} />
                     <Item done={!!android?.smsPermission} title="Read money SMS" body="Also catches messages that arrive while notifications are muted." action="Allow" onPress={androidSms} busy={busy} />
                     {smsReadingInBuild && (
                         <Item
@@ -143,6 +144,8 @@ export function useCaptureSetup(preview: boolean) {
                     )}
                 </View>
             )}
+
+            <AndroidCaptureGuide visible={guide !== null} kind={guide ?? 'notifications'} onClose={() => { setGuide(null); reread(); }} onChanged={reread} />
 
             {connected && (
                 <View style={styles.autoRow}>

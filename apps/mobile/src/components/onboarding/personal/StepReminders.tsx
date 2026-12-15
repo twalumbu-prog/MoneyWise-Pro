@@ -20,12 +20,18 @@ export function StepReminders({ ctx }: { ctx: StepContext }) {
     const router = useRouter();
     const lock = useAppLock();
     const [notif, setNotif] = useState<'granted' | 'denied' | 'undetermined' | null>(null);
+    // false once Android/iOS has refused to ask again: only then does Settings have to be opened.
+    const [canAsk, setCanAsk] = useState(true);
     const [busy, setBusy] = useState(false);
     const [previewLock, setPreviewLock] = useState(false);
 
     const read = useCallback(async () => {
         if (ctx.preview) { setNotif((n) => n ?? 'undetermined'); return; }
-        try { setNotif((await Notifications.getPermissionsAsync()).status as any); } catch { setNotif('undetermined'); }
+        try {
+            const p = await Notifications.getPermissionsAsync();
+            setNotif(p.status as any);
+            setCanAsk(p.canAskAgain !== false);
+        } catch { setNotif('undetermined'); }
         void lock.refresh().catch(() => undefined);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ctx.preview]);
@@ -36,7 +42,8 @@ export function StepReminders({ ctx }: { ctx: StepContext }) {
     }, [read]);
 
     const turnOnNotifications = async () => {
-        if (notif === 'denied') { void Linking.openSettings(); return; }
+        // Android 13+ reports "denied" before the first ask, so only a refusal that can't be asked again goes to Settings.
+        if (notif === 'denied' && !canAsk) { void Linking.openSettings(); return; }
         setBusy(true);
         try {
             if (ctx.preview) { setNotif('granted'); return; }
@@ -57,7 +64,7 @@ export function StepReminders({ ctx }: { ctx: StepContext }) {
                     title="Reminders"
                     body="A nudge before each bill is due, and when money comes in."
                     done={notif === 'granted'}
-                    action={notif === 'denied' ? 'Turn on in Settings' : 'Turn on'}
+                    action={notif === 'denied' && !canAsk ? 'Turn on in Settings' : 'Turn on'}
                     onPress={() => void turnOnNotifications()}
                     busy={busy || notif === null}
                 />

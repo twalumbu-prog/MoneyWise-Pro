@@ -82,8 +82,10 @@ function NotificationsFlow() {
                 'Android shows a warning about notification access. Tap Allow.',
                 'Come back here. We’ll check it worked.',
             ]} />
+            <Text style={styles.tip}>Switch greyed out, or it says “Restricted setting”? Tap Open app info, then ⋮ at the top right, then Allow restricted settings, and confirm. Then try again.</Text>
             {step === 'waiting' && <Text style={styles.waiting}>Waiting for access… switch MoneyWise Pro on, then come back.</Text>}
             <PrimaryButton loading={busy} onPress={() => { setStep('waiting'); openNotificationAccessSettings(); }}>Open settings</PrimaryButton>
+            <GhostButton onPress={openAppSettings}>Open app info</GhostButton>
             {step === 'waiting' && <GhostButton onPress={() => { void check().then((ok) => { if (!ok) Alert.alert('Not on yet', 'MoneyWise Pro isn’t switched on in Notification access yet.'); }); }}>I’ve switched it on</GhostButton>}
         </>
     );
@@ -157,7 +159,7 @@ function SmsFlow() {
             ]} />
             {step === 'blocked' ? (
                 <>
-                    <Steps items={['Tap Open app settings.', 'Go to Permissions → SMS.', 'Choose Allow, then come back here.']} />
+                    <Steps items={['Tap Open app settings.', 'If you see ⋮ at the top right, tap it and choose Allow restricted settings, then confirm.', 'Go to Permissions → SMS.', 'Choose Allow, then come back here.']} />
                     <PrimaryButton onPress={openAppSettings}>Open app settings</PrimaryButton>
                 </>
             ) : (
