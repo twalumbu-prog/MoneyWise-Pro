@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Tabs, Redirect, router } from 'expo-router';
-import { NativeTabs, Icon, Label, VectorIcon } from 'expo-router/unstable-native-tabs';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 import { takePendingPayLink } from '../../src/lib/pendingPayLink';
 import { TrendingUp, Menu, House } from 'lucide-react-native';
 import { isRequestorRole, onboardingService } from 'core';
@@ -57,30 +56,30 @@ export default function TabsLayout() {
     // Admin of an organization with incomplete onboarding must complete the wizard first.
     if (needsOnboarding) return <Redirect href="/onboarding" />;
 
-    // iOS 26 and Android: the system's own tab bar (real Liquid Glass on iOS 26, Material 3 on Android). Older iOS and the web preview
-    // keep our floating frosted bar.
+    // iOS 26: the system's own tab bar (real Liquid Glass). Android, older iOS and the web preview
+    // use our floating bar.
     if (systemBar) {
         return (
             <NativeTabs minimizeBehavior="never" tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
                     <Label>Home</Label>
-                    <Icon sf={{ default: 'house', selected: 'house.fill' }} androidSrc={<VectorIcon family={MaterialIcons} name="home" />} />
+                    <Icon sf={{ default: 'house', selected: 'house.fill' }} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="wallet" hidden={isRequestor}>
                     <Label>Wallet</Label>
-                    <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} androidSrc={<VectorIcon family={MaterialIcons} name="account-balance-wallet" />} />
+                    <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="bi" hidden={isRequestor}>
                     <Label>Intelligence</Label>
-                    <Icon sf="sparkles" androidSrc={<VectorIcon family={MaterialIcons} name="auto-awesome" />} />
+                    <Icon sf="sparkles" />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="reporting">
                     <Label>Reporting</Label>
-                    <Icon sf="chart.line.uptrend.xyaxis" androidSrc={<VectorIcon family={MaterialIcons} name="trending-up" />} />
+                    <Icon sf="chart.line.uptrend.xyaxis" />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="menu">
                     <Label>Menu</Label>
-                    <Icon sf="line.3.horizontal" androidSrc={<VectorIcon family={MaterialIcons} name="menu" />} />
+                    <Icon sf="line.3.horizontal" />
                 </NativeTabs.Trigger>
             </NativeTabs>
         );

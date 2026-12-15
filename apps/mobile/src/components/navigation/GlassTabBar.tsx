@@ -8,21 +8,22 @@ import { colors } from '../../theme/tokens';
 import { hapticTick } from '../../lib/haptics';
 import { useJoinedBar } from './joinedBar';
 import { hasLiquidGlass } from '../../theme/platform';
+import { FLOATING_BAR } from './floatingBar';
 
-export const PILL_HEIGHT = 62;
-const SIDE = 14;
+export const PILL_HEIGHT = FLOATING_BAR.height;
+/** Room between the bar and the sides of the screen. On Android it lines up with the Assistant sheet on Home (GlassDock). */
+const SIDE = Platform.OS === 'android' ? FLOATING_BAR.side : 14;
 const PAD = 4;
 /** The selected tab's icon and label (the unselected ones stay the faint grey). */
 export const ACTIVE_TAB_COLOR = '#303030';
 const LENS_INSET = 5; // the active bubble sits inside the pill
 const LENS_RADIUS = 24;
-const GAP = 14;
+const GAP = FLOATING_BAR.minBottom;
 
 /** Space the floating bar covers at the bottom of a screen: add it to bottom padding so nothing hides behind it. */
 export function useTabBarSpace() {
     const insets = useSafeAreaInsets();
-    // Android's Material bar sits below the content, so nothing to leave. iOS 26's system bar floats over it (~70 + safe area).
-    if (Platform.OS === 'android') return 0;
+    // iOS 26's system bar floats over the content (~70 + safe area).
     if (hasLiquidGlass()) return Math.max(insets.bottom, 12) + 70;
     return PILL_HEIGHT + 4 + Math.max(insets.bottom, GAP);
 }
@@ -30,13 +31,13 @@ export function useTabBarSpace() {
 let liquid = false;
 try { liquid = Platform.OS === 'ios' && isLiquidGlassAvailable(); } catch { liquid = false; }
 
-/** Glass surface: Liquid Glass on iOS 26+, frosted blur on older iOS and web, translucent white on Android. */
+/** Glass surface: Liquid Glass on iOS 26+, frosted blur on older iOS and web, solid white on Android (no blur there, so see-through would be unreadable). */
 function Surface({ style, lens }: { style?: StyleProp<ViewStyle>; lens?: boolean }) {
     if (liquid) {
         return <GlassView glassEffectStyle={lens ? 'clear' : 'regular'} colorScheme="light" isInteractive={!!lens} tintColor={lens ? 'rgba(255,255,255,0.35)' : undefined} style={style} />;
     }
     if (Platform.OS === 'android') {
-        return <View style={[style, { backgroundColor: lens ? 'rgba(11,87,208,0.10)' : 'rgba(255,255,255,0.35)' }]} />;
+        return <View style={[style, { backgroundColor: lens ? 'rgba(11,27,58,0.07)' : '#FFFFFF' }]} />;
     }
     return (
         <View style={[style, { overflow: 'hidden' }]}>
@@ -104,7 +105,7 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
     if (focusedStyle?.display === 'none') return null;
     return (
         <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, GAP) }]} pointerEvents="box-none">
-            <View style={[styles.pill, joined && styles.pillJoined]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            <View style={[styles.pill, Platform.OS === 'android' && styles.pillAndroid, joined && styles.pillJoined]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
                 {!joined && (
                     <View style={styles.shadow} pointerEvents="none">
                         <Surface style={styles.fill} />
@@ -121,7 +122,8 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
                     {visible.map(({ route, index }) => {
                         const { options } = descriptors[route.key];
                         const focused = state.index === index;
-                        const color = focused ? ACTIVE_TAB_COLOR : colors.textFaint;
+                        // Android matches the iPhone bar: every tab is dark and the bubble marks the current one.
+                        const color = focused || Platform.OS === 'android' ? ACTIVE_TAB_COLOR : colors.textFaint;
                         const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : options.title ?? route.name;
                         return (
                             <Pressable
@@ -141,7 +143,8 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
                             >
                                 <Pop focused={focused}>
                                     {options.tabBarIcon?.({ focused, color, size: 24 })}
-                                    <Text numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>
+                                    {/* Android names only the current tab; the others are just their icon. */}
+                                    {(focused || Platform.OS !== 'android') && <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.label, { color }]}>{label}</Text>}
                                 </Pop>
                             </Pressable>
                         );
@@ -155,6 +158,8 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
 const styles = StyleSheet.create({
     wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SIDE, backgroundColor: 'transparent' },
     pill: { height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2 },
+    // The shadow is on the pill itself: on Android an elevated child would be drawn over the icons.
+    pillAndroid: { backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.08)', elevation: 8 },
     // Joined to the Assistant box above: one white card, square at the top so the two meet with only a hairline between.
     pillJoined: {
         backgroundColor: '#FFFFFF', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderWidth: 1, borderTopWidth: StyleSheet.hairlineWidth,
@@ -174,5 +179,5 @@ const styles = StyleSheet.create({
     lensFill: { flex: 1, borderRadius: LENS_RADIUS, overflow: 'hidden' },
     row: { flex: 1, flexDirection: 'row', paddingHorizontal: PAD },
     item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-    label: { fontSize: 11, fontWeight: '600' },
+    label: { fontSize: 10, fontWeight: '600' },
 });

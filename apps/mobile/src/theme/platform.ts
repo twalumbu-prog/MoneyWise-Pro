@@ -11,7 +11,7 @@ export function hasLiquidGlass(): boolean {
 }
 
 /**
- * Which tab bar is drawn: the system's own (iOS 26 Liquid Glass, Android Material) via NativeTabs, or our floating frosted bar
- * (older iOS, and the web preview).
+ * Which tab bar is drawn: the system's own (iOS 26 Liquid Glass) via NativeTabs, or our floating bar (Android, older iOS, and the
+ * web preview). Android's Material bar runs edge to edge and covered whatever Home floats at the bottom, so it isn't used.
  */
-export const useSystemTabBar = (): boolean => Platform.OS === 'android' || hasLiquidGlass();
+export const useSystemTabBar = (): boolean => hasLiquidGlass();

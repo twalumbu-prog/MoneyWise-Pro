@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, ScrollView, Pressable, StyleSheet, TextInput, KeyboardAvoidingView, RefreshControl,
+    View, Text, ScrollView, Pressable, StyleSheet, TextInput, KeyboardAvoidingView, Platform, RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
@@ -76,7 +76,7 @@ export function HomeScreen() {
     useGrowRequest(useCallback(() => setMode('grow'), []));
     const navigation = useNavigation();
     // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
-    const joined = !systemBar && mode === 'home';
+    const joined = !systemBar && Platform.OS !== 'android' && mode === 'home';
     useFocusEffect(useCallback(() => { setJoinedBar(joined); return () => setJoinedBar(false); }, [joined]));
     const { hasPlan: growHasPlan, openSettings: openGrowSettings } = useGrowSettings();
     // A blue dot on the toggle: Grow's figures have moved since it was last opened.
@@ -99,8 +99,8 @@ export function HomeScreen() {
         router.navigate('/bi');
     };
 
-    // iOS 26: a glass sheet of our own that reaches behind the system bar, so the two look like one piece.
-    const glass = hasLiquidGlass();
+    // iOS 26 and Android: a sheet of our own that reaches behind the tab bar, so the two look like one piece.
+    const dock = hasLiquidGlass() || Platform.OS === 'android';
     const assistantRow = (
         <>
         <TextInput
@@ -108,7 +108,7 @@ export function HomeScreen() {
             value={question}
             onChangeText={setQuestion}
             placeholder="Ask me to do anything"
-            placeholderTextColor={glass ? colors.textFaint : '#D6D3D1'}
+            placeholderTextColor={dock ? colors.textFaint : '#D6D3D1'}
             returnKeyType="send"
             onSubmitEditing={ask}
             accessibilityLabel="Ask the Assistant"
@@ -234,7 +234,7 @@ export function HomeScreen() {
                 {isPro ? <QuickActionsCard /> : <OtherServicesCard />}
             </ScrollView>
 
-            {!glass && (
+            {!dock && (
                 <View style={[styles.assistantWrap, joined ? styles.assistantWrapJoined : null, { bottom: joined ? barSpace - 4 : barSpace }]}>
                     <View style={[styles.assistant, joined && styles.assistantJoined]}>{assistantRow}</View>
                 </View>
@@ -244,13 +244,13 @@ export function HomeScreen() {
             </AnimatedTabContent>
 
             {/* The + and the bubble menu that grows out of it (Home only, not Grow) */}
-            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + 50} pro={isPro} />}
+            {mode === 'home' && <QuickAddMenu open={quickAddOpen} onOpenChange={setQuickAddOpen} bottom={barSpace + (Platform.OS === 'android' ? 64 : 50)} pro={isPro} />}
             <ReceiveMoneySheet visible={receiveOpen} onClose={() => setReceiveOpen(false)} />
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
             <DailyBrief name={myName} />
         </KeyboardAvoidingView>
         {/* Outside the sliding Home | Grow content: Liquid Glass doesn't draw inside a view that fades in. */}
-        {glass && mode === 'home' && !quickAddOpen && <GlassDock>{assistantRow}</GlassDock>}
+        {dock && mode === 'home' && !quickAddOpen && <GlassDock>{assistantRow}</GlassDock>}
         </View>
     );
 }
