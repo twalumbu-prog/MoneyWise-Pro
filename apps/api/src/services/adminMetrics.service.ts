@@ -166,7 +166,7 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
 
     // ── Who is in scope ────────────────────────────────────────────────────────────────
     const ofType = orgRows.filter((o) => Boolean(o.is_personal) === !isBusiness);
-    const excluded = ofType.filter((o) => /\b(demo|test|tester|app review)\b/i.test(o.name || ''));
+    const excluded = ofType.filter((o) => /\b(demo|test|tester|app\s*review|apple\s*review|apreview)\b/i.test(o.name || ''));
     const excludedIds = new Set(excluded.map((o) => o.id));
     const orgs = new Map(ofType.filter((o) => !excludedIds.has(o.id)).map((o) => [o.id as string, o]));
     const users = new Map(userRows.map((u) => [u.id as string, u]));
