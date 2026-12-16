@@ -127,7 +127,7 @@ export const Dashboard: React.FC = () => {
                             <Inbox size={16} className="text-[#006AFF]" /> Inbox
                             {attention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#006AFF] text-white text-[11px] flex items-center justify-center">{attention > 99 ? '99+' : attention}</span>}
                         </Link>
-                        <NewMenu canPost={canPost} onJournal={() => setJournalOpen(true)} />
+                        <NewMenu />
                     </div>
                 </div>
 

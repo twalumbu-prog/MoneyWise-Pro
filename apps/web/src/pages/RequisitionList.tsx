@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from '../components/Layout';
 import { useNavigate } from 'react-router-dom';
-import { FileText, History, XCircle, X, Users, TrendingUp, Banknote, Receipt } from 'lucide-react';
+import { FileText, History, XCircle, X, TrendingUp, Receipt } from 'lucide-react';
 import { requisitionService } from '../services/requisition.service';
 import { useAuth } from '../context/AuthContext';
 import { RequisitionInbox } from '../components/RequisitionInbox';
-import { InboxCard, NewMenuItem } from '../components/InboxCard';
+import { InboxCard } from '../components/InboxCard';
+import { NewMenu, type CreateKey } from '../components/dashboard/NewMenu';
 import { ChannelInboxBody, ChannelConnections } from './ChannelInbox';
 import RequisitionModal from '../components/requisitions/RequisitionModal';
 import { MobileRequisitionWizard } from '../components/requisitions/MobileRequisitionWizard';
@@ -18,7 +19,7 @@ import { DesktopRequisitionWorkspace } from '../components/requisitions/DesktopR
 import { DesktopStaffLoanWorkspace } from '../components/requisitions/DesktopStaffLoanWorkspace';
 import { DesktopSalaryAdvanceWorkspace } from '../components/requisitions/DesktopSalaryAdvanceWorkspace';
 import { DesktopPayrollWorkspace } from '../components/requisitions/DesktopPayrollWorkspace';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Search, Plus, Clock, CheckCircle2, Check, CheckCheck, AlertCircle, RotateCcw, ArrowUpDown, ListFilter, ShoppingBag } from 'lucide-react';
 import { Requisition as RequisitionType, REQUISITION_STATUS_CONFIG, getStatusConfig } from '../services/requisition.service';
 import { departmentService } from '../services/department.service';
@@ -283,6 +284,24 @@ export const RequisitionList: React.FC = () => {
     }, [searchParams]);
 
     const isRequestor = userRole === 'REQUESTOR';
+
+    // The New button's requests: the desktop workspace in place of the Inbox card, or the phone-width wizard.
+    const openCreate = (key: CreateKey) => {
+        const desktop = window.matchMedia('(min-width: 768px)').matches;
+        if (key === 'invest') setIsInvestWizardOpen(true);
+        else if (key === 'requisition') (desktop ? setIsDesktopRequisitionOpen : setIsRequisitionWizardOpen)(true);
+        else if (key === 'advance') (desktop ? setIsDesktopSalaryAdvanceOpen : setIsSalaryAdvanceWizardOpen)(true);
+        else if (key === 'loan') (desktop ? setIsDesktopStaffLoanOpen : setIsStaffLoanWizardOpen)(true);
+        else (desktop ? setIsDesktopPayrollOpen : setIsPayrollWizardOpen)(true);
+    };
+    // Chosen from the New button on another page (Home).
+    const location = useLocation();
+    useEffect(() => {
+        const key = (location.state as { create?: CreateKey } | null)?.create;
+        if (!key) return;
+        openCreate(key);
+        navigate(location.pathname + location.search, { replace: true, state: null });
+    }, [location.state]);
     const canReviewCaptures = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(userRole || '');
 
     // "New since last visit" glow — one tracker per tab so an unread inflow
@@ -513,70 +532,6 @@ export const RequisitionList: React.FC = () => {
         groupByDate(rows, r => r.date || r.created_at || new Date(), sortOrder)
             .map(g => ({ dateLabel: g.dateLabel, dateKey: g.dateKey, rows: g.items }));
 
-    // Desktop "New" dropdown — mirrors the mobile bottom sheet options.
-    const desktopNewMenuItems: NewMenuItem[] = [
-        {
-            label: 'New Requisition',
-            description: 'Office items, services, or equipment',
-            icon: FileText,
-            iconColor: '#1F1F1F',
-            onSelect: () => setIsDesktopRequisitionOpen(true),
-        },
-        {
-            label: 'New Salary Advance',
-            description: 'Quick funds from your next payroll',
-            icon: History,
-            iconColor: '#1F1F1F',
-            onSelect: () => setIsDesktopSalaryAdvanceOpen(true),
-        },
-        {
-            label: 'New Staff Loan',
-            description: 'Long-term loan with fixed 15% interest',
-            icon: Plus,
-            iconColor: '#1F1F1F',
-            onSelect: () => setIsDesktopStaffLoanOpen(true),
-        },
-        {
-            label: 'Invest',
-            description: 'Grow your money with our partners',
-            icon: TrendingUp,
-            iconColor: '#1F1F1F',
-            onSelect: () => setIsInvestWizardOpen(true),
-        },
-        ...(!isRequestor ? [{
-            label: 'New Payroll Requisition',
-            description: 'Batch processing via spreadsheet upload',
-            icon: Users,
-            iconColor: '#1F1F1F',
-            onSelect: () => setIsDesktopPayrollOpen(true),
-        }] : []),
-    ];
-
-    // Inflows "New Sale" dropdown: a cash sale (paid now) or a credit sale (invoice, paid later).
-    const desktopSaleMenuItems: NewMenuItem[] = [
-        {
-            label: 'Cash Sale',
-            description: 'Customer pays now — cash, mobile money or bank',
-            icon: Banknote,
-            iconColor: '#1E8E3E',
-            onSelect: () => navigate('/sales/new'),
-        },
-        {
-            label: 'Credit Sale',
-            description: 'Invoice the customer and collect payment later',
-            icon: Receipt,
-            iconColor: '#0B57D0',
-            onSelect: () => navigate('/sales/new?mode=credit'),
-        },
-        ...(userRole === 'ADMIN' ? [{
-            label: 'E-Invoice',
-            description: 'Create an invoice and share a short payment link',
-            icon: FileText,
-            iconColor: '#7C3AED',
-            onSelect: () => navigate('/sales/new?mode=link'),
-        }] : []),
-    ];
-
     return (
         <>
             <Layout noPadding={true} backgroundColor="bg-gray-50">
@@ -770,10 +725,7 @@ export const RequisitionList: React.FC = () => {
                             onModeChange={setInboxMode}
                             outflowCount={requisitions.length}
                             inflowCount={inflowTotalCount}
-                            showNew={inboxMode === 'outflows' || (inboxMode === 'inflows' && isCashHandler)}
-                            newLabel={inboxMode === 'inflows' ? 'New Sale' : 'New Request'}
-                            onNew={() => navigate(inboxMode === 'inflows' ? '/sales/new' : '/requisitions/new')}
-                            newMenuItems={inboxMode === 'outflows' ? desktopNewMenuItems : desktopSaleMenuItems}
+                            newButton={<NewMenu onCreate={openCreate} />}
                             showTabs={inboxMode === 'outflows'}
                             tabs={TABS}
                             activeTab={activeTab}

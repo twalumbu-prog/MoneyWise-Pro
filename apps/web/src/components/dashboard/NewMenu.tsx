@@ -1,19 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { JournalEntryModal } from '../accounting/JournalEntryModal';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Banknote, BookOpenCheck, ChevronDown, FileText, HandCoins, PencilLine, Plus, Receipt, SendHorizontal, ShoppingCart, Wallet } from 'lucide-react';
+import { Banknote, BookOpenCheck, FileText, HandCoins, Inbox, PencilLine, Plus, SendHorizontal, ShoppingCart, TrendingUp, Users, Wallet } from 'lucide-react';
 
 type Item = { label: string; hint: string; icon: React.ElementType; to?: string; onClick?: () => void; show?: boolean };
 
 const EASE_OUT: [number, number, number, number] = [0.215, 0.61, 0.355, 1];
 
+export type CreateKey = 'requisition' | 'advance' | 'loan' | 'payroll' | 'invest';
+
 /**
- * The "New" button on the business Home page: one place to start any kind of transaction. The menu moves like
- * Animate UI's Combobox: it scales up from the button, its rows follow one after another out of a blur, and one
- * highlight glides between them.
+ * The "New" button, the same wherever it appears (Home and every Inbox tab): one place to start any kind of
+ * transaction. The menu moves like Animate UI's Combobox: it scales up from the button, its rows follow one after
+ * another out of a blur, and one highlight glides between them.
+ *
+ * Requests open in the Inbox, where their forms live; the Inbox passes onCreate to open them where it is.
  */
-export const NewMenu: React.FC<{ canPost: boolean; onJournal: () => void }> = ({ canPost, onJournal }) => {
+export const NewMenu: React.FC<{ onCreate?: (key: CreateKey) => void }> = ({ onCreate }) => {
     const navigate = useNavigate();
+    const { userRole } = useAuth();
+    const isCashHandler = ['CASHIER', 'ACCOUNTANT', 'ADMIN'].includes(userRole || '');
+    const canPost = userRole === 'ACCOUNTANT' || userRole === 'ADMIN';
+    const [journalOpen, setJournalOpen] = useState(false);
+    const create = (key: CreateKey) => (onCreate ? onCreate(key) : navigate('/requisitions', { state: { create: key } }));
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
@@ -42,19 +53,21 @@ export const NewMenu: React.FC<{ canPost: boolean; onJournal: () => void }> = ({
 
     const groups: { title: string; items: Item[] }[] = [
         { title: 'Sales', items: [
-            { label: 'Cash sale', hint: 'Take a payment now', icon: ShoppingCart, to: '/sales/new' },
-            { label: 'Credit sale', hint: 'Invoice now, get paid later', icon: FileText, to: '/sales/new?mode=credit' },
-            { label: 'E-invoice', hint: 'Send a link the customer pays online', icon: SendHorizontal, to: '/sales/new?mode=link' },
+            { label: 'Cash sale', hint: 'Take a payment now', icon: ShoppingCart, to: '/sales/new', show: isCashHandler },
+            { label: 'Credit sale', hint: 'Invoice now, get paid later', icon: FileText, to: '/sales/new?mode=credit', show: isCashHandler },
+            { label: 'E-invoice', hint: 'Send a link the customer pays online', icon: SendHorizontal, to: '/sales/new?mode=link', show: userRole === 'ADMIN' },
         ] },
         { title: 'Money out', items: [
-            { label: 'Expense requisition', hint: 'Ask for funds', icon: Receipt, to: '/requisitions/new' },
-            { label: 'Expense', hint: 'Already paid from an outside account', icon: Banknote, to: '/manual-entry?direction=out' },
-            { label: 'Staff loan', hint: 'Recovered from payroll', icon: HandCoins, to: '/requisitions/new?type=LOAN' },
-            { label: 'Salary advance', hint: 'Pay part of a salary early', icon: Wallet, to: '/requisitions/new?type=ADVANCE' },
+            { label: 'Expense requisition', hint: 'Ask for funds', icon: Inbox, onClick: () => create('requisition') },
+            { label: 'Expense', hint: 'Already paid from an outside account', icon: Banknote, to: '/manual-entry?direction=out', show: isCashHandler },
+            { label: 'Salary advance', hint: 'Pay part of a salary early', icon: Wallet, onClick: () => create('advance') },
+            { label: 'Staff loan', hint: 'Recovered from payroll', icon: HandCoins, onClick: () => create('loan') },
+            { label: 'Payroll requisition', hint: 'Pay many people from a spreadsheet', icon: Users, onClick: () => create('payroll'), show: userRole !== 'REQUESTOR' },
+            { label: 'Invest', hint: 'Grow your money with our partners', icon: TrendingUp, onClick: () => create('invest') },
         ] },
         { title: 'Records', items: [
-            { label: 'Money received', hint: 'Paid into an outside account', icon: PencilLine, to: '/manual-entry' },
-            { label: 'Journal entry', hint: 'Post debits and credits', icon: BookOpenCheck, onClick: onJournal, show: canPost },
+            { label: 'Money received', hint: 'Paid into an outside account', icon: PencilLine, to: '/manual-entry', show: isCashHandler },
+            { label: 'Journal entry', hint: 'Post debits and credits', icon: BookOpenCheck, onClick: () => setJournalOpen(true), show: canPost },
         ] },
     ];
 
@@ -64,7 +77,7 @@ export const NewMenu: React.FC<{ canPost: boolean; onJournal: () => void }> = ({
         else navigate(item.to!);
     };
 
-    const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) }));
+    const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show !== false) })).filter((g) => g.items.length);
     // Rows (headings included) come in 33ms apart, closer together past ten of them.
     const count = shown.reduce((n, g) => n + g.items.length + 1, 0);
     const gap = 0.033 * Math.min(1, Math.sqrt(10 / count));
@@ -80,8 +93,8 @@ export const NewMenu: React.FC<{ canPost: boolean; onJournal: () => void }> = ({
 
     return (
         <div ref={root} className="relative" onKeyDown={arrows}>
-            <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#006AFF] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0059D8]">
-                <Plus size={16} /> New <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-8 items-center gap-2 rounded-lg bg-[#0B57D0] pl-4 pr-3 text-xs font-bold text-white transition-opacity hover:opacity-90">
+                New <Plus size={14} />
             </button>
             <AnimatePresence>
                 {open && (
@@ -124,6 +137,7 @@ export const NewMenu: React.FC<{ canPost: boolean; onJournal: () => void }> = ({
                     </motion.div>
                 )}
             </AnimatePresence>
+            {journalOpen && <JournalEntryModal isOpen onClose={() => setJournalOpen(false)} />}
         </div>
     );
 };

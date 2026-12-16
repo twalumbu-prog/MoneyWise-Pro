@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Search, RefreshCw, Plus, ArrowUpDown, ListFilter, CheckCheck, LucideIcon } from 'lucide-react';
+import React from 'react';
+import { Search, RefreshCw, ArrowUpDown, ListFilter, CheckCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { apiJson } from 'core';
 import { TabPillGroup } from './AnimatedTabs';
@@ -9,26 +9,14 @@ interface TabDef {
     value: string;
 }
 
-export interface NewMenuItem {
-    label: string;
-    description: string;
-    icon: LucideIcon;
-    iconColor: string;
-    onSelect: () => void;
-}
-
 interface InboxCardProps {
     mode: 'outflows' | 'inflows' | 'messages';
     onModeChange: (mode: 'outflows' | 'inflows' | 'messages') => void;
     outflowCount: number;
     inflowCount: number;
 
-    showNew: boolean;
-    newLabel: string;
-    onNew: () => void;
-    // When provided (non-empty), the New button opens a dropdown of these
-    // options instead of calling onNew directly.
-    newMenuItems?: NewMenuItem[];
+    /** The shared New button, at the right of the top row on every tab. */
+    newButton: React.ReactNode;
 
     showTabs: boolean;
     tabs: TabDef[];
@@ -71,10 +59,7 @@ export const InboxCard: React.FC<InboxCardProps> = ({
     onModeChange,
     outflowCount,
     inflowCount,
-    showNew,
-    newLabel,
-    onNew,
-    newMenuItems,
+    newButton,
     showTabs,
     tabs,
     activeTab,
@@ -95,19 +80,6 @@ export const InboxCard: React.FC<InboxCardProps> = ({
 }) => {
     // Customer orders that arrived (by email, Facebook or Instagram) since this person last opened Orders & messages.
     const unreadOrders = useQuery({ queryKey: ['channel-inbox', 'unread'], queryFn: () => apiJson<{ orders: number }>('/integrations/inbox/unread'), refetchInterval: 60_000, staleTime: 30_000, retry: false }).data?.orders ?? 0;
-    const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
-    const newMenuRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (newMenuRef.current && !newMenuRef.current.contains(event.target as Node)) {
-                setIsNewMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
     return (
         <div className="bg-white rounded-[20px] p-3.5 flex flex-col gap-3 md:border md:border-gray-200 md:flex-1">
             {/* Row 1: Inflows/Outflows toggle (with counts) + New */}
@@ -155,56 +127,10 @@ export const InboxCard: React.FC<InboxCardProps> = ({
                     ]}
                 />
 
-                {mode === 'messages' && rightContent}
-
-                {showNew && mode !== 'messages' && (
-                    newMenuItems && newMenuItems.length > 0 ? (
-                        <div className="relative" ref={newMenuRef} data-tour-target="new-request-btn">
-                            <button
-                                onClick={() => setIsNewMenuOpen(prev => !prev)}
-                                className="h-8 pl-4 pr-3 bg-[#0B57D0] md:bg-[#0B57D0] rounded-lg flex items-center gap-2 hover:opacity-90 transition-opacity"
-                            >
-                                <span className="text-white text-xs font-bold">{newLabel}</span>
-                                <Plus size={14} className="text-white" />
-                            </button>
-
-                            {isNewMenuOpen && (
-                                <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-72 bg-white rounded-2xl shadow-[0px_8px_24px_0px_rgba(17,24,39,0.12)] outline outline-1 outline-offset-[-1px] outline-[#E9EEF6] overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-                                    {newMenuItems.map((item) => {
-                                        const Icon = item.icon;
-                                        return (
-                                            <button
-                                                key={item.label}
-                                                onClick={() => { setIsNewMenuOpen(false); item.onSelect(); }}
-                                                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[#F8FAFD] transition-colors"
-                                            >
-                                                <div
-                                                    className="w-9 h-9 flex items-center justify-center flex-shrink-0"
-                                                    style={{ color: item.iconColor }}
-                                                >
-                                                    <Icon size={18} />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="text-xs font-bold text-[#1F1F1F] truncate">{item.label}</div>
-                                                    <div className="text-[11px] text-gray-400 truncate">{item.description}</div>
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        <button
-                            data-tour-target="new-request-btn"
-                            onClick={onNew}
-                            className="h-8 pl-4 pr-3 bg-[#0B57D0] md:bg-[#0B57D0] rounded-lg flex items-center gap-2 hover:opacity-90 transition-opacity"
-                        >
-                            <span className="text-white text-xs font-bold">{newLabel}</span>
-                            <Plus size={14} className="text-white" />
-                        </button>
-                    )
-                )}
+                <div className="flex items-center gap-2">
+                    {mode === 'messages' && rightContent}
+                    <div data-tour-target="new-request-btn">{newButton}</div>
+                </div>
             </div>
 
             {/* Row 2: status tab pills + search / sort / filter / refresh (the Orders & messages tab brings its own) */}
