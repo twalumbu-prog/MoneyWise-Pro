@@ -3,8 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     FilePlus2, Receipt, SendHorizontal, Landmark, BookOpenCheck, ShoppingCart, BarChart3, CalendarDays, Inbox, ChevronRight,
-    ArrowDownLeft, ArrowUpRight, Loader2, Scale,
-} from 'lucide-react';
+    ArrowDownLeft, ArrowUpRight, Loader2, Scale, TriangleAlert } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { cashbookService } from '../services/cashbook.service';
@@ -39,6 +38,18 @@ const WalletLogo: React.FC = () => (
 
 const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => <p className="text-sm text-gray-400 py-3">{children}</p>;
 
+/**
+ * A booked transaction still without a category (the phone app's rule, plus requisition payments, whose categories
+ * live on their line items). Neutralised duplicate rows and pending money are not counted.
+ */
+const needsCategory = (e: any) => {
+    if ((e.entry_type !== 'INFLOW' && e.entry_type !== 'EXPENSE') || e.status === 'PENDING') return false;
+    if (!Number(e.debit) && !Number(e.credit)) return false;
+    const lines = e.requisitions?.line_items as any[] | undefined;
+    if (lines?.length) return e.requisitions.status === 'COMPLETED' && lines.some(l => !l.accounts);
+    return e.status === 'UNACCOUNTED' || !e.account_id || e.accounts?.code === 'QB-SUSPENSE';
+};
+
 export const Dashboard: React.FC = () => {
     const { organizationId, organizationName, userName, userRole, notificationCounts } = useAuth();
     const navigate = useNavigate();
@@ -51,14 +62,26 @@ export const Dashboard: React.FC = () => {
     const portfolio = useQuery({ queryKey: ['home-dashboard', 'portfolio', organizationId], queryFn: () => investmentService.getPortfolio(), enabled, retry: false, staleTime: 60_000 });
     const schedules = useQuery({ queryKey: ['home-dashboard', 'schedules', organizationId], queryFn: () => scheduleService.getAll(), enabled, retry: false, staleTime: 60_000 });
 
-    // Accounts: MoneyWise wallets (main first) followed by linked external bank / mobile-money accounts.
+    // Accounts: MoneyWise wallets and linked external bank / mobile-money accounts together, the most money first.
     const accounts = useMemo(() => {
         const o: any = overview.data;
         if (!o) return [] as { id: string; name: string; balance: number; kind: 'WALLET' | 'EXTERNAL' }[];
-        const wallets = ((o.wallets ?? []) as any[]).map(w => ({ id: String(w.id), name: String(w.name ?? 'Wallet'), balance: Number(w.balance ?? 0), isMain: !!w.is_main, kind: 'WALLET' as const }))
-            .sort((a, b) => Number(b.isMain) - Number(a.isMain));
+        const wallets = ((o.wallets ?? []) as any[]).map(w => ({ id: String(w.id), name: String(w.name ?? 'Wallet'), balance: Number(w.balance ?? 0), isMain: !!w.is_main, kind: 'WALLET' as const }));
         const ext = ((o.additionalExternalAccounts ?? []) as any[]).map(a => ({ id: String(a.id), name: String(a.name), balance: Number(o.externalBalances?.[a.id] ?? 0), kind: 'EXTERNAL' as const, isMain: false }));
-        return [...wallets, ...ext];
+        return [...wallets, ...ext].sort((a, b) => b.balance - a.balance);
+    }, [overview.data]);
+
+    // Transactions waiting for a category, per account: drives the warning triangle on the Accounts card.
+    const uncategorised = useMemo(() => {
+        const o: any = overview.data;
+        const mainId = String((o?.wallets ?? []).find((w: any) => w.is_main)?.id ?? '');
+        const by: Record<string, number> = {};
+        for (const e of (o?.entries ?? []) as any[]) {
+            if (!needsCategory(e)) continue;
+            const account = e.account_type === 'MONEYWISE_WALLET' ? String(e.wallet_id ?? mainId) : String(e.account_type ?? '');
+            if (account) by[account] = (by[account] ?? 0) + 1;
+        }
+        return by;
     }, [overview.data]);
 
     const recent = useMemo(() => {
@@ -130,7 +153,14 @@ export const Dashboard: React.FC = () => {
                                                 <li key={a.id}>
                                                     <Link to="/cashbook" className="flex items-center gap-3 py-2 rounded-xl hover:bg-[#F8FAFD] px-1 -mx-1">
                                                         <WalletLogo />
-                                                        <span className="flex-1 min-w-0 text-sm font-medium text-gray-900 truncate">{a.name}</span>
+                                                        <span className="flex-1 min-w-0 flex items-center gap-1.5">
+                                                            <span className="min-w-0 truncate text-sm font-medium text-gray-900">{a.name}</span>
+                                                            {uncategorised[a.id] > 0 && (
+                                                                <span role="img" className="shrink-0 text-red-500" title={`${uncategorised[a.id]} transaction${uncategorised[a.id] === 1 ? '' : 's'} without a category`} aria-label={`${uncategorised[a.id]} transactions without a category`}>
+                                                                    <TriangleAlert size={15} strokeWidth={2} />
+                                                                </span>
+                                                            )}
+                                                        </span>
                                                         <span className="text-sm font-semibold tabular-nums text-gray-900">{money(a.balance)}</span>
                                                     </Link>
                                                 </li>

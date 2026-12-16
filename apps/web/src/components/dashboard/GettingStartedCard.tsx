@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Zap } from 'lucide-react';
+import { ChevronRight, TriangleAlert, Zap } from 'lucide-react';
 import { CHECKLIST_ITEMS, type ChecklistKey, type GettingStarted } from 'core';
 
 /**
@@ -41,7 +41,7 @@ export const GettingStartedCard: React.FC<{
                 {next.map(({ key }) => (
                     <li key={key} className="flex flex-1 border-t border-gray-100">
                         <button type="button" onClick={() => onOpen(key)} className="group flex w-full items-center gap-3 rounded-lg py-2.5 text-left hover:bg-[#F8FAFD]">
-                            <span className="h-4 w-4 shrink-0 rounded-full border-2 border-gray-300" />
+                            <TriangleAlert size={15} strokeWidth={2} className="shrink-0 text-red-500" aria-label="Not done yet" />
                             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-900">{CHECKLIST_ITEMS[key].title}</span>
                             <ChevronRight className="h-4 w-4 shrink-0 text-gray-400 group-hover:text-gray-900" />
                         </button>
