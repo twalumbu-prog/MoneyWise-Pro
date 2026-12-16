@@ -440,7 +440,7 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     ]);
     if (isBusiness) {
         const companies = await companiesSection({
-            ...journey, userDays, orgDays, orgFeat, reportLoads: reports, featureName, health, momo, tcaps, txnTotal, suspenseIds, days14,
+            ...journey, userDays, orgDays, orgFeat, reportLoads: reports, featureName, health, momo, tcaps, txnTotal, suspenseIds, suspense, days14,
             ordered: [...orgList].sort((a, b) => rank(a) - rank(b) || acted(b) - acted(a) || nameOfOrg(a).localeCompare(nameOfOrg(b))),
         });
         sections.splice(sections.findIndex((x) => x.id === 'areas'), 0, companies);

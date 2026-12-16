@@ -22,6 +22,7 @@ export interface CompaniesContext extends JourneyContext {
     tcaps: Row[];
     txnTotal: Map<string, number>;
     suspenseIds: Map<string, Set<string>>;
+    suspense: Map<string, { lines: number; balance: number }>;
     days14: string[];
 }
 
@@ -51,7 +52,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             c.table('organizations', 'id, logo_url, tax_id, lenco_subaccount_id', ['id'], (q) => q.in('id', ids)),
             c.table('business_profiles', 'organization_id, phone, business_email, city', ['organization_id'], own),
             c.table('onboarding_progress', 'organization_id, flow, steps, status, updated_at', ['organization_id'], own),
-            c.table('accounts', 'organization_id, type', ['id'], own),
+            c.table('accounts', 'id, organization_id, type, name, code', ['id'], own),
             c.table('momo_capture_devices', 'organization_id, user_id, revoked_at', ['id'], own),
             c.table('email_connections', 'organization_id, status, last_synced_at', ['id'], own),
             c.table('messaging_connections', 'organization_id, platform, status, last_message_at', ['id'], own),
@@ -65,15 +66,36 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             c.table('payment_links', 'organization_id, amount, status, paid_at, created_at', ['id'], own),
             c.table('customers', 'organization_id, created_at', ['id'], own),
             c.table('products', 'organization_id, is_active', ['id'], own),
-            c.table('requisitions', 'organization_id, requestor_id, status, type, created_at', ['id'], own),
+            c.table('requisitions', 'id, organization_id, requestor_id, status, type, created_at', ['id'], own),
             c.table('payroll_runs', 'organization_id, status, period_label, employee_count, run_at, created_at', ['id'], own),
             c.table('budgets', 'organization_id', ['id'], own),
-            c.table('bank_statement_lines', 'organization_id, created_at', ['id'], own),
+            c.table('bank_statement_lines', 'id, organization_id, external_wallet_id, line_date, created_at', ['id'], own),
             c.table('integrations', 'organization_id, provider', ['id'], own),
             c.table('users', 'id, phone'),
         ]);
 
+    const [banks, recs, matches] = await Promise.all([
+        c.table('external_wallets', 'id, organization_id, name', ['id'], (q) => own(q).in('provider_type', ['BANK', 'MOBILE_MONEY'])),
+        c.table('bank_reconciliations', 'organization_id, external_wallet_id, statement_date, difference, matched, created_at', ['id'], own),
+        c.table('ledger_entry_statement_lines', 'organization_id, statement_line_id', ['id'], own),
+    ]);
+    // Waiting to be classified, by the app's own rule (classifyReward.service): no category, not accounted, or parked in
+    // Suspense. Expenses paid through a requisition are judged by their lines instead.
+    const holding = new Set(accounts.filter((a) => a.code === 'QB-SUSPENSE' || /suspense|uncategor|unclassif/i.test(a.name || '')).map((a) => a.id as string));
+    const noCategory = ['status.eq.UNACCOUNTED', 'account_id.is.null', ...(holding.size ? [`account_id.in.(${[...holding].join(',')})`] : [])].join(',');
+    const waitingEntries = await c.table('cashbook_entries', 'organization_id, debit, credit, date', ['id'], (q) =>
+        q.in('organization_id', ids).in('entry_type', ['INFLOW', 'EXPENSE']).neq('status', 'PENDING').is('requisition_id', null).or(noCategory));
+    const PAID = new Set(['DISBURSED', 'RECEIVED', 'CHANGE_SUBMITTED', 'COMPLETED']);
+    const paid = requisitions.filter((r) => PAID.has(r.status) && r.type === 'EXPENSE').map((r) => r.id as string);
+    const unfiled = new Set<string>();
+    for (let i = 0; i < paid.length; i += 150) {
+        for (const l of await c.table('line_items', 'requisition_id, account_id', ['id'], (q) => q.in('requisition_id', paid.slice(i, i + 150)))) {
+            if (!l.account_id || holding.has(l.account_id)) unfiled.add(l.requisition_id);
+        }
+    }
+
     const by = {
+        banks: group(banks), recs: group(recs), matches: group(matches), waiting: group(waitingEntries),
         org: new Map(orgs.map((o) => [o.id as string, o])), profile: new Map(profiles.map((p) => [p.organization_id as string, p])),
         onboarding: new Map(progress.map((p) => [p.organization_id as string, p])),
         accounts: group(accounts), devices: group(devices), gmail: group(gmails), social: group(socials), journals: group(journals), openings: group(openings),
@@ -135,6 +157,30 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         const payrollRecent = !!lastPayroll && daysAgo(lastPayroll.created_at) <= 45;
         const awaiting = by.reqs(o).filter((r) => r.status === 'PENDING_APPROVAL').length;
 
+        // ── Bank reconciliation ──
+        const bankAccounts = by.banks(o);
+        const lines = by.bank(o);
+        const matched = new Set(by.matches(o).map((m) => m.statement_line_id));
+        const matchedLines = lines.filter((l) => matched.has(l.id)).length;
+        const latest = bankAccounts.map((w) => by.recs(o).filter((r) => r.external_wallet_id === w.id)
+            .sort((a, b) => String(a.statement_date).localeCompare(String(b.statement_date)) || String(a.created_at).localeCompare(String(b.created_at))).pop());
+        const current = latest.filter((r) => r?.matched && daysAgo(r.statement_date) <= 45).length;
+        const out = latest.filter((r) => r && !r.matched);
+        const recon: { text: string; tone: Tone } = !bankAccounts.length ? { text: 'No bank account', tone: 'warn' }
+            : current === bankAccounts.length ? { text: 'Reconciled', tone: 'good' }
+                : out.length ? { text: `Out by ${money(out.reduce((n, r) => n + Math.abs(Number(r!.difference || 0)), 0))}`, tone: 'bad' }
+                    : current ? { text: `${current} of ${bankAccounts.length} reconciled`, tone: 'warn' }
+                        : lines.length ? { text: 'Not confirmed', tone: 'warn' } : { text: 'Not done', tone: 'bad' };
+        const reconciled = recon.text === 'Reconciled';
+
+        // ── Unclassified and Suspense ──
+        const waitingRows = by.waiting(o);
+        const waitingValue = waitingRows.reduce((n, x) => n + Math.abs(Number(x.debit || 0)) + Math.abs(Number(x.credit || 0)), 0);
+        const oldest = waitingRows.map((x) => String(x.date || '')).filter(Boolean).sort()[0];
+        const unfiledReqs = by.reqs(o).filter((r) => unfiled.has(r.id)).length;
+        const unclassified = waitingRows.length + unfiledReqs;
+        const inSuspense = c.suspense.get(o);
+
         // ── Books ──
         const journals30 = by.journals(o);
         const stuckIds = c.suspenseIds.get(o) ?? new Set<string>();
@@ -144,7 +190,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         const total = c.txnTotal.get(o) ?? 0;
         const reports = c.reportLoads.get(o) ?? 0;
 
-        const ready = journals30.length > 0 && classifiedShare >= 0.95 && !!openingAt;
+        const ready = journals30.length > 0 && classifiedShare >= 0.95 && !!openingAt && (!bankAccounts.length || reconciled);
         const statements: { text: string; tone: Tone } = ready ? { text: 'Ready', tone: 'good' }
             : journals30.length > 0 && classifiedShare >= 0.8 ? { text: 'Nearly', tone: 'warn' }
                 : { text: 'Not ready', tone: 'bad' };
@@ -160,6 +206,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             { label: 'Team using it', ok: members.length > 1 ? active30 >= 2 : active7 >= 1 },
             { label: 'Opening balances recorded', ok: !!openingAt },
             { label: 'Looked at reports (30 days)', ok: reports > 0 },
+            { label: 'Bank reconciled (last 45 days)', ok: reconciled },
         ];
         const score = signals.filter((s) => s.ok).length;
 
@@ -172,6 +219,9 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         else if (!lastRecord || daysAgo(lastRecord) > 14) block('No records in 2 weeks', 'Check that money is still being captured or entered.');
         if (broken) block('A connected source stopped working', 'Ask them to reconnect it.');
         if (journals30.length && classifiedShare < 0.8) block(`${stuck30} recent transactions unclassified`, `Walk them through classifying ${stuck30} transactions.`);
+        if (out.length) block('Bank balance does not agree', `Go through the bank reconciliation with them: ${recon.text.toLowerCase()}.`);
+        else if (bankAccounts.length && !reconciled) block('Bank not reconciled', 'Import the latest bank statement with them and check the closing balance.');
+        if (unclassified && classifiedShare >= 0.8) block(`${unclassified} waiting to be classified`, `Walk them through classifying ${unclassified} transactions.`);
         if (!sales) block('No sales recorded', 'Show them invoices, receipts and the store so sales land in the books.');
         if (!reqs30.length) block('Spending not going through requisitions', 'Set up one expense request and approval with them.');
         if (members.length > 1 && active30 < 2) block(`Only ${active30} of ${members.length} team members active`, 'Invite the rest of the team back and show them their part.');
@@ -180,6 +230,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         if (!openingAt) block('No opening balances', 'Record opening balances so the balance sheet is right.');
         if (waiting) block(`${waiting} extracted items waiting for review`, 'Show them where to approve captured transactions.');
         if (!reports) block('Never looks at reports', 'Send them their first profit and loss.');
+        if (!bankAccounts.length) block('No bank account added', 'Add their bank account so it can be reconciled.');
 
         const admins = members.filter(([, role]) => role === 'ADMIN');
         const contactPeople = (admins.length ? admins : members).slice(0, 3).map(([u]) => {
@@ -256,13 +307,39 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
                         : [item('Members', 'none', 'bad')],
                 },
                 {
+                    title: 'Bank reconciliation',
+                    items: [
+                        item('Status', recon.text, recon.tone),
+                        item('Bank and mobile accounts', bankAccounts.length),
+                        item('Statement lines imported', lines.length),
+                        item('Last statement imported', lines.length ? ago(newest(lines.map((l) => l.created_at))) : 'never'),
+                        item('Statements run up to', shortDay(newest(lines.map((l) => l.line_date)))),
+                        item('Lines matched to the books', lines.length ? `${Math.round((matchedLines / lines.length) * 100)}% (${matchedLines} of ${lines.length})` : '—', lines.length ? (matchedLines / lines.length >= 0.95 ? 'good' : 'warn') : undefined),
+                        ...bankAccounts.slice(0, 8).map((w, i) => {
+                            const r = latest[i];
+                            return item(w.name, !r ? 'no balance check' : `${r.matched ? 'agreed' : `out by ${money(Math.abs(Number(r.difference || 0)))}`} at ${shortDay(r.statement_date)}`, !r ? 'warn' : r.matched ? 'good' : 'bad');
+                        }),
+                    ],
+                },
+                {
+                    title: 'Unclassified and Suspense',
+                    items: [
+                        item('Transactions to classify', waitingRows.length, waitingRows.length ? 'warn' : 'good'),
+                        item('Their value', money(waitingValue)),
+                        item('Oldest one', oldest ? shortDay(oldest) : '—'),
+                        item('Paid expenses not classified', unfiledReqs, unfiledReqs ? 'warn' : 'good'),
+                        item('Transactions in Suspense', stuckIds.size, stuckIds.size ? 'warn' : 'good'),
+                        item('Lines in Suspense', inSuspense?.lines ?? 0),
+                        item('Suspense balance', money(Math.abs(inSuspense?.balance ?? 0)), inSuspense?.balance ? 'warn' : 'good'),
+                    ],
+                },
+                {
                     title: 'Books and statements',
                     items: [
                         item('Financial statements', statements.text, statements.tone),
                         item('Recorded, last 30 days', journals30.length),
                         item('Classified, last 30 days', journals30.length ? `${Math.round(classifiedShare * 100)}% (${journals30.length - stuck30} of ${journals30.length})` : '—', classifiedShare >= 0.8 ? 'good' : 'warn'),
                         item('Classified, all time', total ? `${Math.round(((total - stuckIds.size) / total) * 100)}% (${total - stuckIds.size} of ${total})` : '—'),
-                        item('Stuck in Suspense', stuckIds.size, stuckIds.size ? 'warn' : 'good'),
                         item('Last record', ago(lastRecord)),
                         item('Report loads, 30 days', reports, reports ? 'good' : 'warn'),
                     ],
@@ -273,26 +350,26 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
 
         const lastAction = newest([...(c.orgDays.get(o) ?? [])]);
         const row: Cell[] = [
-            { text: c.orgs.get(o)?.name || o.slice(0, 8), sub: `since ${shortDay(c.orgs.get(o)!.created_at)}` }, c.health(o), `${score} of ${signals.length}`, statements,
+            { text: c.orgs.get(o)?.name || o.slice(0, 8), sub: `since ${shortDay(c.orgs.get(o)!.created_at)}` }, c.health(o), `${score} of ${signals.length}`, statements, recon, unclassified, stuckIds.size,
             blockers[0]?.short ?? '—', `${active7} of ${members.length}`, lastAction ? shortDay(`${lastAction}T00:00:00Z`) : '—',
             { strip: c.days14.map((d) => (c.orgDays.get(o)?.has(d) ? '#' : '.')).join('') }, [...(c.orgFeat.get(o)?.values() ?? [])].reduce((a, b) => a + b, 0),
         ];
         return {
             row, profile,
-            flags: { onboarded, tracking, gmail: gmailOn, social: socialOn.length > 0, sales: sales > 0, invoices: invoices30.length + receipts30.length > 0, reqs: reqs30.length > 0, payroll: payrollRecent, team: signals[7].ok, ready },
+            flags: { onboarded, tracking, gmail: gmailOn, social: socialOn.length > 0, sales: sales > 0, invoices: invoices30.length + receipts30.length > 0, reqs: reqs30.length > 0, payroll: payrollRecent, team: signals[7].ok, ready, reconciled, classified: !unclassified, clear: !stuckIds.size },
         };
     });
 
     const count = (label: string, flag: keyof (typeof rows)[number]['flags']) => pct(label, rows.filter((r) => r.flags[flag]).length, rows.length, 'companies');
     return {
         id: 'companies', title: 'Every company',
-        note: 'Click a company to see its profile. Success is how many of ten signals it meets. “Ready” statements need records in the last 30 days, 95%+ of them classified and opening balances. Actions do not count report loads.',
+        note: 'Click a company to see its profile. Success is how many of eleven signals it meets. “Ready” statements need records in the last 30 days, 95%+ of them classified, opening balances and every bank account reconciled. Actions do not count report loads.',
         kpis: [
-            count('finished onboarding', 'onboarded'), count('statements ready', 'ready'), count('team using it', 'team'), count('recording sales', 'sales'),
+            count('finished onboarding', 'onboarded'), count('statements ready', 'ready'), count('banks reconciled', 'reconciled'), count('nothing left to classify', 'classified'), count('nothing in Suspense', 'clear'), count('team using it', 'team'), count('recording sales', 'sales'),
             count('invoices or receipts', 'invoices'), count('requisitions in use', 'reqs'), count('payroll in last 45 days', 'payroll'), count('auto capture tracking', 'tracking'),
             count('Gmail linked', 'gmail'), count('social media linked', 'social'),
         ],
-        columns: ['Company', 'Health', 'Success', 'Statements', 'Main thing holding them back', 'Team active (7d)', 'Last action', 'Last 14 days', 'Actions (30d)'],
+        columns: ['Company', 'Health', 'Success', 'Statements', 'Bank recon', 'Unclassified', 'Suspense', 'Main thing holding them back', 'Team active (7d)', 'Last action', 'Last 14 days', 'Actions (30d)'],
         rows: rows.map((r) => r.row),
         profiles: rows.map((r) => r.profile),
     };
