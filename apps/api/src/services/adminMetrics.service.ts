@@ -7,6 +7,7 @@
 import { supabase } from '../lib/supabase';
 import { FEATURE_LABELS } from '../lib/usageTracking';
 import { posthogRows } from './posthogQuery.service';
+import { companiesSection } from './adminMetrics.companies';
 import { peopleSection } from './adminMetrics.people';
 import { growthSection, investingSection, onboardingSections, pct, savingsSection, type JourneyContext } from './adminMetrics.journey';
 
@@ -273,19 +274,6 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
     // ── 2. Companies / people ──────────────────────────────────────────────────────────
     const ordered = [...orgList].sort((a, b) => (isBusiness ? rank(a) - rank(b) : 0) || acted(b) - acted(a) || nameOfOrg(a).localeCompare(nameOfOrg(b)));
     if (isBusiness) {
-        sections.push({
-            id: 'companies', title: 'Every company',
-            note: 'Actions are things people did, not counting report loads. Health, jobs, transactions and classified come from the daily health check.',
-            columns: ['Company', 'Health', 'Team', 'People (7d)', 'Last action', 'Last 14 days', 'Platforms', 'Actions (30d)', 'Report loads', 'Jobs (of 5)', 'Txns (30d)', 'Classified %', 'Suspense lines'],
-            rows: ordered.map((o) => {
-                const week = new Set<string>();
-                for (const [uid] of members.get(o) ?? []) if ([...(userDays.get(`${o}|${uid}`) ?? [])].some((d) => days7.has(d))) week.add(uid);
-                return [
-                    { text: nameOfOrg(o), sub: `since ${shortDay(lusakaDay(orgs.get(o)!.created_at))}` }, health(o), members.get(o)?.size ?? 0, week.size, lastText(o),
-                    strip(orgDays.get(o)), platText(orgPlat.get(o)), acted(o), reports.n(o), val(snap.get(o)?.jobs), val(snap.get(o)?.txns), val(snap.get(o)?.classified), suspense.get(o)?.lines ?? 0,
-                ];
-            }),
-        });
         const areas = AREAS.filter(([a]) => orgList.some((o) => orgArea.get(o)?.n(a)));
         sections.push({
             id: 'areas', title: 'What each company uses (actions, 30 days)', heat: true, empty: 'No actions in the last 30 days.',
@@ -450,6 +438,13 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
             flowRows: creditStarter(flowRows).map(([org, d, flow, event, failure, platform, count, who]) => [who, org, d, flow, event, failure, platform, count]),
         }),
     ]);
+    if (isBusiness) {
+        const companies = await companiesSection({
+            ...journey, userDays, orgDays, orgFeat, reportLoads: reports, featureName, health, momo, tcaps, txnTotal, suspenseIds, days14,
+            ordered: [...orgList].sort((a, b) => rank(a) - rank(b) || acted(b) - acted(a) || nameOfOrg(a).localeCompare(nameOfOrg(b))),
+        });
+        sections.splice(sections.findIndex((x) => x.id === 'areas'), 0, companies);
+    }
     // People sit right after "coming back" (and the company table, where there is one).
     const before = sections.findIndex((x) => x.id === (isBusiness ? 'quiet' : 'sources'));
     sections.splice(before, 0, people);
@@ -477,14 +472,8 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         pct(`${noun} with anything in Suspense`, suspense.size, orgs.size),
     ];
     const flowKpis = [pct('money flows completed', completed, started, 'started'), pct('money flows failed', failed, started, 'started')];
-    const withHealth = orgList.filter((o) => snap.has(o)).length;
     const ratios: Record<string, Kpi[]> = {
         returning: [...activeUsers, pct('typical daily / monthly users', Math.round(dailyAverage * 10) / 10, seenPeople.size, 'monthly')],
-        companies: [
-            pct('companies active (7d)', active7.length, orgs.size), pct('companies active (30d)', active30.length, orgs.size),
-            pct('healthy or building', orgList.filter((o) => ['HEALTHY', 'BUILDING'].includes(snap.get(o)?.status)).length, withHealth, 'checked'),
-            num('people per company', orgs.size ? everyone.size / orgs.size : 0),
-        ],
         areas: [
             pct('companies using 3+ areas', orgList.filter((o) => AREAS.filter(([a]) => orgArea.get(o)?.n(a)).length >= 3).length, orgs.size),
             num('actions per active company', active30.length ? orgList.reduce((a, o) => a + acted(o), 0) / active30.length : 0),

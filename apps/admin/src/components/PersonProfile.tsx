@@ -1,7 +1,7 @@
 import { Check, X } from 'lucide-react';
 import { TONE, type Profile } from './MetricsView';
 
-/** One person's numbers: what is working, what is holding them back and what to say to them. */
+/** One person's or company's numbers: what is working, what is holding them back and what to say to them. */
 export function PersonProfile({ profile }: { profile: Profile }) {
     const max = Math.max(1, ...profile.features.map((f) => f.value));
     return (
