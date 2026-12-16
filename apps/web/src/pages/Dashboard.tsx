@@ -9,10 +9,9 @@ import { Layout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { cashbookService } from '../services/cashbook.service';
 import { scheduleService, ScheduledItem } from '../services/schedule.service';
-import { invoiceService } from '../services/invoice.service';
 import { investmentService, formatKwacha } from 'core';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
-import { GettingStartedCard } from '../components/dashboard/GettingStartedCard';
+import { FeatureCarousel } from '../components/dashboard/FeatureCarousel';
 
 const ACCOUNTING_ROLES = ['ACCOUNTANT', 'ADMIN', 'MANAGEMENT'];
 const money = (n: number) => formatKwacha(n);
@@ -33,17 +32,6 @@ const Card: React.FC<{ title: string; action?: { label: string; to: string }; ch
     </section>
 );
 
-const Stat: React.FC<{ label: string; value: string; sub?: string; loading?: boolean; to?: string }> = ({ label, value, sub, loading, to }) => {
-    const body = (
-        <div className="bg-white rounded-[20px] border border-[#E8EEF8] p-5 h-full hover:border-[#006AFF]/40 transition-colors">
-            <span className="text-xs font-medium text-gray-500">{label}</span>
-            <p className="mt-2 text-2xl font-bold text-gray-900 tabular-nums">{loading ? <span className="inline-block h-7 w-28 rounded bg-gray-100 animate-pulse" /> : value}</p>
-            {sub && <p className="mt-1 text-xs text-gray-500">{sub}</p>}
-        </div>
-    );
-    return to ? <Link to={to} className="block">{body}</Link> : body;
-};
-
 /** The MoneyWise mark on a soft tile — same as the Accounts card in the personal app (every wallet carries the MoneyWise logo). */
 const WalletLogo: React.FC = () => (
     <span className="w-8 h-8 rounded-[10px] bg-[#F0F7FF] flex items-center justify-center flex-shrink-0"><img src="/logo-mark.svg" alt="" className="h-[13px] w-auto" /></span>
@@ -62,7 +50,6 @@ export const Dashboard: React.FC = () => {
     const overview = useQuery({ queryKey: ['cashbook-overview', organizationId, 'home-dashboard'], queryFn: () => cashbookService.getOverview(), enabled, staleTime: 30_000 });
     const portfolio = useQuery({ queryKey: ['home-dashboard', 'portfolio', organizationId], queryFn: () => investmentService.getPortfolio(), enabled, retry: false, staleTime: 60_000 });
     const schedules = useQuery({ queryKey: ['home-dashboard', 'schedules', organizationId], queryFn: () => scheduleService.getAll(), enabled, retry: false, staleTime: 60_000 });
-    const invoices = useQuery({ queryKey: ['home-dashboard', 'invoices', organizationId], queryFn: () => invoiceService.list('ACTIVE'), enabled, retry: false, staleTime: 60_000 });
 
     // Accounts: MoneyWise wallets (main first) followed by linked external bank / mobile-money accounts.
     const accounts = useMemo(() => {
@@ -73,7 +60,6 @@ export const Dashboard: React.FC = () => {
         const ext = ((o.additionalExternalAccounts ?? []) as any[]).map(a => ({ id: String(a.id), name: String(a.name), balance: Number(o.externalBalances?.[a.id] ?? 0), kind: 'EXTERNAL' as const, isMain: false }));
         return [...wallets, ...ext];
     }, [overview.data]);
-    const totalCash = accounts.reduce((s, a) => s + a.balance, 0);
 
     const recent = useMemo(() => {
         const o: any = overview.data;
@@ -85,12 +71,7 @@ export const Dashboard: React.FC = () => {
     }, [overview.data]);
 
     const upcoming = useMemo(() => ((schedules.data ?? []) as ScheduledItem[]).filter(s => s.status === 'ACTIVE').sort((a, b) => a.next_due_date.localeCompare(b.next_due_date)), [schedules.data]);
-    const dueSoon = upcoming.filter(s => daysUntil(s.next_due_date) <= 30);
-    const dueSoonTotal = dueSoon.reduce((s, i) => s + Number(i.amount || 0), 0);
 
-    const owed = useMemo(() => (invoices.data ?? []).filter(i => i.status !== 'VOID' && i.status !== 'PAID'), [invoices.data]);
-    const owedTotal = owed.reduce((s, i) => s + Number(i.balance || 0), 0);
-    const overdue = owed.filter(i => i.is_overdue).length;
 
     const attention = (notificationCounts?.requisitions ?? 0) + (notificationCounts?.approvals ?? 0) + (notificationCounts?.disbursements ?? 0) + (notificationCounts?.vouchers ?? 0);
 
@@ -123,15 +104,7 @@ export const Dashboard: React.FC = () => {
                     </Link>
                 </div>
 
-                {userRole === 'ADMIN' && <GettingStartedCard />}
-
-                {/* Headline numbers */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-                    <Stat label="Cash & wallets" value={money(totalCash)} sub={`${accounts.length} account${accounts.length === 1 ? '' : 's'}`} loading={overview.isLoading} to="/cashbook" />
-                    <Stat label="Investments" value={money(portfolio.data?.totals.currentValue ?? 0)} sub={portfolio.data && portfolio.data.totals.invested > 0 ? `${portfolio.data.totals.gain >= 0 ? '+' : ''}${money(portfolio.data.totals.gain)} since invested` : 'Nothing invested yet'} loading={portfolio.isLoading} to="/invest" />
-                    <Stat label="Owed to you" value={money(owedTotal)} sub={invoices.isError ? 'Not available for your role' : `${owed.length} open invoice${owed.length === 1 ? '' : 's'}${overdue ? ` · ${overdue} overdue` : ''}`} loading={invoices.isLoading} to="/requisitions" />
-                    <Stat label="Due in 30 days" value={money(dueSoonTotal)} sub={schedules.isError ? 'Not available for your role' : `${dueSoon.length} scheduled item${dueSoon.length === 1 ? '' : 's'}`} loading={schedules.isLoading} to="/schedules" />
-                </div>
+                {userRole === 'ADMIN' && <FeatureCarousel businessName={organizationName || 'your business'} />}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
                     <div className="lg:col-span-2">
