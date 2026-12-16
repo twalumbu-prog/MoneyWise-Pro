@@ -96,7 +96,6 @@ export const Dashboard: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900">{greeting}{first ? `, ${first}` : ''}</h1>
-                        <p className="text-sm text-gray-500">{organizationName ? `Here’s where ${organizationName} stands today.` : 'Here’s where your business stands today.'}</p>
                     </div>
                     <Link to="/requisitions" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8EEF8] text-sm font-semibold text-gray-700 hover:border-[#006AFF]/50">
                         <Inbox size={16} className="text-[#006AFF]" /> Inbox
