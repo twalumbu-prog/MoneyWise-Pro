@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CHECKLIST_ITEMS, answersFromSteps, onboardingService, orderedChecklist, type ChecklistKey } from 'core';
+import { CHECKLIST_ITEMS, answersFromSteps, apiJson, onboardingService, orderedChecklist, type ChecklistKey } from 'core';
+import { LogoBlocks } from './LogoBlocks';
 import { GettingStartedCard } from './GettingStartedCard';
 import { trackChecklistItemCompleted } from '../../lib/onboardingAnalytics';
 import { ShellFooterContext } from '../onboarding/ui';
@@ -30,6 +31,12 @@ const ART: Partial<Record<ChecklistKey, string>> = {
 
 const AUTO_MS = 7000;
 
+/** The card for Gmail and Meta: not a checklist item, so it has its own key and stays until both are connected. */
+type CardKey = ChecklistKey | 'channels';
+const CHANNELS = { title: 'Connect Gmail, WhatsApp and Meta', body: 'Bank alerts, receipts, customer orders and payment chats get recorded for you.' };
+type Connections = { gmail?: unknown; messaging?: { whatsapp?: unknown; facebook?: unknown; instagram?: unknown } };
+const titleOf = (k: CardKey) => (k === 'channels' ? CHANNELS.title : CHECKLIST_ITEMS[k].title);
+
 export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessName }) => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -40,7 +47,15 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
     const list = useMemo(() => (data?.show && data.facts
         ? orderedChecklist(answers, data.industries || [], data.facts as Partial<Record<ChecklistKey, boolean>>)
         : []), [data, answers]);
-    const cards = useMemo(() => list.filter((i) => !i.done).map((i) => i.key), [list]);
+    const connections = useQuery({ queryKey: ['integrations', 'overview', 'home'], queryFn: () => apiJson<Connections>('/integrations/overview'), staleTime: 60_000, retry: false });
+    const m = connections.data?.messaging;
+    const showChannels = !!connections.data && !(connections.data.gmail && (m?.whatsapp || m?.facebook || m?.instagram));
+    const todo = list.filter((i) => !i.done);
+    // The Gmail and Meta card leads, and stands in for the general "connect your money sources" card (same dialog).
+    const cards: CardKey[] = [
+        ...(showChannels ? ['channels' as const] : []),
+        ...todo.map((i) => i.key).filter((k) => !(showChannels && k === 'connect_source')),
+    ];
 
     // Report items that became done since this browser last looked.
     const reported = useRef(false);
@@ -77,6 +92,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
     const close = () => {
         setSetup(null);
         void queryClient.invalidateQueries({ queryKey: ['onboarding', 'getting-started'] });
+        void queryClient.invalidateQueries({ queryKey: ['integrations', 'overview', 'home'] });
     };
 
     const open = (k: ChecklistKey) => {
@@ -92,7 +108,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                 <section
                     aria-roledescription="carousel"
                     aria-label="Things you can do in MoneyWise"
-                    className="group/feature relative min-w-0 lg:col-span-2"
+                    className={`group/feature relative min-w-0 ${todo.length ? 'lg:col-span-2' : 'lg:col-span-3'}`}
                     onMouseEnter={() => setPaused(true)}
                     onMouseLeave={() => setPaused(false)}
                     onFocus={() => setPaused(true)}
@@ -104,7 +120,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                         className="flex h-full min-h-[232px] snap-x snap-mandatory overflow-x-auto rounded-[20px] bg-gradient-to-r from-[#001533] to-[#003580] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
                         {cards.map((k, i) => {
-                            const item = CHECKLIST_ITEMS[k];
+                            const item = k === 'channels' ? CHANNELS : CHECKLIST_ITEMS[k];
                             return (
                                 <div
                                     key={k}
@@ -115,12 +131,16 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                                     <div className="min-w-0 flex-1">
                                         <h2 className="font-advercase text-xl font-normal leading-tight text-white md:text-[26px]">{item.title}</h2>
                                         <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-200/80 md:text-[15px]">{item.body}</p>
-                                        <button type="button" tabIndex={i === index ? 0 : -1} onClick={() => open(k)}
-                                            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#041E49] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
-                                            {isSetup(k) ? 'Get started' : item.cta} <ArrowRight className="h-4 w-4" />
+                                        <button type="button" tabIndex={i === index ? 0 : -1} onClick={() => (k === 'channels' ? setSetup('connect_source') : open(k))}
+                                            className="mt-5 inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-bold text-[#041E49] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
+                                            {k === 'channels' || isSetup(k) ? 'Get started' : CHECKLIST_ITEMS[k].cta} <ArrowRight className="h-4 w-4" />
                                         </button>
                                     </div>
-                                    <img src={`/home/start-${ART[k] ?? 'learn'}.png`} alt="" className="hidden h-28 w-28 shrink-0 object-contain xl:h-36 xl:w-36 sm:block" />
+                                    {k === 'channels' ? (
+                                        <LogoBlocks className="hidden sm:block" />
+                                    ) : (
+                                        <img src={`/home/start-${ART[k] ?? 'learn'}.png`} alt="" className="hidden h-28 w-28 shrink-0 object-contain xl:h-36 xl:w-36 sm:block" />
+                                    )}
                                 </div>
                             );
                         })}
@@ -131,7 +151,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                             <button type="button" aria-label="Next" onClick={() => goTo(index + 1)} className="absolute right-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 transition-opacity hover:bg-white/25 focus-visible:opacity-100 group-hover/feature:opacity-100 md:flex"><ChevronRight className="h-5 w-5" /></button>
                             <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
                                 {cards.map((k, i) => (
-                                    <button key={k} type="button" aria-label={`Show ${CHECKLIST_ITEMS[k].title}`} aria-current={i === index} onClick={() => goTo(i)}
+                                    <button key={k} type="button" aria-label={`Show ${titleOf(k)}`} aria-current={i === index} onClick={() => goTo(i)}
                                         className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-white' : 'w-1.5 bg-white/35 hover:bg-white/60'}`} />
                                 ))}
                             </div>
@@ -139,9 +159,11 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                     )}
                 </section>
                 {/* Held to the height of the feature card beside it. */}
-                <div className="relative min-h-[232px]">
-                    <GettingStartedCard list={list} automation={data?.automation} onOpen={open} className="h-full lg:absolute lg:inset-0" />
-                </div>
+                {todo.length > 0 && (
+                    <div className="relative min-h-[232px]">
+                        <GettingStartedCard list={list} automation={data?.automation} onOpen={open} className="h-full lg:absolute lg:inset-0" />
+                    </div>
+                )}
                 </div>
             )}
 

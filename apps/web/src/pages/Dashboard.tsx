@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { cashbookService } from '../services/cashbook.service';
 import { scheduleService, ScheduledItem } from '../services/schedule.service';
 import { investmentService, formatKwacha } from 'core';
+import { NewMenu } from '../components/dashboard/NewMenu';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
 import { FeatureCarousel } from '../components/dashboard/FeatureCarousel';
 
@@ -25,7 +26,7 @@ const Card: React.FC<{ title: string; action?: { label: string; to: string }; ch
     <section className={`bg-white rounded-[20px] border border-[#E8EEF8] p-5 ${className}`}>
         <div className="flex items-center justify-between mb-4">
             <h2 className="text-[15px] font-bold text-gray-900">{title}</h2>
-            {action && <Link to={action.to} className="text-xs font-semibold text-[#006AFF] hover:text-[#0059D8] inline-flex items-center gap-0.5">{action.label}<ChevronRight size={14} /></Link>}
+            {action && <Link to={action.to} className="text-xs font-semibold text-[#111827] hover:text-black inline-flex items-center gap-0.5">{action.label}<ChevronRight size={14} /></Link>}
         </div>
         {children}
     </section>
@@ -120,10 +121,13 @@ export const Dashboard: React.FC = () => {
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900">{greeting}{first ? `, ${first}` : ''}</h1>
                     </div>
-                    <Link to="/requisitions" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8EEF8] text-sm font-semibold text-gray-700 hover:border-[#006AFF]/50">
-                        <Inbox size={16} className="text-[#006AFF]" /> Inbox
-                        {attention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#006AFF] text-white text-[11px] flex items-center justify-center">{attention > 99 ? '99+' : attention}</span>}
-                    </Link>
+                    <div className="ml-auto flex items-center gap-2">
+                        <Link to="/requisitions" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8EEF8] text-sm font-semibold text-gray-700 hover:border-[#006AFF]/50">
+                            <Inbox size={16} className="text-[#006AFF]" /> Inbox
+                            {attention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#006AFF] text-white text-[11px] flex items-center justify-center">{attention > 99 ? '99+' : attention}</span>}
+                        </Link>
+                        <NewMenu canPost={canPost} onJournal={() => setJournalOpen(true)} />
+                    </div>
                 </div>
 
                 {userRole === 'ADMIN' && <FeatureCarousel businessName={organizationName || 'your business'} />}
