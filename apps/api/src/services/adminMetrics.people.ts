@@ -66,6 +66,22 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
                   GROUP BY 1,2,3 LIMIT 50000`),
         ]);
 
+    // Friends (Personal only): the other people in an active link with any of this person's accounts, as in the app.
+    const friendCount = new Map<string, number>();
+    if (!c.isBusiness) {
+        const [couples, linked] = await Promise.all([
+            c.table('couple_members', 'couple_id, user_id, couples!inner(status)', ['couple_id', 'user_id'], (q) => q.eq('couples.status', 'ACTIVE')),
+            c.table('linked_accounts', 'user_id, person_id', ['user_id']),
+        ]);
+        const links = new Map(linked.map((l) => [l.user_id as string, l.person_id as string]));
+        const personOf = (id: string) => links.get(id) ?? id;
+        const members = new Map<string, string[]>();
+        for (const m of couples) (members.get(m.couple_id) ?? members.set(m.couple_id, []).get(m.couple_id)!).push(personOf(m.user_id));
+        const friends = new Map<string, Set<string>>();
+        for (const list of members.values()) for (const a of list) for (const b of list) if (a !== b) (friends.get(a) ?? friends.set(a, new Set()).get(a)!).add(b);
+        for (const uid of c.users.keys()) friendCount.set(uid, friends.get(personOf(uid))?.size ?? 0);
+    }
+
     // Which cashbook entries are still in Suspense.
     const suspenseEntries = new Set<string>();
     for (const batch of chunked(chunked([...c.suspenseIds.values()].flatMap((s) => [...s]), 100), 8)) {
@@ -197,6 +213,8 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
         if (failedDeposits && !saved) block('Savings deposit failed', 'Help them complete a first savings deposit.');
         else if (hasSavings && !saved && !deposits.some((x) => x.status === 'CONFIRMED')) block('Savings set up, never funded', 'Suggest a small first deposit towards their goal.');
         if (triedInvesting && !invested) block('Investment started, not completed', 'Follow up on their unfinished investment.');
+        const friendsHeld = friendCount.get(uid) ?? 0;
+        if (!c.isBusiness && !friendsHeld) block('No friends connected', 'Ask them to invite a friend, so they can see each other on the leaderboard.');
         if (!notifications.length) block('No notifications', 'Reach them by email or WhatsApp; push will not arrive.');
 
         const signals = [
@@ -206,6 +224,7 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
             { label: 'Auto capture tracking', ok: tracking },
             { label: '80%+ classified', ok: own.length > 0 && classified(own) >= own.length * 0.8 },
             { label: 'Saving, investing, budgeting or bills', ok: saved > 0 || invested > 0 || bills > 0 || budgetCount > 0 },
+            ...(c.isBusiness ? [] : [{ label: 'Friends connected', ok: friendsHeld > 0 }]),
         ];
         const score = signals.filter((s) => s.ok).length;
 
@@ -252,6 +271,7 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
                         item('Weeks used, last 4', `${weeks.filter(Boolean).length} of 4`),
                         item('App opens, last 30 days', opens),
                         item('Uses', [...(c.userPlat.get(key) ?? [])].filter((p) => p !== 'n/a' && p !== 'api').sort().join(', ') || '—'),
+                        ...(c.isBusiness ? [] : [item('Friends connected', friendsHeld, friendsHeld ? 'good' : 'warn')]),
                         item('Notifications', notifications.length ? `on (${[...new Set(notifications.map((p) => p.platform))].join(', ')})` : 'off', notifications.length ? 'good' : 'warn'),
                     ],
                 },
@@ -304,7 +324,7 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
 
         return {
             sort: last ?? '',
-            flags: { tracking, captureSetUp, onboarded, classified: signals[4].ok },
+            flags: { tracking, captureSetUp, onboarded, classified: signals[4].ok, friends: friendsHeld > 0 },
             profile,
             row: [
                 { text: name, sub: c.isBusiness ? orgName : user.email || '' }, status, `${score} of ${signals.length}`, blockers[0]?.short ?? '—', last ? shortDay(last) : '—',
@@ -317,12 +337,13 @@ export async function peopleSection(c: PeopleContext): Promise<Section> {
     const count = (flag: string) => rows.filter((r) => r.flags[flag]).length;
     return {
         id: 'people', title: 'People', empty: 'Nobody registered yet.',
-        note: `Click a person to see their profile. Success is how many of six signals they meet. App activity is tracked from mid-November 2026, over the last 90 days.${c.isBusiness ? ' Someone in two companies appears once for each.' : ''}`,
+        note: `Click a person to see their profile. Success is how many of ${c.isBusiness ? 'six' : 'seven'} signals they meet. App activity is tracked from mid-November 2026, over the last 90 days.${c.isBusiness ? ' Someone in two companies appears once for each.' : ''}`,
         kpis: [
             pct('auto capture tracking', count('tracking'), rows.length, 'people'),
             pct('capture never set up', rows.length - count('captureSetUp'), rows.length, 'people'),
             pct('finished onboarding', count('onboarded'), rows.length, 'people'),
             pct('80%+ classified', count('classified'), rows.length, 'people'),
+            ...(c.isBusiness ? [] : [pct('have a friend connected', count('friends'), rows.length, 'people')]),
         ],
         columns: ['Person', 'Status', 'Success', 'Main thing holding them back', 'Last seen', 'Last 14 days', 'Actions (30d)'],
         rows: rows.map((r) => r.row),
