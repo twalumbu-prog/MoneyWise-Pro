@@ -110,13 +110,13 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                                     key={k}
                                     aria-roledescription="slide"
                                     aria-label={`${i + 1} of ${cards.length}`}
-                                    className="flex w-full shrink-0 snap-center items-center gap-6 bg-gradient-to-br from-[#0A0F1E] via-[#10204A] to-[#1A3A8F] px-6 pb-11 pt-7 md:px-14"
+                                    className="flex w-full shrink-0 snap-center items-center gap-6 bg-gradient-to-r from-[#001533] to-[#003580] px-6 pb-11 pt-7 md:px-14"
                                 >
                                     <div className="min-w-0 flex-1">
                                         <h2 className="text-xl font-bold leading-tight text-white md:text-[26px]">{item.title}</h2>
                                         <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-200/80 md:text-[15px]">{item.body}</p>
                                         <button type="button" tabIndex={i === index ? 0 : -1} onClick={() => open(k)}
-                                            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#0A0F1E] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
+                                            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#041E49] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
                                             {isSetup(k) ? 'Get started' : item.cta} <ArrowRight className="h-4 w-4" />
                                         </button>
                                     </div>
