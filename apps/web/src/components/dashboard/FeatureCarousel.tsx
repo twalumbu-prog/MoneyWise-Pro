@@ -92,7 +92,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                 <section
                     aria-roledescription="carousel"
                     aria-label="Things you can do in MoneyWise"
-                    className="relative min-w-0 lg:col-span-2"
+                    className="group/feature relative min-w-0 lg:col-span-2"
                     onMouseEnter={() => setPaused(true)}
                     onMouseLeave={() => setPaused(false)}
                     onFocus={() => setPaused(true)}
@@ -101,7 +101,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                     <div
                         ref={track}
                         onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-                        className="flex h-full min-h-[232px] snap-x snap-mandatory overflow-x-auto rounded-[20px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                        className="flex h-full min-h-[232px] snap-x snap-mandatory overflow-x-auto rounded-[20px] bg-gradient-to-r from-[#001533] to-[#003580] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
                         {cards.map((k, i) => {
                             const item = CHECKLIST_ITEMS[k];
@@ -110,10 +110,10 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                                     key={k}
                                     aria-roledescription="slide"
                                     aria-label={`${i + 1} of ${cards.length}`}
-                                    className="flex w-full shrink-0 snap-center items-center gap-6 bg-gradient-to-r from-[#001533] to-[#003580] px-6 pb-11 pt-7 md:px-14"
+                                    className="flex w-full shrink-0 snap-center items-center gap-6 px-6 pb-11 pt-7 md:px-14"
                                 >
                                     <div className="min-w-0 flex-1">
-                                        <h2 className="text-xl font-bold leading-tight text-white md:text-[26px]">{item.title}</h2>
+                                        <h2 className="font-advercase text-xl font-normal leading-tight text-white md:text-[26px]">{item.title}</h2>
                                         <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-200/80 md:text-[15px]">{item.body}</p>
                                         <button type="button" tabIndex={i === index ? 0 : -1} onClick={() => open(k)}
                                             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#041E49] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
@@ -127,8 +127,8 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                     </div>
                     {cards.length > 1 && (
                         <>
-                            <button type="button" aria-label="Previous" onClick={() => goTo(index - 1)} className="absolute left-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/25 md:flex"><ChevronLeft className="h-5 w-5" /></button>
-                            <button type="button" aria-label="Next" onClick={() => goTo(index + 1)} className="absolute right-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/25 md:flex"><ChevronRight className="h-5 w-5" /></button>
+                            <button type="button" aria-label="Previous" onClick={() => goTo(index - 1)} className="absolute left-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 transition-opacity hover:bg-white/25 focus-visible:opacity-100 group-hover/feature:opacity-100 md:flex"><ChevronLeft className="h-5 w-5" /></button>
+                            <button type="button" aria-label="Next" onClick={() => goTo(index + 1)} className="absolute right-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 transition-opacity hover:bg-white/25 focus-visible:opacity-100 group-hover/feature:opacity-100 md:flex"><ChevronRight className="h-5 w-5" /></button>
                             <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
                                 {cards.map((k, i) => (
                                     <button key={k} type="button" aria-label={`Show ${CHECKLIST_ITEMS[k].title}`} aria-current={i === index} onClick={() => goTo(i)}
