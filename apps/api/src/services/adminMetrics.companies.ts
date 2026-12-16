@@ -19,6 +19,8 @@ export interface CompaniesContext extends JourneyContext {
     featureName: (f: string) => string;
     health: (org: string) => Cell;
     momo: Row[];
+    /** PostHog: [person, platform, last day] for everything sent by the phone app. */
+    appRows: any[][];
     tcaps: Row[];
     txnTotal: Map<string, number>;
     suspenseIds: Map<string, Set<string>>;
@@ -53,7 +55,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             c.table('business_profiles', 'organization_id, phone, business_email, city', ['organization_id'], own),
             c.table('onboarding_progress', 'organization_id, flow, steps, status, updated_at', ['organization_id'], own),
             c.table('accounts', 'id, organization_id, type, name, code', ['id'], own),
-            c.table('momo_capture_devices', 'organization_id, user_id, revoked_at', ['id'], own),
+            c.table('momo_capture_devices', 'organization_id, user_id, platform, last_seen_at, revoked_at', ['id'], own),
             c.table('email_connections', 'organization_id, status, last_synced_at', ['id'], own),
             c.table('messaging_connections', 'organization_id, platform, status, last_message_at', ['id'], own),
             c.table('journal_entries', 'id, organization_id, source_type, created_at', ['id'], recent('created_at')),
@@ -74,11 +76,29 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             c.table('users', 'id, phone'),
         ]);
 
-    const [banks, recs, matches] = await Promise.all([
+    const [banks, recs, matches, pushTokens] = await Promise.all([
         c.table('external_wallets', 'id, organization_id, name', ['id'], (q) => own(q).in('provider_type', ['BANK', 'MOBILE_MONEY'])),
         c.table('bank_reconciliations', 'organization_id, external_wallet_id, statement_date, difference, matched, created_at', ['id'], own),
         c.table('ledger_entry_statement_lines', 'organization_id, statement_line_id', ['id'], own),
+        c.table('push_tokens', 'user_id, platform, last_seen_at', ['id']),
     ]);
+    // Who has the phone app: they have opened it signed in (app events, a notification token or a capturing phone).
+    const apps = new Map<string, { on: Set<string>; last: string }>();
+    const installed = (user: string, platform: unknown, when: unknown) => {
+        const os = /ios|iphone|ipad/i.test(String(platform)) ? 'iPhone' : /android/i.test(String(platform)) ? 'Android' : null;
+        if (!user || !os) return;
+        const a = apps.get(user) ?? apps.set(user, { on: new Set<string>(), last: '' }).get(user)!;
+        a.on.add(os);
+        const day = when ? String(when).slice(0, 10) : '';
+        if (day > a.last) a.last = day;
+    };
+    for (const [user, platform, last] of c.appRows) installed(user, platform, last);
+    for (const t of pushTokens) installed(t.user_id, t.platform, t.last_seen_at);
+    for (const d of devices) installed(d.user_id, d.platform, d.last_seen_at);
+    // Accounts that sit in many companies are support staff; their phone says nothing about the company.
+    const companiesPerUser = new Map<string, number>();
+    for (const o of ids) for (const [u] of c.members.get(o) ?? []) companiesPerUser.set(u, (companiesPerUser.get(u) ?? 0) + 1);
+    const isSupport = (user: string) => (companiesPerUser.get(user) ?? 0) > 5;
     // Waiting to be classified, by the app's own rule (classifyReward.service): no category, not accounted, or parked in
     // Suspense. Expenses paid through a requisition are judged by their lines instead.
     const holding = new Set(accounts.filter((a) => a.code === 'QB-SUSPENSE' || /suspense|uncategor|unclassif/i.test(a.name || '')).map((a) => a.id as string));
@@ -114,6 +134,10 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         const lastSeenOf = (uid: string) => [...(c.userDays.get(`${o}|${uid}`) ?? [])].sort().pop() ?? null;
         const active7 = members.filter(([u]) => (lastSeenOf(u) ?? '') >= since(7)).length;
         const active30 = members.filter(([u]) => (lastSeenOf(u) ?? '') >= since(30)).length;
+
+        const staff = members.filter(([u]) => !isSupport(u));
+        const withApp = staff.filter(([u]) => apps.has(u));
+        const platforms = [...new Set(withApp.flatMap(([u]) => [...apps.get(u)!.on]))].sort().join(' and ');
 
         // ── Setup ──
         const ob = by.onboarding.get(o);
@@ -207,6 +231,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
             { label: 'Opening balances recorded', ok: !!openingAt },
             { label: 'Looked at reports (30 days)', ok: reports > 0 },
             { label: 'Bank reconciled (last 45 days)', ok: reconciled },
+            { label: 'Phone app downloaded', ok: withApp.length > 0 },
         ];
         const score = signals.filter((s) => s.ok).length;
 
@@ -232,6 +257,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         if (!reports) block('Never looks at reports', 'Send them their first profit and loss.');
         if (!bankAccounts.length) block('No bank account added', 'Add their bank account so it can be reconciled.');
 
+        if (!withApp.length) block('Nobody has the phone app', 'Send the admin the app download link and help them sign in.');
         const admins = members.filter(([, role]) => role === 'ADMIN');
         const contactPeople = (admins.length ? admins : members).slice(0, 3).map(([u]) => {
             const user = c.users.get(u) ?? {};
@@ -253,6 +279,7 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
                         yesNo('Business phone or email', !!(info?.phone || info?.business_email), 'added', 'missing'),
                         item('Income and expense accounts', incomeExpense, incomeExpense ? undefined : 'bad'),
                         yesNo('Opening balances', !!openingAt, `recorded ${shortDay(openingAt)}`, 'none'),
+                        item('Phone app', withApp.length ? `${withApp.length} of ${staff.length} people (${platforms})` : 'nobody has it', withApp.length ? 'good' : 'bad'),
                         item('QuickBooks', by.integrations(o).some((i) => /quickbooks/i.test(i.provider)) ? 'connected' : 'not connected'),
                     ],
                 },
@@ -301,8 +328,9 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
                     items: members.length
                         ? members.sort((a, b) => (lastSeenOf(b[0]) ?? '').localeCompare(lastSeenOf(a[0]) ?? '')).slice(0, 25).map(([u, role]) => {
                             const seen = lastSeenOf(u);
+                            const app = apps.get(u);
                             return item(`${c.users.get(u)?.name || c.users.get(u)?.email || u.slice(0, 8)}${role ? ` (${role.toLowerCase()})` : ''}`,
-                                seen ? ago(`${seen}T00:00:00Z`) : 'not in 30 days', !seen ? 'bad' : seen >= since(7) ? 'good' : 'warn');
+                                `${seen ? ago(`${seen}T00:00:00Z`) : 'not in 30 days'} · ${isSupport(u) ? 'support account' : app ? `${[...app.on].sort().join(' and ')} app` : 'no app'}`, !seen ? 'bad' : seen >= since(7) ? 'good' : 'warn');
                         })
                         : [item('Members', 'none', 'bad')],
                 },
@@ -356,16 +384,16 @@ export async function companiesSection(c: CompaniesContext): Promise<Section> {
         ];
         return {
             row, profile,
-            flags: { onboarded, tracking, gmail: gmailOn, social: socialOn.length > 0, sales: sales > 0, invoices: invoices30.length + receipts30.length > 0, reqs: reqs30.length > 0, payroll: payrollRecent, team: signals[7].ok, ready, reconciled, classified: !unclassified, clear: !stuckIds.size },
+            flags: { onboarded, tracking, gmail: gmailOn, social: socialOn.length > 0, sales: sales > 0, invoices: invoices30.length + receipts30.length > 0, reqs: reqs30.length > 0, payroll: payrollRecent, team: signals[7].ok, ready, reconciled, app: withApp.length > 0, classified: !unclassified, clear: !stuckIds.size },
         };
     });
 
     const count = (label: string, flag: keyof (typeof rows)[number]['flags']) => pct(label, rows.filter((r) => r.flags[flag]).length, rows.length, 'companies');
     return {
         id: 'companies', title: 'Every company',
-        note: 'Click a company to see its profile. Success is how many of eleven signals it meets. “Ready” statements need records in the last 30 days, 95%+ of them classified, opening balances and every bank account reconciled. Actions do not count report loads.',
+        note: 'Click a company to see its profile. Success is how many of twelve signals it meets. The phone app counts once someone has opened it signed in; accounts in more than five companies are treated as support and not counted. “Ready” statements need records in the last 30 days, 95%+ of them classified, opening balances and every bank account reconciled. Actions do not count report loads.',
         kpis: [
-            count('finished onboarding', 'onboarded'), count('statements ready', 'ready'), count('banks reconciled', 'reconciled'), count('nothing left to classify', 'classified'), count('nothing in Suspense', 'clear'), count('team using it', 'team'), count('recording sales', 'sales'),
+            count('finished onboarding', 'onboarded'), count('statements ready', 'ready'), count('phone app downloaded', 'app'), count('banks reconciled', 'reconciled'), count('nothing left to classify', 'classified'), count('nothing in Suspense', 'clear'), count('team using it', 'team'), count('recording sales', 'sales'),
             count('invoices or receipts', 'invoices'), count('requisitions in use', 'reqs'), count('payroll in last 45 days', 'payroll'), count('auto capture tracking', 'tracking'),
             count('Gmail linked', 'gmail'), count('social media linked', 'social'),
         ],

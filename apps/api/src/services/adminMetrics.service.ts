@@ -439,7 +439,11 @@ export async function getMetrics(scope: MetricsScope): Promise<Metrics> {
         }),
     ]);
     if (isBusiness) {
+        const appRows = await ph(`SELECT distinct_id, ifNull(toString(properties.platform), toString(properties.$os)), toString(toDate(max(timestamp)))
+            FROM events WHERE timestamp > now() - INTERVAL 365 DAY AND (properties.platform IN ('ios','android') OR properties.$lib = 'posthog-react-native')
+            GROUP BY 1,2 LIMIT 50000`);
         const companies = await companiesSection({
+            appRows,
             ...journey, userDays, orgDays, orgFeat, reportLoads: reports, featureName, health, momo, tcaps, txnTotal, suspenseIds, suspense, days14,
             ordered: [...orgList].sort((a, b) => rank(a) - rank(b) || acted(b) - acted(a) || nameOfOrg(a).localeCompare(nameOfOrg(b))),
         });
