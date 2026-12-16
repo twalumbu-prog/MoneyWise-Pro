@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { cashbookService } from '../services/cashbook.service';
 import { scheduleService, ScheduledItem } from '../services/schedule.service';
 import { investmentService, formatKwacha } from 'core';
+import { ExternalWalletLogo } from '../components/dashboard/ExternalWalletLogo';
 import { NewMenu } from '../components/dashboard/NewMenu';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
 import { FeatureCarousel } from '../components/dashboard/FeatureCarousel';
@@ -66,9 +67,9 @@ export const Dashboard: React.FC = () => {
     // Accounts: MoneyWise wallets and linked external bank / mobile-money accounts together, the most money first.
     const accounts = useMemo(() => {
         const o: any = overview.data;
-        if (!o) return [] as { id: string; name: string; balance: number; kind: 'WALLET' | 'EXTERNAL' }[];
+        if (!o) return [] as { id: string; name: string; balance: number; kind: 'WALLET' | 'EXTERNAL'; providerType?: string | null; providerName?: string | null }[];
         const wallets = ((o.wallets ?? []) as any[]).map(w => ({ id: String(w.id), name: String(w.name ?? 'Wallet'), balance: Number(w.balance ?? 0), isMain: !!w.is_main, kind: 'WALLET' as const }));
-        const ext = ((o.additionalExternalAccounts ?? []) as any[]).map(a => ({ id: String(a.id), name: String(a.name), balance: Number(o.externalBalances?.[a.id] ?? 0), kind: 'EXTERNAL' as const, isMain: false }));
+        const ext = ((o.additionalExternalAccounts ?? []) as any[]).map(a => ({ id: String(a.id), name: String(a.name), balance: Number(o.externalBalances?.[a.id] ?? 0), kind: 'EXTERNAL' as const, isMain: false, providerType: a.provider_type ?? null, providerName: a.provider_name ?? null }));
         return [...wallets, ...ext].sort((a, b) => b.balance - a.balance);
     }, [overview.data]);
 
@@ -156,7 +157,9 @@ export const Dashboard: React.FC = () => {
                                             {accounts.map(a => (
                                                 <li key={a.id}>
                                                     <Link to="/cashbook" className="flex items-center gap-3 py-2 rounded-xl hover:bg-[#F8FAFD] px-1 -mx-1">
-                                                        <WalletLogo />
+                                                        {a.kind === 'EXTERNAL'
+                                                            ? <ExternalWalletLogo name={a.name} providerType={a.providerType} providerName={a.providerName} />
+                                                            : <WalletLogo />}
                                                         <span className="flex-1 min-w-0 flex items-center gap-1.5">
                                                             <span className="min-w-0 truncate text-sm font-medium text-gray-900">{a.name}</span>
                                                             {uncategorised[a.id] > 0 && (
