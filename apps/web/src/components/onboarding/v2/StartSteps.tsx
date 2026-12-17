@@ -13,10 +13,8 @@ import { AnimatedCheckbox } from './AnimatedCheckbox';
 import { BankAvatar } from '../../BankSelect';
 import { ClassifyList, classifyItemsFrom } from './ClassifyList';
 import { PagePicker, QuickConnectButton, useQuickConnect } from './QuickConnectButton';
+import { AppDownloadCodes } from '../../AppDownloadCodes';
 import { trackDataSourceConnected, trackStoreLinkShared, trackChecklistItemCompleted, trackFirstLookShown, trackFirstLookRetried, trackFindingsOpened } from '../../../lib/onboardingAnalytics';
-
-/** App Store listing (the same app id as the Safari smart banner in index.html). TODO: add the Android download link. */
-export const MOBILE_APP_URL = 'https://apps.apple.com/app/id6818773296';
 
 const card = 'rounded-[20px] border border-[#ECEDF1] bg-white';
 const pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors';
@@ -576,13 +574,12 @@ export const StepFirstWin: React.FC<{
     const [opened, setOpened] = useState(false);
     return (
         <>
-            <div className={`${card} flex items-center gap-4 p-4`}>
-                <div className="hidden rounded-xl bg-white p-1.5 ring-1 ring-black/5 sm:block"><QRCodeSVG value={MOBILE_APP_URL} size={96} /></div>
-                <div className="min-w-0 flex-1">
+            <div className={`${card} p-4`}>
+                <div className="mb-4">
                     <p className="text-[15px] font-bold text-gray-900">Get the phone app</p>
                     <p className="mw-font-dmsans text-[13px] leading-5 text-gray-500">Scan with your phone. It records your mobile money SMS as they arrive, and reads receipts you snap.</p>
                 </div>
-                <a href={MOBILE_APP_URL} target="_blank" rel="noreferrer" onClick={() => setOpened(true)} className={`${pillGrey} sm:hidden`}>Download</a>
+                <AppDownloadCodes size={96} onOpen={() => setOpened(true)} />
             </div>
             <div className="mt-8">
                 <p className="text-sm font-bold text-gray-900">How did you hear about MoneyWise? <span className="ml-1 text-xs font-medium text-gray-400">Optional</span></p>

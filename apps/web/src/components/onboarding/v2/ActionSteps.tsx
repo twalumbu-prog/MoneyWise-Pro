@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ExternalLink, Loader2, FileSpreadsheet, BookOpen, Landmark, Trash2, Plus } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { apiJson, userService, onboardingService, packSourceBoost, channelSourceBoost, sourceReason, type BusinessAnswers, type RecordKind } from 'core';
 import { StepFooter } from '../ui';
 import { ConnectMetaButton } from '../../settings/integrations/ConnectMetaButton';
 import { ImportRecords } from './ImportRecords';
 import { PagePicker, QuickConnectButton, useQuickConnect } from './QuickConnectButton';
-import { MOBILE_APP_URL } from './StartSteps';
+import { AppDownloadCodes } from '../../AppDownloadCodes';
 import { trackDataSourceConnectStarted, trackDataSourceConnected, trackImportStarted, trackTeamInviteSent, type DataSourceType } from '../../../lib/onboardingAnalytics';
 
 interface Overview {
@@ -202,10 +201,7 @@ export const StepSources: React.FC<{
                     <div className="w-full max-w-sm rounded-3xl bg-white p-7 text-center" onClick={(e) => e.stopPropagation()}>
                         <h2 className="text-xl font-bold text-gray-900">Get the MoneyWise app</h2>
                         <p className="mw-font-dmsans mt-1 text-sm text-gray-500">Scan with your phone camera, then sign in with this account.</p>
-                        <div className="mx-auto mt-6 inline-block rounded-2xl bg-white p-3 ring-1 ring-black/5">
-                            <QRCodeSVG value={MOBILE_APP_URL} size={180} />
-                        </div>
-                        <a href={MOBILE_APP_URL} target="_blank" rel="noreferrer" className="mt-4 block text-sm font-medium text-gray-900 underline">On your phone? Open the download page</a>
+                        <div className="mt-6"><AppDownloadCodes size={128} /></div>
                         <button type="button" onClick={() => setQrOpen(false)} className="mt-6 w-full rounded-full bg-black py-3 text-sm font-medium text-white">Done</button>
                     </div>
                 </div>

@@ -2,13 +2,7 @@ import React, { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import { X } from 'lucide-react';
-import { MOBILE_APP_URL } from '../onboarding/v2/StartSteps';
-
-/** Where each phone gets the app. iPhone uses the same listing as the onboarding QR and the Safari banner. */
-export const APP_LINKS = {
-    ios: MOBILE_APP_URL,
-    android: 'https://play.google.com/store/apps/details?id=cloud.blueopus.moneywise',
-};
+import { APP_LINKS } from '../../lib/appLinks';
 
 const AppleLogo = () => (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden>
@@ -56,7 +50,7 @@ export const GetAppDialog: React.FC<{ open: boolean; onClose: () => void; hasApp
     }, [open, onClose]);
 
     const phone = open && isPhone();
-    const ios = { href: APP_LINKS.ios, label: 'App Store', sub: 'Download on the', logo: <AppleLogo /> };
+    const ios = { href: APP_LINKS.ios, label: 'TestFlight', sub: 'iPhone: join on', logo: <AppleLogo /> };
     const android = { href: APP_LINKS.android, label: 'Google Play', sub: 'Get it on', logo: <PlayLogo /> };
     const stores = phone ? (isIOS() ? [ios, android] : [android, ios]) : [ios, android];
 
