@@ -107,6 +107,21 @@ const CashInflowModal: React.FC<CashInflowModalProps> = ({
         setCurrentReference(null);
     }, [walletAmount, purpose]);
 
+    // The window stays mounted while closed, so a finished deposit is cleared here; otherwise it would open on "Deposit Confirmed"
+    // again (and reuse the old payment reference). A deposit still being checked is left alone.
+    useEffect(() => {
+        if (isOpen || verificationStep === 'POLLING' || cardRef) return;
+        if (verificationStep === 'SUCCESS') onSuccess();
+        setIsVerifying(false);
+        setVerificationStep('IDLE');
+        setVerificationReason(null);
+        setReconSummary(null);
+        setCurrentReference(null);
+        setWalletAmount('');
+        setError(null);
+        if (verificationStep !== 'IDLE') { setPurpose(''); setPersonName(''); }
+    }, [isOpen, verificationStep, cardRef]);
+
     const loadOrganization = async () => {
         try {
             setLoadingOrg(true);
@@ -444,10 +459,7 @@ const CashInflowModal: React.FC<CashInflowModalProps> = ({
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                onSuccess();
-                                                onClose();
-                                            }}
+                                            onClick={onClose}
                                             className="px-10 py-4 bg-[#0B57D0] text-white rounded-2xl font-black shadow-xl shadow-[#0B57D0]/20 hover:bg-[#0842A0] transition-all hover:scale-105 active:scale-95 mt-4"
                                         >
                                             Finish

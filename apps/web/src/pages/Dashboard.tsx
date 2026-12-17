@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     FilePlus2, Receipt, SendHorizontal, Landmark, BookOpenCheck, ShoppingCart, BarChart3, CalendarDays, Inbox, ChevronRight,
-    ArrowDownLeft, ArrowUpRight, Loader2, Scale, TriangleAlert } from 'lucide-react';
+    ArrowDownLeft, ArrowUpRight, Scale, TriangleAlert } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { cashbookService } from '../services/cashbook.service';
@@ -12,6 +12,7 @@ import { investmentService, formatKwacha } from 'core';
 import { ExternalWalletLogo } from '../components/dashboard/ExternalWalletLogo';
 import { NewMenu } from '../components/dashboard/NewMenu';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
+import { SkeletonRows } from '../components/Skeleton';
 import { FeatureCarousel } from '../components/dashboard/FeatureCarousel';
 
 const ACCOUNTING_ROLES = ['ACCOUNTANT', 'ADMIN', 'MANAGEMENT'];
@@ -150,7 +151,7 @@ export const Dashboard: React.FC = () => {
                     {/* Accounts takes exactly the height of Quick actions (it scrolls inside if it has more rows). */}
                     <div className="lg:relative min-h-[200px]">
                         <Card className="lg:absolute lg:inset-0 flex flex-col" title="Accounts" action={{ label: 'See all', to: '/cashbook' }}>
-                            {overview.isLoading ? <div className="py-6 flex justify-center"><Loader2 className="animate-spin text-[#006AFF]" /></div>
+                            {overview.isPending ? <SkeletonRows rows={4} />
                                 : accounts.length === 0 ? <Empty>No wallets yet.</Empty>
                                     : (
                                         <ul className="space-y-1 lg:flex-1 lg:overflow-y-auto lg:min-h-0">
@@ -181,7 +182,7 @@ export const Dashboard: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <div className="lg:col-span-2">
                         <Card title="Recent transactions" action={{ label: 'See all', to: '/cashbook' }}>
-                            {overview.isLoading ? <div className="py-6 flex justify-center"><Loader2 className="animate-spin text-[#006AFF]" /></div>
+                            {overview.isPending ? <SkeletonRows rows={5} twoLines mark="rounded-full" />
                                 : recent.length === 0 ? <Empty>No transactions yet.</Empty>
                                     : (
                                         <ul className="divide-y divide-[#E8EEF8]">
@@ -205,7 +206,7 @@ export const Dashboard: React.FC = () => {
                     </div>
                     <div className="space-y-4">
                         <Card title="Scheduled" action={{ label: 'Manage', to: '/schedules' }}>
-                            {schedules.isLoading ? <div className="py-6 flex justify-center"><Loader2 className="animate-spin text-[#006AFF]" /></div>
+                            {schedules.isPending ? <SkeletonRows rows={3} twoLines />
                                 : upcoming.length === 0 ? <Empty>Nothing scheduled. Add bills and subscriptions so they are never missed.</Empty>
                                     : (
                                         <ul className="space-y-3">
@@ -226,7 +227,7 @@ export const Dashboard: React.FC = () => {
                                     )}
                         </Card>
                         <Card title="Investments" action={{ label: 'Invest', to: '/invest' }}>
-                            {portfolio.isLoading ? <div className="py-6 flex justify-center"><Loader2 className="animate-spin text-[#006AFF]" /></div>
+                            {portfolio.isPending ? <SkeletonRows rows={3} />
                                 : !portfolio.data || portfolio.data.holdings.length === 0 ? <Empty>No investments yet.</Empty>
                                     : (
                                         <ul className="space-y-3">

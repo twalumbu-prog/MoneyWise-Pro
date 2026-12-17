@@ -7,6 +7,7 @@ import { LogoBlocks } from './LogoBlocks';
 import { GettingStartedCard } from './GettingStartedCard';
 import { useAchievements } from '../../context/AchievementsContext';
 import { GetAppDialog } from './GetAppDialog';
+import { Skeleton } from '../Skeleton';
 import { trackChecklistItemCompleted } from '../../lib/onboardingAnalytics';
 import { ShellFooterContext } from '../onboarding/ui';
 import { StepSources, StepTeam } from '../onboarding/v2/ActionSteps';
@@ -109,9 +110,20 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
         navigate(href);
     };
 
+    // Both answers decide the layout (how many cards, and whether Getting Started sits beside them), so nothing is drawn until
+    // both are in: placeholders hold the space instead of one card appearing wide and then being pushed narrower.
+    const loading = q.isPending || connections.isPending;
+    // A business that had no cards last time gets no placeholder either, so the page doesn't jump the other way.
+    const [hadCards] = useState(() => { try { return localStorage.getItem('mw.home.featureCards') !== '0'; } catch { return true; } });
+    useEffect(() => {
+        if (loading) return;
+        try { localStorage.setItem('mw.home.featureCards', cards.length ? '1' : '0'); } catch { /* storage blocked */ }
+    }, [loading, cards.length]);
+
     return (
         <>
-            {cards.length > 0 && (
+            {loading && hadCards && <FeatureSkeleton />}
+            {!loading && cards.length > 0 && (
                 <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <section
                     aria-roledescription="carousel"
@@ -214,3 +226,24 @@ const SetupDialog: React.FC<{ title: string; onClose: () => void; children: Reac
         </div>
     );
 };
+
+/** The same two boxes as the real row, in grey, while their content loads. */
+const FeatureSkeleton: React.FC = () => (
+    <div role="status" aria-label="Loading" className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="flex min-h-[232px] flex-col justify-center gap-3 rounded-[20px] bg-gray-100 px-6 md:px-14 lg:col-span-2">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-3 w-2/5" />
+            <Skeleton className="mt-3 h-9 w-32 rounded-xl" />
+        </div>
+        <div className="flex flex-col rounded-[20px] border border-gray-200 bg-white p-4">
+            <div className="flex items-center gap-3">
+                <Skeleton className="h-11 w-11 shrink-0 rounded-full" />
+                <div className="flex-1 space-y-2"><Skeleton className="h-3 w-1/2" /><Skeleton className="h-2.5 w-1/4" /></div>
+            </div>
+            <div className="mt-4 flex flex-1 flex-col justify-around gap-4">
+                <Skeleton className="h-3 w-5/6" /><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3 w-3/4" />
+            </div>
+        </div>
+    </div>
+);
