@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { requisitionService, RequisitionMessage, Requisition } from '../../services/requisition.service';
 import RequisitionMessageCard from './RequisitionMessageCard';
+import { isPayoutCard, latestPayoutState, payoutStateFor, waitsForPayout } from 'core';
 import RequisitionInput from './RequisitionInput';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -170,6 +171,26 @@ const RequisitionChat: React.FC<RequisitionChatProps> = ({ requisition, canActio
         }
     };
 
+    // While a payout is unconfirmed, keep the requisition itself up to date, and refresh once more when it settles.
+    const latestPayout = latestPayoutState(messages, requisition.status);
+    const onStatusChangeRef = useRef(onStatusChange);
+    onStatusChangeRef.current = onStatusChange;
+    const wasAwaitingRef = useRef(false);
+    useEffect(() => {
+        if (latestPayout !== 'waiting') {
+            if (wasAwaitingRef.current) onStatusChangeRef.current?.();
+            wasAwaitingRef.current = false;
+            return;
+        }
+        wasAwaitingRef.current = true;
+        let checks = 0;
+        const timer = setInterval(() => {
+            onStatusChangeRef.current?.();
+            if (++checks >= 24) clearInterval(timer); // about two minutes; "Check now" covers anything slower
+        }, 5000);
+        return () => clearInterval(timer);
+    }, [latestPayout, requisition.id]);
+
     const scrollToBottom = () => {
         setTimeout(() => {
             messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -338,7 +359,7 @@ const RequisitionChat: React.FC<RequisitionChatProps> = ({ requisition, canActio
                             </div>
                         )}
                         
-                        {messages.map((msg, index) => (
+                        {messages.filter(msg => !waitsForPayout(msg, latestPayout)).map((msg, index) => (
                             <RequisitionMessageCard
                                 key={msg.id}
                                 isInitial={index === 0}
@@ -359,6 +380,7 @@ const RequisitionChat: React.FC<RequisitionChatProps> = ({ requisition, canActio
                                 }}
                                 canAction={canAction}
                                 requisitionData={requisition}
+                                payoutState={isPayoutCard(msg) ? payoutStateFor(msg, messages, requisition.status) : undefined}
                             />
                         ))}
 

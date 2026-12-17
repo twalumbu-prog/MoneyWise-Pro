@@ -9,6 +9,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Send, MoreVertical, Trash2, HandCoins } from 'lucide-react-native';
 import {
     requisitionService, canAuthoriseRequisition, isPrivilegedRole,
+    isPayoutCard,
+    latestPayoutState,
+    payoutStateFor,
+    waitsForPayout,
 } from 'core';
 import type { RequisitionMessage } from 'core';
 import { useAuth } from '../../src/context/AuthContext';
@@ -187,7 +191,7 @@ export default function RequisitionDetailScreen() {
                                 <Text style={styles.emptyThreadText}>ACTIVITY HISTORY</Text>
                             </View>
                         )}
-                        {messages.map((m, i) => (
+                        {messages.filter(m => !waitsForPayout(m, latestPayoutState(messages, req?.status))).map((m, i) => (
                             <RequisitionMessageCard
                                 key={m.id}
                                 message={m}
@@ -195,6 +199,7 @@ export default function RequisitionDetailScreen() {
                                 isInitial={i === 0}
                                 canAction={canAction}
                                 requisitionData={req}
+                                payoutState={isPayoutCard(m) ? payoutStateFor(m, messages, req?.status) : undefined}
                                 onApprove={() => runAction('APPROVE')}
                                 onReject={() => runAction('REJECT')}
                                 actingOn={actingOn}

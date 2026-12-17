@@ -4,7 +4,8 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator, Alert } from 'rea
 import {
     ChevronDown, Check, X, User, FileText, Building2, RefreshCw, Coins, Wallet,
 } from 'lucide-react-native';
-import { formatKwacha, requisitionService, accountService, cashbookService, isPrivilegedRole } from 'core';
+import { formatKwacha, requisitionService, accountService, cashbookService, isPrivilegedRole, payoutStateFor } from 'core';
+import type { PayoutState } from 'core';
 import type { RequisitionMessage } from 'core';
 import { useAuth } from '../../context/AuthContext';
 import { DisburseSheet } from './DisburseSheet';
@@ -41,7 +42,9 @@ export const RequisitionMessageCard: React.FC<{
     actingOn: 'APPROVE' | 'REJECT' | null;
     onDisbursed: () => void;
     onReceiptUploaded: () => void;
-}> = ({ message, isOwn, canAction, requisitionData, isInitial, onApprove, onReject, actingOn, onDisbursed, onReceiptUploaded }) => {
+    /** For a "Funds Disbursed" message: where that payout stands now. */
+    payoutState?: PayoutState;
+}> = ({ message, isOwn, canAction, requisitionData, isInitial, onApprove, onReject, actingOn, onDisbursed, onReceiptUploaded, payoutState }) => {
     const { userRole, user } = useAuth();
     const queryClient = useQueryClient();
     const [expanded, setExpanded] = useState(!!isInitial);
@@ -615,15 +618,10 @@ export const RequisitionMessageCard: React.FC<{
             const refStr = refLine?.split(':')[1]?.trim() || meta.external_reference || disbursement?.external_reference || 'N/A';
             const parsedStatus = statusLine?.split(':')[1]?.trim();
 
-            const reqStatus = requisitionData?.status;
-            const isProcessingState = reqStatus === 'PROCESSING' || reqStatus === 'DISBURSING';
-            const isCompleted = reqStatus && !isProcessingState && reqStatus !== 'DRAFT' && reqStatus !== 'PENDING_APPROVAL';
-
-            const resolvedStatus = (parsedStatus === 'PROCESSING' && !isProcessingState)
-                ? 'SUCCESS'
-                : (parsedStatus || (isCompleted ? 'SUCCESS' : 'PROCESSING'));
-
-            const isProcessing = resolvedStatus === 'PROCESSING' && isProcessingState;
+            const state = payoutState ?? payoutStateFor(message, [message], requisitionData?.status);
+            const isProcessing = state === 'waiting';
+            const isFailed = state === 'failed';
+            const resolvedStatus = isProcessing ? 'PROCESSING' : isFailed ? 'FAILED' : (parsedStatus === 'PROCESSING' ? 'SUCCESS' : parsedStatus || 'SUCCESS');
 
             const recipientName = disbursement?.recipient_account_name || meta.recipient || requisitionData?.recipient_name;
             const recipientAccount = disbursement?.recipient_account || requisitionData?.recipient_account;
@@ -635,15 +633,15 @@ export const RequisitionMessageCard: React.FC<{
                         <View style={styles.cardBody}>
                             <View style={styles.disbursalHeaderRow}>
                                 <View style={styles.disbursalHeaderLeft}>
-                                    <View style={[styles.stageIcon, isProcessing ? styles.stageIconYellow : styles.stageIconGreen]}>
-                                        {isProcessing ? <ActivityIndicator size="small" color="#D97706" /> : <Check size={14} color="#059669" />}
+                                    <View style={[styles.stageIcon, isProcessing ? styles.stageIconYellow : isFailed ? styles.stageIconRed : styles.stageIconGreen]}>
+                                        {isProcessing ? <ActivityIndicator size="small" color="#D97706" /> : isFailed ? <X size={14} color="#E11D48" /> : <Check size={14} color="#059669" />}
                                     </View>
                                     <Text style={styles.disbursalHeaderTitle}>
-                                        {isProcessing ? 'Disbursement Processing' : 'Funds Disbursed'}
+                                        {isProcessing ? 'Disbursement Processing' : isFailed ? 'Payment didn’t go through' : 'Funds Disbursed'}
                                     </Text>
                                 </View>
-                                <View style={[styles.badgePill, isProcessing ? styles.badgePillProcessing : styles.badgePillApproved]}>
-                                    <Text style={[styles.badgePillText, { color: isProcessing ? '#D97706' : '#059669' }]}>
+                                <View style={[styles.badgePill, isProcessing ? styles.badgePillProcessing : isFailed ? styles.badgePillFailed : styles.badgePillApproved]}>
+                                    <Text style={[styles.badgePillText, { color: isProcessing ? '#D97706' : isFailed ? '#E11D48' : '#059669' }]}>
                                         {resolvedStatus}
                                     </Text>
                                 </View>
@@ -796,9 +794,11 @@ const styles = StyleSheet.create({
     pill: { backgroundColor: 'rgba(0,106,255,0.06)', borderWidth: 1, borderColor: 'rgba(0,106,255,0.12)', borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 6 },
     pillText: { fontFamily: fonts.bodyBold, fontSize: 9, color: colors.blue, textTransform: 'uppercase', letterSpacing: 1 },
     badgePillProcessing: { borderColor: '#FDE68A', backgroundColor: '#FFFBEB' },
+    badgePillFailed: { borderColor: '#FECDD3', backgroundColor: '#FFF1F2' },
     disbursalHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, paddingBottom: 10 },
     disbursalHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     stageIconGreen: { backgroundColor: '#ECFDF5' },
+    stageIconRed: { backgroundColor: '#FFF1F2' },
     stageIconYellow: { backgroundColor: '#FEF3C7' },
     disbursalHeaderTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text, letterSpacing: -0.2 },
     disbursalSummaryBox: { backgroundColor: colors.canvasAlt, borderRadius: radius.lg, padding: 14, marginTop: 4, borderWidth: 1, borderColor: colors.border },

@@ -370,3 +370,7 @@ export type {
 // Starter listings by type of business (onboarding and Products & Services).
 export { BUSINESS_TEMPLATES, needsPrice, templatesForIndustries, productFromTemplate } from './onboarding/businessTemplates';
 export type { BusinessTemplate, TemplateItem } from './onboarding/businessTemplates';
+
+// Where a requisition's payout stands, as shown in its chat.
+export { payoutStateFor, latestPayoutState, waitsForPayout, isPayoutCard } from './requisitions/payoutState';
+export type { PayoutState } from './requisitions/payoutState';

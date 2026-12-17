@@ -7,6 +7,7 @@ import { cashbookService } from '../../services/cashbook.service';
 import { User, ChevronDown, Loader2, Check, CheckCircle, X, FileText, Smartphone, Coins, Wallet, Building2, ArrowRight, RefreshCw, Search, Beaker, AlertTriangle, Image as ImageIcon, Plus, Sparkles, RotateCcw, Edit3, Clock, Phone, MessageCircle } from 'lucide-react';
 import { lipilaService, matchLipilaBank } from 'core';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_TEL_URL, SUPPORT_WHATSAPP_URL, NETWORK_RETRY_MINUTES, isNetworkTransferFailure, retryAfterLabel } from 'core';
+import { payoutStateFor, type PayoutState } from 'core';
 import { accountService, Account } from '../../services/account.service';
 import { integrationService } from '../../services/integration.service';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +24,8 @@ interface RequisitionMessageCardProps {
     canAction?: boolean;
     requisitionData?: any;
     isInitial?: boolean;
+    /** For a "Funds Disbursed" message: where that payout stands now. */
+    payoutState?: PayoutState;
 }
 
 // A payout still Processing is asked about once when its requisition is opened (not once per message in the chat).
@@ -34,7 +37,8 @@ const RequisitionMessageCard: React.FC<RequisitionMessageCardProps> = ({
     onAction, 
     canAction,
     requisitionData,
-    isInitial
+    isInitial,
+    payoutState: payoutStateProp
 }) => {
     // Status logic helpers
     const currentStatus = requisitionData?.status || 'DRAFT';
@@ -3392,18 +3396,8 @@ const RequisitionMessageCard: React.FC<RequisitionMessageCardProps> = ({
             const method = methodLine?.split(':')[1]?.trim() || meta.payment_method || disbursement?.payment_method || 'N/A';
             const ref = refLine?.split(':')[1]?.trim() || meta.external_reference || disbursement?.external_reference || 'N/A';
             const parsedStatus = statusLine?.split(':')[1]?.trim();
-            // The "Status:" line was frozen into this message's content at disbursal time and is
-            // never rewritten once the transfer settles. If it says PROCESSING but the requisition
-            // has since moved past PROCESSING (e.g. RECEIVED once Lenco confirms), trust the live
-            // requisition status instead of the stale text so the badge doesn't stay stuck forever.
-            // Three honest states. The message was written when the payout was sent; what is true now is the requisition:
-            //  - still PROCESSING: the bank has not answered yet;
-            //  - back to AUTHORISED (or earlier): the payout failed, was reversed, and the requisition was reset for a retry;
-            //  - anything later (RECEIVED, COMPLETED...): it went through.
-            const live = String(requisitionData?.status || '');
-            const payoutState: 'waiting' | 'failed' | 'success' = parsedStatus === 'PROCESSING'
-                ? (live === 'PROCESSING' ? 'waiting' : ['AUTHORISED', 'DRAFT', 'PENDING', 'SUBMITTED'].includes(live) ? 'failed' : 'success')
-                : 'success';
+            // The message was written when the payout was sent; the chat works out what is true now (see core payoutStateFor).
+            const payoutState = payoutStateProp ?? payoutStateFor(message, [message], requisitionData?.status);
             const status = payoutState === 'waiting' ? 'PROCESSING' : payoutState === 'failed' ? 'FAILED' : (parsedStatus || 'SUCCESS');
             const tone = payoutState === 'waiting'
                 ? { icon: 'bg-amber-50 text-amber-600', badge: 'bg-amber-50 text-amber-700 border-amber-100', title: 'Payment on its way' }
