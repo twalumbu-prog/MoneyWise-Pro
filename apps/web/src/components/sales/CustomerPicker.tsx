@@ -100,7 +100,7 @@ export const CustomerPicker: React.FC<CustomerPickerProps> = ({
                     value={value.name}
                     onChange={e => { onChange({ ...value, name: e.target.value, customerId: null }); setOpen(true); }}
                     onFocus={() => setOpen(true)}
-                    placeholder="Customer name — search your CRM"
+                    placeholder="Customer name — search your customers"
                     autoComplete="off"
                     className={`${input} pr-10`}
                 />
@@ -114,7 +114,7 @@ export const CustomerPicker: React.FC<CustomerPickerProps> = ({
 
                 {open && matches.length > 0 && !value.customerId && (
                     <div className="absolute z-20 left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-                        <div className="px-3.5 pt-2.5 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">In your CRM</div>
+                        <div className="px-3.5 pt-2.5 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">Your customers</div>
                         {matches.map(c => (
                             <button
                                 key={c.id}
@@ -166,7 +166,7 @@ export const CustomerPicker: React.FC<CustomerPickerProps> = ({
             {value.customerId && (
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 px-1">
                     <BadgeCheck size={13} />
-                    {picked ? `${picked.name} is in your CRM` : 'Linked to your CRM'}
+                    {picked ? `${picked.name} is one of your customers` : 'Linked to your customers'}
                     {picked && picked.owing_amount > 0 ? ` · currently owes ${money(picked.owing_amount)}` : ''}
                 </p>
             )}
@@ -179,7 +179,7 @@ export const CustomerPicker: React.FC<CustomerPickerProps> = ({
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl border border-dashed border-slate-300 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors disabled:opacity-50"
                 >
                     {adding ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
-                    “{value.name.trim()}” isn’t in your CRM — add as new customer
+                    “{value.name.trim()}” isn’t in your customers — add as new customer
                 </button>
             )}
             {addError && <p className="text-[11px] font-semibold text-rose-600 px-1">{addError}</p>}

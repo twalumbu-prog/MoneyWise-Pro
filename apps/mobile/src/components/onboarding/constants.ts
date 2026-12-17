@@ -9,7 +9,7 @@ export const INDUSTRIES = [
     'Retail', 'Wholesale', 'Grocery', 'Restaurant', 'Hotel', 'Pharmacy',
     'Healthcare', 'Agriculture', 'Construction', 'Education', 'Manufacturing',
     'Professional Services', 'Beauty', 'Automotive', 'Logistics', 'Technology',
-    'Real Estate', 'NGO', 'Entertainment',
+    'Real Estate', 'NGO', 'Entertainment', 'Microfinance',
 ] as const;
 
 export interface StoreCategoryDef {

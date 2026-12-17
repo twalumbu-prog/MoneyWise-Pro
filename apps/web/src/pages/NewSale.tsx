@@ -1535,7 +1535,7 @@ export const NewSale: React.FC = () => {
                         </div>
                         <div className="w-full max-w-sm mt-3 space-y-1.5 text-[11px] font-semibold text-slate-400 text-left px-1">
                             <p className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 mt-px flex-shrink-0" /> Recorded as income and as an Accounts Receivable balance.</p>
-                            {creditResult.customer_created && <p className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 mt-px flex-shrink-0" /> {creditResult.customer_name} was added to your CRM.</p>}
+                            {creditResult.customer_created && <p className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 mt-px flex-shrink-0" /> {creditResult.customer_name} was added to your customers.</p>}
                             {creditResult.email_sent && <p className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 mt-px flex-shrink-0" /> E-invoice emailed to {creditResult.customer_email}.</p>}
                             {!creditResult.email_sent && creditResult.email_error && <p className="flex items-start gap-1.5 text-amber-600"><AlertCircle size={13} className="mt-px flex-shrink-0" /> E-invoice not sent: {creditResult.email_error}</p>}
                             <p className="flex items-start gap-1.5"><Clock size={13} className="text-slate-300 mt-px flex-shrink-0" /> When they pay, open the money in your wallet and classify it as Accounts Receivable to apply it to this invoice.</p>

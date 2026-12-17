@@ -159,6 +159,17 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
         ],
     },
     {
+        id: 'microfinance', name: 'Microfinance or lender', blurb: 'Loan repayments, fees and savings.', industries: ['Microfinance'],
+        items: [
+            quote('Loan repayment', 'Loans', 'The borrower pays the instalment that is due.'),
+            fixed('Loan application fee', 'Fees'),
+            quote('Loan processing fee', 'Fees', 'Usually a share of the loan amount.'),
+            quote('Late payment penalty', 'Fees'),
+            fixed('Membership fee', 'Membership'),
+            quote('Savings deposit', 'Savings'),
+        ],
+    },
+    {
         id: 'lodge', name: 'Lodge, guesthouse or hotel', blurb: 'Rooms by the night and meeting space by the day.', industries: ['Hotel'],
         items: [
             { name: 'Standard room (per night)', category: 'Rooms', product_type: 'SERVICE_BOOKING' },

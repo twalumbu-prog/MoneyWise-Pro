@@ -80,6 +80,11 @@ export const INDUSTRY_PACKS: IndustryPack[] = [
         sources: ['gmail', 'phone_app'], priorities: ['reconcile', 'send_invoice', 'pay_out'],
     },
     {
+        key: 'microfinance', industries: ['Microfinance'],
+        recurring: ['salaries', 'rent', 'software', 'napsa'],
+        sources: ['wallet', 'phone_app'], priorities: ['first_payment', 'reconcile', 'pay_out'],
+    },
+    {
         key: 'ngo', industries: ['NGO'],
         recurring: ['salaries', 'rent', 'napsa'],
         sources: ['gmail', 'wallet'], priorities: ['reconcile', 'pay_out', 'invite_team'],
@@ -128,7 +133,7 @@ export const CHECKLIST_ITEMS: Record<ChecklistKey, ChecklistItemDef> = {
     cash_sale: { key: 'cash_sale', title: 'Record today’s cash sales', body: 'Ring up sales so your daily takings are in the books.', href: '/sales/new', cta: 'New sale' },
     phone_capture: { key: 'phone_capture', title: 'Turn on auto-capture on your phone', body: 'The MoneyWise app reads mobile money SMS and records each payment.', href: '/settings?tab=integrations', cta: 'Get the app' },
     invite_team: { key: 'invite_team', title: 'Invite your team', body: 'Staff request money, you approve, receipts arrive automatically.', href: '/settings?tab=users', cta: 'Invite' },
-    campaign: { key: 'campaign', title: 'Send your first customer campaign', body: 'Email your customers about an offer, straight from your CRM.', href: '/apps/crm', cta: 'Open CRM' },
+    campaign: { key: 'campaign', title: 'Send your first customer campaign', body: 'Email your customers about an offer, straight from Customers.', href: '/apps/crm', cta: 'Open Customers' },
 };
 
 /** What the business has really done, from GET /onboarding/walkthrough (each fact ticks itself; tapping a button never counts). */

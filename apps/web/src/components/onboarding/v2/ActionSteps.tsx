@@ -60,7 +60,7 @@ const SOURCES: SourceCard[] = [
     },
     {
         key: 'facebook', title: 'Facebook Page', open: 'meta', quick: 'facebook',
-        body: 'Messenger orders and payment chats on your Page become sales and customers in your CRM.',
+        body: 'Messenger orders and payment chats on your Page become sales and customers.',
         icon: <BrandLogo src="/integration-logos/facebook-color.svg" alt="Facebook" />,
         connected: (o) => !!o?.messaging.facebook,
         weight: (a) => (a.goals.includes('sell_online') ? 3 : 0) + (a.goals.includes('customers') ? 2 : 0) + (a.painPoints.includes('more_sales') ? 2 : 0),
@@ -68,7 +68,7 @@ const SOURCES: SourceCard[] = [
     {
         // Its own sign-in (Composio's Instagram toolkit): needs an Instagram business or creator account.
         key: 'instagram', title: 'Instagram', open: 'meta', quick: 'instagram',
-        body: 'Orders and payment messages in your Instagram DMs become sales and customers in your CRM.',
+        body: 'Orders and payment messages in your Instagram DMs become sales and customers.',
         icon: <BrandLogo src="/integration-logos/instagram-color.svg" alt="Instagram" />,
         connected: (o) => !!o?.messaging.instagram,
         weight: (a) => (a.goals.includes('sell_online') ? 3 : 0) + (a.goals.includes('customers') ? 2 : 0) + (a.painPoints.includes('more_sales') ? 2 : 0),

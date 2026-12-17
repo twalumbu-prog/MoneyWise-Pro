@@ -25,8 +25,8 @@ const APPS: AppCard[] = [
     },
     {
         id: 'crm',
-        name: 'CRM',
-        description: 'Customer relationship management: track customer contacts, store purchase history, open invoices, and owing statuses.',
+        name: 'Customers',
+        description: 'Track customer contacts, store purchase history, open invoices, and owing statuses.',
         icon: UserCheck,
         color: 'bg-emerald-600',
         route: '/apps/crm',

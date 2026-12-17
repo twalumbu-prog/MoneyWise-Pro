@@ -166,6 +166,14 @@ const INDUSTRY_TEMPLATES: Record<string, DraftAccount[]> = {
         { name: 'Property Maintenance', subtype: 'Operating Expenses', description: 'Upkeep and maintenance of properties' },
         { name: 'Agency Commissions', subtype: 'Cost of Sales', description: 'Commissions paid on lettings and sales' },
     ],
+    'Microfinance': [
+        { name: 'Loan Interest Income', subtype: 'Revenue', description: 'Interest earned on loans to borrowers' },
+        { name: 'Loan Fees & Charges', subtype: 'Revenue', description: 'Application, processing and arrangement fees on loans' },
+        { name: 'Late Payment Penalties', subtype: 'Revenue', description: 'Penalties charged on overdue repayments' },
+        { name: 'Cost of Borrowed Funds', subtype: 'Cost of Sales', description: 'Interest paid on money borrowed to lend out' },
+        { name: 'Loan Write-offs', subtype: 'Cost of Sales', description: 'Loans that will not be recovered' },
+        { name: 'Loan Collection Costs', subtype: 'Operating Expenses', description: 'Following up and recovering repayments' },
+    ],
     'NGO': [
         { name: 'Grants & Donations Income', subtype: 'Revenue', description: 'Grant funding and donations received' },
         { name: 'Programme Costs', subtype: 'Cost of Sales', description: 'Direct costs of running programmes' },

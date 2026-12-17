@@ -95,7 +95,7 @@ export const ONBOARDING_TASKS: Record<OnboardingTaskKey, OnboardingTaskDef> = {
             more_sales: 'Send this link in any chat, and customers can buy straight away.',
             get_paid: 'You want to get paid online and by mobile money. This is how.',
             sell_online: 'This is how you sell online: one link per product, paid by mobile money or card.',
-            customers: 'Everyone who pays a link becomes a customer in your CRM.',
+            customers: 'Everyone who pays a link is saved to your customers.',
         },
         fallbackReason: 'A link customers pay by mobile money or card.',
     },

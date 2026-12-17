@@ -133,7 +133,7 @@ export const CRM: React.FC = () => {
                                     <ArrowLeft size={18} />
                                 </button>
                                 <div>
-                                    <h1 className="text-base font-bold text-gray-900 font-['DM_Sans']">Customer Relationship Management</h1>
+                                    <h1 className="text-base font-bold text-gray-900 font-['DM_Sans']">Customers</h1>
                                     <p className="text-[11px] text-gray-500">Track customer purchases, open invoices, and owing balances</p>
                                 </div>
                             </div>

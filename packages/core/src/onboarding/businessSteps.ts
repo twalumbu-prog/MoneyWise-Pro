@@ -115,7 +115,7 @@ export const BUSINESS_STEPS: Record<BusinessStepKey, BusinessStepDef> = {
         key: 'connect_social', chapter: 'profile', required: false,
         title: 'Connect your Facebook or Instagram page',
         subtitle: 'We’ll fill in your profile for you, and capture orders and payment chats.',
-        help: 'We read your page’s name, picture, phone, website, address and category to fill your profile. Messages from customers become sales and contacts in your CRM. You can disconnect at any time in Settings → Integrations.',
+        help: 'We read your page’s name, picture, phone, website, address and category to fill your profile. Messages from customers become sales and customers. You can disconnect at any time in Settings → Integrations.',
     },
     profile: {
         key: 'profile', chapter: 'profile', required: true,
