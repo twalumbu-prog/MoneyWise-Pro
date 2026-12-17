@@ -19,12 +19,13 @@ import {
     AlertCircle,
     CheckCircle2,
     Clock,
-    RotateCcw,
     Check,
     RefreshCw,
     Download,
     Upload,
+    RotateCcw,
     Flag,
+    Tag,
     Link2,
     ArrowDownToLine,
     ArrowLeftRight,
@@ -49,6 +50,7 @@ import { CaptureEvidenceLink } from '../components/capture/CaptureEvidenceLink';
 import { usePersonalAccount } from '../hooks/usePersonalAccount';
 import { DebtTagModal } from '../components/debts/DebtTagModal';
 import { useDebtTags, debtOptionsFor, DebtTagDef } from '../components/debts/debtTags';
+import { entryCategory } from '../lib/entryCategory';
 import { getStatusConfig, requisitionService } from '../services/requisition.service';
 import { accountService, Account } from '../services/account.service';
 import { onboardingService, WalletStatus } from '../services/onboarding.service';
@@ -146,7 +148,6 @@ const renderMobileStatusIcon = (status: string) => {
         default: return <Clock size={12} className={colorClass} />;
     }
 };
-
 
 const CashLedger: React.FC = () => {
     const navigate = useNavigate();
@@ -720,15 +721,9 @@ const CashLedger: React.FC = () => {
         }
     };
 
-    const getMobileFlagColor = (entry: CashbookEntry) => {
-        const isUnclassified = !entry.account_id && entry.entry_type === 'DISBURSEMENT';
+    const needsAttention = (entry: CashbookEntry) => {
         const isLowAudit = entry.requisitions?.audit_score !== undefined && entry.requisitions.audit_score < 70;
-        const isRejected = entry.requisitions?.status === 'REJECTED';
-        
-        if (isUnclassified || isLowAudit || isRejected) {
-            return 'text-[#EA4335] fill-[#EA4335]/10';
-        }
-        return 'text-[#0B57D0] fill-[#0B57D0]/10';
+        return isLowAudit || entry.requisitions?.status === 'REJECTED';
     };
 
     const getResolvedStatus = (entry: CashbookEntry): string => {
@@ -743,8 +738,8 @@ const CashLedger: React.FC = () => {
     };
 
     const getEntryStatus = (entry: CashbookEntry) => {
-        if (entry.entry_type === 'CLOSING_BALANCE') return <span className="inline-flex items-center text-[10px] font-normal uppercase tracking-wider text-slate-700"><Lock size={10} className="mr-1" /> Closed</span>;
-        if (entry.entry_type === 'OPENING_BALANCE') return <span className="inline-flex items-center text-[10px] font-normal uppercase tracking-wider text-indigo-700">Opening</span>;
+        if (entry.entry_type === 'CLOSING_BALANCE') return <span className="inline-flex items-center text-[11px] font-normal text-slate-700"><Lock size={10} className="mr-1" /> Closed</span>;
+        if (entry.entry_type === 'OPENING_BALANCE') return <span className="inline-flex items-center text-[11px] font-normal text-indigo-700">Opening</span>;
         
         const status = getResolvedStatus(entry);
         if (status === 'CLOSED' || status === 'OPENING') return null;
@@ -771,9 +766,27 @@ const CashLedger: React.FC = () => {
         return (
             <div className="flex items-center w-fit">
                 {getStatusIcon(config.iconType, config.color)}
-                <span className="text-[10px] font-normal uppercase tracking-[0.15em] ml-1.5 text-[#1F1F1F]">
+                <span className="text-[11px] font-normal ml-1.5 text-[#5F6368]">
                     {config.label}
                 </span>
+            </div>
+        );
+    };
+
+    /** Under a row's description, beside its status: what it is classified to, or a red flag and "Pending" while it isn't. */
+    const getEntryCategory = (entry: CashbookEntry) => {
+        const debtLabel = entry.debt_tag ? debtTags?.find((t) => t.key === entry.debt_tag)?.label : undefined;
+        const category = entryCategory(entry, debtLabel);
+        // Closed and opening rows, and unpaid checkouts, are fully described by their status.
+        if (category.kind !== 'category' && category.kind !== 'pending') return null;
+
+        const pending = category.kind === 'pending';
+        const label = category.kind === 'category' ? category.names.join(', ') : 'Pending';
+
+        return (
+            <div className="flex min-w-0 items-center gap-1.5" title={label}>
+                <span className="flex flex-shrink-0">{pending ? <Flag size={12} className="text-[#EA4335]" /> : <Tag size={11} className="text-[#5F6368]" />}</span>
+                <span className="truncate text-[11px] font-normal text-[#5F6368]">{label}</span>
             </div>
         );
     };
@@ -1605,7 +1618,6 @@ Status: VERIFIED`;
                                 {group.entries.map((entry) => {
                                     const isOutflow = entry.credit > 0;
                                     const amount = isOutflow ? entry.credit : entry.debit;
-                                    const refNum = entry.reference_number || entry.requisitions?.reference_number || entry.requisition_id?.slice(0, 8);
                                     const rawDescription = entry.requisitions?.description || entry.description;
                                     const description = rawDescription ? rawDescription.split(' | Ref:')[0] : '';
                                     const isNew = walletSeen.isNew(entryStamp(entry));
@@ -1634,42 +1646,27 @@ Status: VERIFIED`;
                                                                 NEW
                                                             </span>
                                                         )}
-                                                        {(entry.requisition_id || entry.entry_type === 'DISBURSEMENT') && (
+                                                        {needsAttention(entry) && (
                                                             <Flag
                                                                 size={14}
-                                                                className={`flex-shrink-0 ${getMobileFlagColor(entry)}`}
+                                                                className="flex-shrink-0 text-[#EA4335] fill-[#EA4335]/10"
                                                                 strokeWidth={1.5}
                                                             />
                                                         )}
                                                     </div>
-                                                    {(() => {
-                                                        const status = getResolvedStatus(entry);
-                                                        const showStatus = status && status !== 'CLOSED' && status !== 'OPENING';
-                                                        if (!showStatus && !refNum) return null;
-                                                        return (
-                                                            <div className="flex items-center gap-1.5 mt-2">
-                                                                {showStatus && (() => {
-                                                                    const config = getStatusConfig(status);
-                                                                    return (
-                                                                        <div className="flex items-center w-fit">
-                                                                            {renderMobileStatusIcon(status)}
-                                                                            <span className="font-grotesk text-xs font-normal text-neutral-700 ml-1 leading-none">
-                                                                                {config.label}
-                                                                            </span>
-                                                                        </div>
-                                                                    );
-                                                                })()}
-                                                                {showStatus && refNum && (
-                                                                    <span className="text-[10px] text-[#9AA0A6] font-bold">•</span>
-                                                                )}
-                                                                {refNum && (
-                                                                    <span className="font-grotesk text-xs font-normal text-neutral-700">
-                                                                        {refNum}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        );
-                                                    })()}
+                                                    <div className="flex min-w-0 items-center gap-3 mt-2">
+                                                        {(() => {
+                                                            const status = getResolvedStatus(entry);
+                                                            if (!status || status === 'CLOSED' || status === 'OPENING') return null;
+                                                            return (
+                                                                <div className="flex flex-shrink-0 items-center">
+                                                                    {renderMobileStatusIcon(status)}
+                                                                    <span className="font-grotesk text-xs font-normal text-neutral-700 ml-1 leading-none">{getStatusConfig(status).label}</span>
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                        {getEntryCategory(entry)}
+                                                    </div>
                                                 </div>
 
                                                 {/* Right Side: Amount + Date */}
@@ -2091,13 +2088,9 @@ Status: VERIFIED`;
                                                         <div className="text-xs font-medium text-[#1F1F1F] truncate">
                                                             {entry.requisitions?.description || entry.description}
                                                         </div>
-                                                        <div className="flex items-center gap-3 mt-1">
-                                                            {getEntryStatus(entry)}
-                                                            {(entry.reference_number || entry.requisitions?.reference_number || entry.requisition_id) && (
-                                                                <span className="text-[10px] font-normal text-[#5F6368]">
-                                                                    #{entry.reference_number || entry.requisitions?.reference_number || entry.requisition_id?.slice(0, 8)}
-                                                                </span>
-                                                            )}
+                                                        <div className="flex min-w-0 items-center gap-3 mt-1">
+                                                            <span className="flex-shrink-0">{getEntryStatus(entry)}</span>
+                                                            {getEntryCategory(entry)}
                                                         </div>
                                                     </td>
                                                     <td className="py-3.5 px-3 text-center">
