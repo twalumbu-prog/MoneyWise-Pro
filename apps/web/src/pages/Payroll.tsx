@@ -263,9 +263,9 @@ export const Payroll: React.FC = () => {
                                 </div>
 
                                 {/* Payroll runs table */}
-                                <div className="flex-1 bg-white rounded-xl border border-violet-100 flex flex-col overflow-hidden">
+                                <div className="flex-1 bg-white rounded-xl border border-gray-200 flex flex-col overflow-hidden">
                                     {/* Table header */}
-                                    <div className="h-9 px-7 py-2 bg-white border-b border-violet-100 flex items-center gap-10 flex-shrink-0">
+                                    <div className="h-9 px-7 py-2 bg-white border-b border-gray-100 flex items-center gap-10 flex-shrink-0">
                                         <div className="flex-1 flex items-center gap-4">
                                             <input
                                                 type="checkbox"
@@ -309,7 +309,7 @@ export const Payroll: React.FC = () => {
                                             return (
                                                 <div
                                                     key={run.id}
-                                                    className={`w-full h-9 px-5 py-1 flex items-center gap-3 transition-colors border-b border-violet-50 last:border-0 ${isSelected ? 'bg-blue-50' : 'bg-white hover:bg-slate-50'}`}
+                                                    className={`w-full h-9 px-5 py-1 flex items-center gap-3 transition-colors border-b border-gray-100 last:border-0 ${isSelected ? 'bg-blue-50' : 'bg-white hover:bg-slate-50'}`}
                                                 >
                                                     <div className="flex-1 flex items-center gap-6">
                                                         <input
@@ -409,6 +409,7 @@ export const Payroll: React.FC = () => {
                                             </div>
                                             <div className="relative" ref={newMemberMenuRef}>
                                                 <button
+                                                    data-tour-target="payroll-new-member"
                                                     onClick={() => setIsNewMemberMenuOpen(prev => !prev)}
                                                     className="h-8 px-3 py-1 bg-blue-600 rounded-lg flex items-center gap-2 text-white text-xs font-bold font-['DM_Sans'] hover:bg-blue-700 transition-colors"
                                                 >
@@ -449,7 +450,7 @@ export const Payroll: React.FC = () => {
                                 </div>
 
                                 {/* Staff list */}
-                                <div className="flex-1 bg-white rounded-2xl border border-violet-100 flex flex-col overflow-hidden">
+                                <div className="flex-1 bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden">
                                     <div className="flex-1 overflow-y-auto px-3 py-5 flex flex-col gap-4">
                                         {staffLoading ? (
                                             <div className="flex items-center justify-center h-32 text-sm text-gray-400">Loading…</div>

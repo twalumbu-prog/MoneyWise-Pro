@@ -281,7 +281,7 @@ export const SuppliersPanel: React.FC = () => {
             {view === 'suppliers' && <PriceSharing />}
 
             {view === 'suppliers' && (
-                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100">
+                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200">
                     {sup.isLoading && <p className="p-5 text-sm text-gray-500">Loading…</p>}
                     {!sup.isLoading && suppliers.length === 0 && <p className="p-5 text-sm text-gray-500">No suppliers yet. Add the first one to start recording what you buy.</p>}
                     {suppliers.map((s) => (
@@ -295,7 +295,7 @@ export const SuppliersPanel: React.FC = () => {
             {view === 'orders' && <PurchaseOrders />}
             {view === 'credits' && <CreditNotes direction="SUPPLIER" />}
             {view === 'bills' && (
-                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100">
+                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200">
                     {bills.isLoading && <p className="p-5 text-sm text-gray-500">Loading…</p>}
                     {!bills.isLoading && (bills.data?.bills ?? []).length === 0 && <p className="p-5 text-sm text-gray-500">No bills yet.</p>}
                     {(bills.data?.bills ?? []).map(BillRow)}
@@ -304,8 +304,8 @@ export const SuppliersPanel: React.FC = () => {
             {view === 'owed' && (
                 <div className="flex flex-col gap-3">
                 <button onClick={() => downloadPdf('/accounting/pdf?report=ap')} className="h-8 w-fit rounded-[10px] bg-[#CFE4FF] px-4 font-['DM_Sans'] text-[11px] font-bold text-[#0059D8] hover:bg-[#BBD7FF]">Download PDF</button>
-                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100">
-                    <div className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-violet-100 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Supplier</span><span className="text-right">Current</span><span className="text-right">1-30</span><span className="text-right">31-60</span><span className="text-right">61-90</span><span className="text-right">90+</span><span className="text-right">Total</span></div>
+                <div className="overflow-hidden rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200">
+                    <div className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-gray-100 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Supplier</span><span className="text-right">Current</span><span className="text-right">1-30</span><span className="text-right">31-60</span><span className="text-right">61-90</span><span className="text-right">90+</span><span className="text-right">Total</span></div>
                     {(ageing.data?.rows ?? []).length === 0 && !ageing.isLoading && <p className="p-5 text-sm text-gray-500">Nothing is owed to suppliers.</p>}
                     {(ageing.data?.rows ?? []).map((r) => (
                         <div key={r.supplierId} className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-gray-100 px-5 py-3 text-sm tabular-nums"><span className="truncate font-sans">{r.supplier}</span>{(['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus', 'total'] as const).map((k) => <span key={k} className={`text-right ${k === 'total' ? 'font-bold' : ''} ${k === 'd90_plus' && r[k] > 0 ? 'text-[#B31412]' : ''}`}>{r[k] ? money(r[k]) : ''}</span>)}</div>

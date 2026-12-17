@@ -108,7 +108,7 @@ export const StatutoryPanel: React.FC = () => {
             {d && d.approvedRuns > 0 && (<>
                 <div className="grid gap-3 md:grid-cols-3">
                     {d.agencies.map((a) => (
-                        <div key={a.agency} className="rounded-xl bg-white p-4 outline outline-1 outline-offset-[-1px] outline-violet-100">
+                        <div key={a.agency} className="rounded-xl bg-white p-4 outline outline-1 outline-offset-[-1px] outline-gray-200">
                             <div className="font-['DM_Sans'] text-sm font-bold text-gray-900">{AGENCY_NAME[a.agency]}</div>
                             <div className="mt-2 font-['DM_Sans'] text-2xl font-bold tabular-nums text-gray-900">{money(a.outstanding)}</div>
                             <div className="text-[11px] text-gray-500">still to pay · {money(a.owed)} owed · {money(a.paid)} paid</div>
@@ -120,9 +120,9 @@ export const StatutoryPanel: React.FC = () => {
                         </div>
                     ))}
                 </div>
-                <div className="overflow-x-auto rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
+                <div className="overflow-x-auto rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
                     <table className="w-full min-w-[820px] text-sm tabular-nums">
-                        <thead><tr className="border-b border-violet-100 text-[10px] uppercase tracking-wider text-gray-500"><th className="px-4 py-3 text-left font-semibold">Employee</th><th className="px-2 text-left font-semibold">NAPSA no.</th><th className="px-2 text-left font-semibold">TPIN</th><th className="px-2 text-right font-semibold">Gross</th><th className="px-2 text-right font-semibold">PAYE</th><th className="px-2 text-right font-semibold">NAPSA</th><th className="px-2 text-right font-semibold">NHIMA</th></tr></thead>
+                        <thead><tr className="border-b border-gray-100 text-[10px] uppercase tracking-wider text-gray-500"><th className="px-4 py-3 text-left font-semibold">Employee</th><th className="px-2 text-left font-semibold">NAPSA no.</th><th className="px-2 text-left font-semibold">TPIN</th><th className="px-2 text-right font-semibold">Gross</th><th className="px-2 text-right font-semibold">PAYE</th><th className="px-2 text-right font-semibold">NAPSA</th><th className="px-2 text-right font-semibold">NHIMA</th></tr></thead>
                         <tbody>
                             {d.employees.map((e) => <tr key={e.staffId ?? e.name} className="border-b border-gray-100"><td className="px-4 py-2.5 font-sans">{e.name}</td><td className={`px-2 ${e.napsaNumber ? '' : 'text-[#B06000]'}`}>{e.napsaNumber ?? 'missing'}</td><td className={`px-2 ${e.tpin ? '' : 'text-[#B06000]'}`}>{e.tpin ?? 'missing'}</td><td className="px-2 text-right">{money(e.gross)}</td><td className="px-2 text-right">{money(e.paye)}</td><td className="px-2 text-right">{money(e.napsaEe + e.napsaEr)}</td><td className="px-2 text-right">{money(e.nhimaEe + e.nhimaEr)}</td></tr>)}
                             <tr className="bg-gray-50 font-bold"><td className="px-4 py-3 font-sans">Total</td><td /><td /><td className="px-2 text-right">{money(d.totals.gross)}</td><td className="px-2 text-right">{money(d.totals.paye)}</td><td className="px-2 text-right">{money(d.totals.napsaEmployee + d.totals.napsaEmployer)}</td><td className="px-2 text-right">{money(d.totals.nhimaEmployee + d.totals.nhimaEmployer)}</td></tr>
@@ -131,7 +131,7 @@ export const StatutoryPanel: React.FC = () => {
                 </div>
                 {d.payments.length > 0 && (
                     <div><h3 className="mb-2 font-['DM_Sans'] text-base font-semibold text-black">Payments recorded</h3>
-                        <div className="rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">{d.payments.map((p) => <div key={p.id} className="flex items-center justify-between border-b border-gray-100 px-4 py-2.5 text-sm"><span>{AGENCY_NAME[p.agency]} · {p.paid_on}{p.reference ? ` · ${p.reference}` : ''}</span><span className="tabular-nums">{money(Number(p.amount))}</span></div>)}</div></div>
+                        <div className="rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">{d.payments.map((p) => <div key={p.id} className="flex items-center justify-between border-b border-gray-100 px-4 py-2.5 text-sm"><span>{AGENCY_NAME[p.agency]} · {p.paid_on}{p.reference ? ` · ${p.reference}` : ''}</span><span className="tabular-nums">{money(Number(p.amount))}</span></div>)}</div></div>
                 )}
             </>)}
             {paying && <PaymentForm agency={paying.agency} year={year} month={month} outstanding={paying.outstanding} accrualOn={!!status.data?.enabled} onClose={() => setPaying(null)} onSaved={refresh} />}

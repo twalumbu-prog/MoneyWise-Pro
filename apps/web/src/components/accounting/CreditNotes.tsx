@@ -96,7 +96,7 @@ export const CreditNotes: React.FC<{ direction: Dir }> = ({ direction }) => {
                 <button onClick={() => setAdding(true)} className="h-8 rounded-[10px] bg-[#0B57D0] px-4 font-['DM_Sans'] text-[11px] font-bold text-white hover:bg-[#0842A0]">New credit note</button>
             </div>
             <ErrorNote text={err ?? (error as any)?.message} />
-            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
+            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
                 {isLoading && <p className="p-5 text-sm text-gray-500">Loading…</p>}
                 {!isLoading && (data?.creditNotes ?? []).length === 0 && <p className="p-5 text-sm text-gray-500">No credit notes yet.</p>}
                 {(data?.creditNotes ?? []).map((n) => (

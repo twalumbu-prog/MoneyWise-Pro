@@ -136,8 +136,8 @@ export const PayrollRunDetail: React.FC<Props> = ({ runId, onBack, onApproved })
                             </div>
 
                             {/* Register table */}
-                            <div className="flex-1 bg-white rounded-xl border border-violet-100 flex flex-col overflow-hidden">
-                                <div className="h-9 px-7 py-2 bg-white border-b border-violet-100 flex items-center gap-10 flex-shrink-0">
+                            <div className="flex-1 bg-white rounded-xl border border-gray-200 flex flex-col overflow-hidden">
+                                <div className="h-9 px-7 py-2 bg-white border-b border-gray-100 flex items-center gap-10 flex-shrink-0">
                                     <div className="flex-1 flex items-center gap-11">
                                         <div className="w-4 h-4 flex-shrink-0" />
                                         <div className="w-48 text-xs font-semibold text-black font-['DM_Sans'] leading-5">Name</div>
@@ -160,7 +160,7 @@ export const PayrollRunDetail: React.FC<Props> = ({ runId, onBack, onApproved })
                                     ) : items.length === 0 ? (
                                         <div className="flex items-center justify-center h-20 text-sm text-gray-400">No items in this run</div>
                                     ) : items.map(item => (
-                                        <div key={item.id} className="h-9 px-5 py-1 bg-white flex items-center gap-3 border-b border-violet-50 last:border-0">
+                                        <div key={item.id} className="h-9 px-5 py-1 bg-white flex items-center gap-3 border-b border-gray-100 last:border-0">
                                             <div className="flex-1 flex items-center gap-12">
                                                 <div className="w-5 h-4 flex-shrink-0" />
                                                 <div className="w-48 text-xs font-medium text-black font-['DM_Sans']">{item.staff_name}</div>

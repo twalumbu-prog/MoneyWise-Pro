@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { GripVertical, Lock, RotateCcw } from 'lucide-react';
+import { PIN_SPRING } from './motion';
 import { SECTION_IDS, SECTION_TITLES, fromFlat, headerKey, moveByStep, toFlat, toggleHidden, type CatalogEntry, type SidebarLayout } from './sidebarLayout';
 
 const EASE_OUT: [number, number, number, number] = [0.215, 0.61, 0.355, 1];
@@ -20,13 +21,15 @@ interface Props {
     onChange: (next: SidebarLayout) => void;
     onReset: () => void;
     onClose: () => void;
+    /** The item being dragged or stepped, so the sidebar can draw it above the rest. */
+    onMoving?: (id: string | null) => void;
 }
 
 /**
  * "Customize sidebar": tick what shows (right), drag to reorder, within a section or into another (handle, left).
  * Every change applies to the sidebar straight away. It moves like the New menu on Home.
  */
-export const CustomizeSidebar: React.FC<Props> = ({ anchor, items, layout, onChange, onReset, onClose }) => {
+export const CustomizeSidebar: React.FC<Props> = ({ anchor, items, layout, onChange, onReset, onClose, onMoving }) => {
     const reduced = useReducedMotion();
     const box = useRef<HTMLDivElement>(null);
     const [place, setPlace] = useState<{ left: number; top: number; originY: number } | null>(null);
@@ -90,7 +93,7 @@ export const CustomizeSidebar: React.FC<Props> = ({ anchor, items, layout, onCha
                         if (section) {
                             return (
                                 // Headings stay put; they only shift as items pass them.
-                                <Reorder.Item as="div" key={key} value={key} drag={false} layout="position" transition={{ layout: { type: 'spring', stiffness: 500, damping: 40 } }}>
+                                <Reorder.Item as="div" key={key} value={key} drag={false} layout="position" transition={{ layout: PIN_SPRING }}>
                                     <motion.p {...enter(index)} className={`px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-gray-400 ${index ? 'mt-1 border-t border-gray-100 pt-2.5' : 'pt-1'}`}>
                                         {SECTION_TITLES[section]}
                                         {!layout.sections[section].length && <span className="ml-2 font-medium normal-case tracking-normal text-gray-300">drag items here</span>}
@@ -103,7 +106,8 @@ export const CustomizeSidebar: React.FC<Props> = ({ anchor, items, layout, onCha
                         return (
                             <Row key={key} item={item} shown={!layout.hidden.includes(key)} motionProps={enter(index)} reduced={!!reduced}
                                 onToggle={() => onChange(toggleHidden(layout, key, items))}
-                                onStep={(step) => onChange(moveByStep(layout, key, step))} />
+                                onStep={(step) => { onMoving?.(key); onChange(moveByStep(layout, key, step)); }}
+                                onDragging={(on) => { if (on) onMoving?.(key); }} />
                         );
                     })}
                 </Reorder.Group>
@@ -141,7 +145,7 @@ const Tick: React.FC<{ checked: boolean; reduced: boolean }> = ({ checked, reduc
     </span>
 );
 
-const Row: React.FC<{ item: CustomizeItem; shown: boolean; reduced: boolean; motionProps: object; onToggle: () => void; onStep: (step: -1 | 1) => void }> = ({ item, shown, reduced, motionProps, onToggle, onStep }) => {
+const Row: React.FC<{ item: CustomizeItem; shown: boolean; reduced: boolean; motionProps: object; onToggle: () => void; onStep: (step: -1 | 1) => void; onDragging: (on: boolean) => void }> = ({ item, shown, reduced, motionProps, onToggle, onStep, onDragging }) => {
     const controls = useDragControls();
     const [dragging, setDragging] = useState(false);
     const handle = useRef<HTMLButtonElement>(null);
@@ -153,11 +157,11 @@ const Row: React.FC<{ item: CustomizeItem; shown: boolean; reduced: boolean; mot
             value={item.id}
             dragListener={false}
             dragControls={controls}
-            onDragStart={() => setDragging(true)}
+            onDragStart={() => { setDragging(true); onDragging(true); }}
             onDragEnd={() => setDragging(false)}
-            transition={reduced ? { layout: { duration: 0 } } : { layout: { type: 'spring', stiffness: 500, damping: 40 } }}
+            transition={reduced ? { layout: { duration: 0 } } : { layout: PIN_SPRING }}
             whileDrag={reduced ? undefined : { scale: 1.03 }}
-            className="relative"
+            className="relative focus-within:z-10"
         >
             <motion.div {...motionProps} className={`flex items-center gap-1.5 rounded-xl pr-1.5 transition-[background-color,box-shadow] ${dragging ? 'bg-white shadow-lg ring-1 ring-[#E8EEF8]' : 'hover:bg-[#F4F7FE]'}`}>
                 <button

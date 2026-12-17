@@ -81,8 +81,8 @@ export type {
     Achievement,
 } from './services/highlights.service';
 
-export { loadAchievementsState, saveAchievementsState, badgesUnlockedByVisit, INITIAL_ACHIEVEMENTS, TIER_STYLE } from './achievements';
-export type { OnboardingAchievement, MissionStep, BadgeTier } from './achievements';
+export { loadAchievementsState, saveAchievementsState, badgesUnlockedByVisit, INITIAL_ACHIEVEMENTS, TIER_STYLE, GUIDED_TOURS } from './achievements';
+export type { OnboardingAchievement, MissionStep, BadgeTier, GuidedTour } from './achievements';
 
 export { reportService } from './services/report.service';
 export type {

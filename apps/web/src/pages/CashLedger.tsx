@@ -120,8 +120,10 @@ const ToolbarAction: React.FC<{
     label: string;
     onClick: () => void;
     disabled?: boolean;
-}> = ({ icon: Icon, label, onClick, disabled }) => (
+    tour?: string;
+}> = ({ icon: Icon, label, onClick, disabled, tour }) => (
     <button
+        data-tour-target={tour}
         onClick={onClick}
         disabled={disabled}
         className={`flex items-center gap-2 px-3.5 h-full text-xs font-normal whitespace-nowrap transition-opacity ${disabled ? 'opacity-35 cursor-not-allowed' : 'text-[#1F1F1F] hover:opacity-70'}`}
@@ -1726,7 +1728,7 @@ Status: VERIFIED`;
                                 label: (
                                     <>
                                         {hasNewExternal && <span className="w-1.5 h-1.5 rounded-full bg-[#0B57D0] md:bg-[#0842A0] flex-shrink-0" />}
-                                        <span className={categoryGroup === 'EXTERNAL' ? 'text-[#1F1F1F]' : 'text-[#5F6368]'}>External Accounts</span>
+                                        <span data-tour-target="wallet-external-tab" className={categoryGroup === 'EXTERNAL' ? 'text-[#1F1F1F]' : 'text-[#5F6368]'}>External Accounts</span>
                                     </>
                                 ),
                             },
@@ -1743,9 +1745,9 @@ Status: VERIFIED`;
                         <div className="h-8 px-1 bg-white rounded-lg shadow-[0px_2px_8px_0px_rgba(17,24,39,0.08)] outline outline-[0.5px] outline-offset-[-0.5px] outline-[#E9EEF6] flex items-center font-bold">
                             {categoryGroup === 'MONEYWISE' ? (
                                 <>
-                                    <ToolbarAction icon={ArrowDownToLine} label="Deposit" onClick={() => setIsInflowModalOpen(true)} />
+                                    <ToolbarAction icon={ArrowDownToLine} label="Deposit" tour="wallet-deposit" onClick={() => setIsInflowModalOpen(true)} />
                                     <div className="w-[1px] h-4 bg-[#E9EEF6]" />
-                                    <ToolbarAction icon={Send} label="Send Money" onClick={() => setIsSendMoneyOpen(true)} />
+                                    <ToolbarAction icon={Send} label="Send Money" tour="wallet-send" onClick={() => setIsSendMoneyOpen(true)} />
                                     <div className="w-[1px] h-4 bg-[#E9EEF6]" />
                                     <ToolbarAction
                                         icon={ArrowLeftRight}
@@ -1760,6 +1762,7 @@ Status: VERIFIED`;
                                     <ToolbarAction
                                         icon={Link2}
                                         label="Pay Link"
+                                        tour="wallet-paylink"
                                         disabled={!mobileCanPayLink}
                                         onClick={() => {
                                             if (!mobileCanPayLink) return;
@@ -1775,6 +1778,7 @@ Status: VERIFIED`;
                                     <ToolbarAction
                                         icon={Upload}
                                         label="Start Bank Reconciliation"
+                                        tour="wallet-reconcile"
                                         disabled={!selectedWalletId || selectedWalletId === 'CASH'}
                                         onClick={() => setIsImportStatementOpen(true)}
                                     />

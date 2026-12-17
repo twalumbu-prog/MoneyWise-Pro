@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import {
     OnboardingAchievement,
     MissionStep,
     loadAchievementsState,
     saveAchievementsState,
     apiJson,
+    GUIDED_TOURS,
 } from 'core';
 import type { BadgeTier } from 'core';
 import { useAuth } from './AuthContext';
@@ -23,13 +24,16 @@ export interface ProgressData {
     newlyEarned?: { id: string; name: string; tier: BadgeTier; xp: number; gift: number }[];
 }
 
+/** What the tour overlay is walking someone through: a badge mission, or a guided task from Home (no badge). */
+export interface ActiveTour { id: string; title: string; icon: string; steps: MissionStep[]; kind: 'mission' | 'guide' }
+
 interface AchievementsContextType {
     progress: ProgressData | null;
     refreshProgress: () => Promise<void>;
     convertXp: (xp: number) => Promise<void>;
     redeemPoints: (points: number) => Promise<void>;
     achievements: OnboardingAchievement[];
-    activeMission: OnboardingAchievement | null;
+    activeMission: ActiveTour | null;
     activeStepIndex: number;
     activeStep: MissionStep | null;
     recentlyUnlocked: OnboardingAchievement | null;
@@ -40,8 +44,15 @@ interface AchievementsContextType {
     totalXp: number;
     earnedXp: number;
     startMission: (missionId: string) => void;
+    /** Walks the person through one Getting Started task (a key of GUIDED_TOURS) on the page they are on. */
+    startGuide: (key: string) => void;
+    hasGuide: (key: string) => boolean;
     cancelMission: () => void;
     advanceStep: () => void;
+    goToStep: (index: number) => void;
+    /** While a step is on another page: the path whose sidebar link the tour is pointing at. */
+    tourNavPath: string | null;
+    setTourNavPath: (path: string | null) => void;
     completeMission: (missionId: string) => void;
     startNextAvailableMission: () => void;
     dismissCelebration: () => void;
@@ -54,13 +65,14 @@ interface AchievementsContextType {
 const AchievementsContext = createContext<AchievementsContextType | undefined>(undefined);
 
 export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const navigate = useNavigate();
     const location = useLocation();
     const { user } = useAuth();
 
     const [localAchievements, setAchievements] = useState<OnboardingAchievement[]>(() => loadAchievementsState());
     const [progress, setProgress] = useState<ProgressData | null>(null);
     const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
+    const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
+    const [tourNavPath, setTourNavPath] = useState<string | null>(null);
     const [activeStepIndex, setActiveStepIndex] = useState<number>(0);
     const [recentlyUnlocked, setRecentlyUnlocked] = useState<OnboardingAchievement | null>(null);
     const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
@@ -113,7 +125,11 @@ export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const convertXp = useCallback(async (xp: number) => { setProgress(await apiJson<ProgressData>('/progress/convert', { method: 'POST', body: JSON.stringify({ xp }) })); }, []);
     const redeemPoints = useCallback(async (points: number) => { setProgress(await apiJson<ProgressData>('/progress/redeem', { method: 'POST', body: JSON.stringify({ points }) })); }, []);
 
-    const activeMission = achievements.find(a => a.id === activeMissionId) || null;
+    const mission = achievements.find(a => a.id === activeMissionId);
+    const guide = activeGuideId ? GUIDED_TOURS[activeGuideId] : undefined;
+    const activeMission: ActiveTour | null = mission
+        ? { id: mission.id, title: mission.title, icon: mission.icon, steps: mission.steps, kind: 'mission' }
+        : guide ? { ...guide, kind: 'guide' } : null;
     const activeStep = activeMission && activeMission.steps[activeStepIndex] ? activeMission.steps[activeStepIndex] : null;
 
     const completedCount = achievements.filter(a => a.completed).length;
@@ -121,24 +137,32 @@ export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const totalXp = achievements.reduce((acc, curr) => acc + curr.xp, 0);
     const earnedXp = achievements.filter(a => a.completed).reduce((acc, curr) => acc + curr.xp, 0);
 
+    // A tour never moves the person to another page by itself: it starts where they are, and a step that lives on another page
+    // first points at that page in the sidebar (see AchievementTourOverlay).
     const startMission = useCallback((missionId: string) => {
-        const target = achievements.find(a => a.id === missionId);
-        if (!target) return;
-
+        if (!achievements.some(a => a.id === missionId)) return;
+        setActiveGuideId(null);
         setActiveMissionId(missionId);
         setActiveStepIndex(0);
         setIsMobileModalOpen(false);
         setIsDesktopDropdownOpen(false);
+    }, [achievements]);
 
-        const firstStep = target.steps[0];
-        if (firstStep && firstStep.targetPath && location.pathname !== firstStep.targetPath) {
-            navigate(firstStep.targetPath);
-        }
-    }, [achievements, location.pathname, navigate]);
+    const hasGuide = useCallback((key: string) => !!GUIDED_TOURS[key], []);
+    const startGuide = useCallback((key: string) => {
+        if (!GUIDED_TOURS[key]) return;
+        setActiveMissionId(null);
+        setActiveGuideId(key);
+        setActiveStepIndex(0);
+        setIsMobileModalOpen(false);
+        setIsDesktopDropdownOpen(false);
+    }, []);
 
     const cancelMission = useCallback(() => {
         setActiveMissionId(null);
+        setActiveGuideId(null);
         setActiveStepIndex(0);
+        setTourNavPath(null);
     }, []);
 
     const completeMission = useCallback((missionId: string) => {
@@ -159,6 +183,7 @@ export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
         setActiveMissionId(null);
         setActiveStepIndex(0);
+        setTourNavPath(null);
 
         if (completedObj) {
             setRecentlyUnlocked(completedObj);
@@ -167,17 +192,14 @@ export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     const advanceStep = useCallback(() => {
         if (!activeMission) return;
-        if (activeStepIndex + 1 >= activeMission.steps.length) {
-            completeMission(activeMission.id);
-        } else {
-            const nextIdx = activeStepIndex + 1;
-            setActiveStepIndex(nextIdx);
-            const nextStep = activeMission.steps[nextIdx];
-            if (nextStep && nextStep.targetPath && location.pathname !== nextStep.targetPath) {
-                navigate(nextStep.targetPath);
-            }
-        }
-    }, [activeMission, activeStepIndex, completeMission, location.pathname, navigate]);
+        if (activeStepIndex + 1 < activeMission.steps.length) { setActiveStepIndex(activeStepIndex + 1); return; }
+        if (activeMission.kind === 'mission') completeMission(activeMission.id);
+        else cancelMission(); // a guide has no badge: it simply ends where the person now does the task
+    }, [activeMission, activeStepIndex, completeMission, cancelMission]);
+
+    const goToStep = useCallback((index: number) => {
+        if (activeMission && index >= 0 && index < activeMission.steps.length) setActiveStepIndex(index);
+    }, [activeMission]);
 
     const startNextAvailableMission = useCallback(() => {
         setRecentlyUnlocked(null);
@@ -222,8 +244,13 @@ export const AchievementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
                 totalXp,
                 earnedXp,
                 startMission,
+                startGuide,
+                hasGuide,
                 cancelMission,
                 advanceStep,
+                goToStep,
+                tourNavPath,
+                setTourNavPath,
                 completeMission,
                 startNextAvailableMission,
                 dismissCelebration,

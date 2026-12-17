@@ -5,6 +5,8 @@ import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CHECKLIST_ITEMS, answersFromSteps, apiJson, onboardingService, orderedChecklist, type ChecklistKey } from 'core';
 import { LogoBlocks } from './LogoBlocks';
 import { GettingStartedCard } from './GettingStartedCard';
+import { useAchievements } from '../../context/AchievementsContext';
+import { GetAppDialog } from './GetAppDialog';
 import { trackChecklistItemCompleted } from '../../lib/onboardingAnalytics';
 import { ShellFooterContext } from '../onboarding/ui';
 import { StepSources, StepTeam } from '../onboarding/v2/ActionSteps';
@@ -12,8 +14,8 @@ import { StepRecurring, StepStoreShare } from '../onboarding/v2/StartSteps';
 
 /**
  * The big swipeable card at the top of the business Home page: one thing the business hasn't done yet per card. A card
- * leaves once the thing has really happened. Cards that have an onboarding step open it right here; the rest go to the
- * page where it's done. It takes two thirds of the row, with the Getting Started card in the other third.
+ * leaves once the thing has really happened. Cards that have an onboarding step open it right here; the rest start a
+ * guided tour that shows where and how it's done. It takes two thirds of the row, with the Getting Started card in the other third.
  */
 
 type Setup = 'connect_source' | 'regular_bills' | 'invite_team' | 'share_link';
@@ -75,6 +77,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
     const [index, setIndex] = useState(0);
     const [paused, setPaused] = useState(false);
     const [setup, setSetup] = useState<Setup | null>(null);
+    const [getApp, setGetApp] = useState(false);
 
     const goTo = useCallback((i: number) => {
         const el = track.current;
@@ -95,8 +98,13 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
         void queryClient.invalidateQueries({ queryKey: ['integrations', 'overview', 'home'] });
     };
 
+    // Teach rather than jump: a task with a guided tour is walked through from here, on the screens it is really done on.
+    const { startGuide, hasGuide } = useAchievements();
     const open = (k: ChecklistKey) => {
         if (isSetup(k)) { setSetup(k); return; }
+        // Auto-capture is switched on in the phone app, so this task always opens the app pop-up (download it, or where to turn it on).
+        if (k === 'phone_capture') { setGetApp(true); return; }
+        if (hasGuide(k)) { startGuide(k); return; }
         const href = k === 'reconcile' ? '/cashbook?reconcile=1' : k === 'send_invoice' ? '/sales/new?mode=credit' : CHECKLIST_ITEMS[k].href;
         navigate(href);
     };
@@ -133,7 +141,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                                         <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-200/80 md:text-[15px]">{item.body}</p>
                                         <button type="button" tabIndex={i === index ? 0 : -1} onClick={() => (k === 'channels' ? setSetup('connect_source') : open(k))}
                                             className="mt-5 inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-bold text-[#041E49] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
-                                            {k === 'channels' || isSetup(k) ? 'Get started' : CHECKLIST_ITEMS[k].cta} <ArrowRight className="h-4 w-4" />
+                                            {k === 'phone_capture' ? (data?.hasPhoneApp ? 'Turn it on' : 'Get the app') : k === 'channels' || isSetup(k) || hasGuide(k) ? 'Get started' : CHECKLIST_ITEMS[k].cta} <ArrowRight className="h-4 w-4" />
                                         </button>
                                     </div>
                                     {k === 'channels' ? (
@@ -167,6 +175,7 @@ export const FeatureCarousel: React.FC<{ businessName: string }> = ({ businessNa
                 </div>
             )}
 
+            <GetAppDialog open={getApp} hasApp={!!data?.hasPhoneApp} onClose={() => setGetApp(false)} />
             {setup && (
                 <SetupDialog title={SETUP_TITLE[setup]} onClose={close}>
                     {setup === 'connect_source' && <StepSources answers={answers} industries={data?.industries || []} saving={false} onSave={close} />}

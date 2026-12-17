@@ -5,7 +5,7 @@ import { JournalEntryModal } from '../accounting/JournalEntryModal';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Banknote, BookOpenCheck, FileText, HandCoins, Inbox, PencilLine, Plus, SendHorizontal, ShoppingCart, TrendingUp, Users, Wallet } from 'lucide-react';
 
-type Item = { label: string; hint: string; icon: React.ElementType; to?: string; onClick?: () => void; show?: boolean };
+type Item = { label: string; hint: string; icon: React.ElementType; to?: string; onClick?: () => void; show?: boolean; tour?: string };
 
 const EASE_OUT: [number, number, number, number] = [0.215, 0.61, 0.355, 1];
 
@@ -44,7 +44,7 @@ export const NewMenu: React.FC<{ onCreate?: (key: CreateKey) => void }> = ({ onC
 
     useEffect(() => {
         if (!open) { setHighlight(null); return; }
-        const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+        const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[data-tour-card]')) setOpen(false); };
         const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
         document.addEventListener('mousedown', away);
         document.addEventListener('keydown', key);
@@ -53,13 +53,13 @@ export const NewMenu: React.FC<{ onCreate?: (key: CreateKey) => void }> = ({ onC
 
     const groups: { title: string; items: Item[] }[] = [
         { title: 'Sales', items: [
-            { label: 'Cash sale', hint: 'Take a payment now', icon: ShoppingCart, to: '/sales/new', show: isCashHandler },
-            { label: 'Credit sale', hint: 'Invoice now, get paid later', icon: FileText, to: '/sales/new?mode=credit', show: isCashHandler },
+            { label: 'Cash sale', hint: 'Take a payment now', icon: ShoppingCart, to: '/sales/new', show: isCashHandler, tour: 'new-cash-sale' },
+            { label: 'Credit sale', hint: 'Invoice now, get paid later', icon: FileText, to: '/sales/new?mode=credit', show: isCashHandler, tour: 'new-credit-sale' },
             { label: 'E-invoice', hint: 'Send a link the customer pays online', icon: SendHorizontal, to: '/sales/new?mode=link', show: userRole === 'ADMIN' },
         ] },
         { title: 'Money out', items: [
-            { label: 'Expense requisition', hint: 'Ask for funds', icon: Inbox, onClick: () => create('requisition') },
-            { label: 'Expense', hint: 'Already paid from an outside account', icon: Banknote, to: '/manual-entry?direction=out', show: isCashHandler },
+            { label: 'Expense requisition', hint: 'Ask for funds', icon: Inbox, onClick: () => create('requisition'), tour: 'new-expense-requisition' },
+            { label: 'Expense', hint: 'Already paid from an outside account', icon: Banknote, to: '/manual-entry?direction=out', show: isCashHandler, tour: 'new-expense' },
             { label: 'Salary advance', hint: 'Pay part of a salary early', icon: Wallet, onClick: () => create('advance') },
             { label: 'Staff loan', hint: 'Recovered from payroll', icon: HandCoins, onClick: () => create('loan') },
             { label: 'Payroll requisition', hint: 'Pay many people from a spreadsheet', icon: Users, onClick: () => create('payroll'), show: userRole !== 'REQUESTOR' },
@@ -93,7 +93,7 @@ export const NewMenu: React.FC<{ onCreate?: (key: CreateKey) => void }> = ({ onC
 
     return (
         <div ref={root} className="relative" onKeyDown={arrows}>
-            <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-8 items-center gap-2 rounded-lg bg-[#0B57D0] pl-4 pr-3 text-xs font-bold text-white transition-opacity hover:opacity-90">
+            <button ref={button} type="button" data-tour-target="new-menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-8 items-center gap-2 rounded-lg bg-[#0B57D0] pl-4 pr-3 text-xs font-bold text-white transition-opacity hover:opacity-90">
                 New <Plus size={14} />
             </button>
             <AnimatePresence>
@@ -121,7 +121,7 @@ export const NewMenu: React.FC<{ onCreate?: (key: CreateKey) => void }> = ({ onC
                                 <div key={g.title} role="group" aria-label={g.title} className="border-t border-gray-100 py-1 first:border-t-0">
                                     <motion.p {...enter()} className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-400">{g.title}</motion.p>
                                     {g.items.map((item) => (
-                                        <motion.button {...enter()} key={item.label} role="menuitem" type="button" onClick={() => choose(item)}
+                                        <motion.button {...enter()} key={item.label} role="menuitem" type="button" data-tour-target={item.tour} onClick={() => choose(item)}
                                             onPointerEnter={(e) => mark(e.currentTarget)} onFocus={(e) => mark(e.currentTarget)}
                                             className="relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none">
                                             <item.icon size={17} className="shrink-0 text-[#111827]" />

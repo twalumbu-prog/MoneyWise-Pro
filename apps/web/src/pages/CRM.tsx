@@ -266,6 +266,7 @@ export const CRM: React.FC = () => {
 
                                     {canEmail && (mainTab === 'customers' || mainTab === 'loyalty') && (
                                         <button
+                                            data-tour-target="crm-email"
                                             onClick={() => setCampaign(mainTab === 'loyalty' && segmentFilter ? { segments: [segmentFilter] } : mainTab === 'loyalty' ? { segments: [] } : {})}
                                             className="h-8 px-3 py-1 bg-white border border-gray-200 rounded-lg flex items-center gap-2 text-gray-800 text-xs font-bold font-['DM_Sans'] hover:bg-gray-50 transition-colors"
                                         >
@@ -285,7 +286,7 @@ export const CRM: React.FC = () => {
                         </div>
 
                         {/* Customer List (Matching Staff Table style) */}
-                        <div className="flex-1 bg-white rounded-2xl border border-violet-100 flex flex-col overflow-hidden">
+                        <div className="flex-1 bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden">
                             <div className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-2.5">
                                 {isLoading && organizationId ? (
                                     <div className="flex items-center justify-center h-32 text-sm text-gray-400">Loading customers…</div>

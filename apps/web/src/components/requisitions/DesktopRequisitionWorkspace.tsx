@@ -570,7 +570,7 @@ export const DesktopRequisitionWorkspace: React.FC<DesktopRequisitionWorkspacePr
                                 <div className="space-y-4">
                                     <div className="space-y-1.5">
                                         <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 ml-1">Purpose of funds</label>
-                                        <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Office Supplies" className="w-full h-12 bg-white border border-gray-200 rounded-xl px-4 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0B57D0]/20 focus:border-[#0B57D0] transition-all" />
+                                        <input type="text" data-tour-target="req-input-description" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Office Supplies" className="w-full h-12 bg-white border border-gray-200 rounded-xl px-4 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0B57D0]/20 focus:border-[#0B57D0] transition-all" />
                                     </div>
                                     {useDepartments && (
                                     <div className="space-y-1.5">
@@ -997,6 +997,7 @@ export const DesktopRequisitionWorkspace: React.FC<DesktopRequisitionWorkspacePr
                     
                     {!isLastStage ? (
                         <button
+                            data-tour-target="req-proceed"
                             onClick={handleProceed}
                             className="h-10 px-6 rounded-xl bg-[#0B57D0] text-xs font-bold text-white flex items-center gap-1.5 hover:bg-blue-700 transition-colors"
                         >
@@ -1005,6 +1006,7 @@ export const DesktopRequisitionWorkspace: React.FC<DesktopRequisitionWorkspacePr
                         </button>
                     ) : (
                         <button
+                            data-tour-target="req-proceed"
                             onClick={handleSubmit}
                             disabled={submitting || isWalletBalanceInsufficient}
                             className="h-10 px-8 rounded-xl bg-[#0B57D0] text-xs font-bold text-white flex items-center justify-center gap-2 hover:bg-blue-700 disabled:opacity-50 transition-colors"

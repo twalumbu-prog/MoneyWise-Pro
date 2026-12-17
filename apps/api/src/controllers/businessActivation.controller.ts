@@ -163,12 +163,14 @@ export const getSummary = async (req: any, res: Response) => {
 export const getGettingStarted = async (req: any, res: Response) => {
     const orgId = orgOf(req, res, false); if (!orgId) return;
     try {
-        const [{ data: progress }, { data: profile }, { data: org }, facts, score] = await Promise.all([
+        const [{ data: progress }, { data: profile }, { data: org }, facts, score, apps] = await Promise.all([
             supabase.from('onboarding_progress').select('flow, steps, status').eq('organization_id', orgId).maybeSingle(),
             supabase.from('business_profiles').select('industries').eq('organization_id', orgId).maybeSingle(),
             supabase.from('organizations').select('created_at, is_personal').eq('id', orgId).maybeSingle(),
             checklistFacts(orgId),
             automationScore(orgId),
+            // The phone app registers for notifications when someone signs in, so a token means they have it.
+            req.user?.id ? supabase.from('push_tokens').select('user_id', { count: 'exact', head: true }).eq('user_id', req.user.id) : Promise.resolve({ count: 0 }),
         ]);
         if ((org as any)?.is_personal) return res.json({ show: false });
         const activated = await checkActivation(orgId, facts, (org as any)?.created_at ?? null);
@@ -180,6 +182,7 @@ export const getGettingStarted = async (req: any, res: Response) => {
             facts,
             automation: score,
             activated,
+            hasPhoneApp: ((apps as any)?.count ?? 0) > 0,
         });
     } catch (e) { fail(res, e, 'load your Getting Started list'); }
 };

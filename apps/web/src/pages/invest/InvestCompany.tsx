@@ -122,7 +122,7 @@ export const InvestCompany: React.FC = () => {
 
                             {/* Company banner */}
                             <div className="w-full bg-slate-50 border border-[rgba(116,119,117,0.22)] rounded-xl p-8 flex flex-col items-center gap-4">
-                                <div className="w-20 h-20 bg-white rounded-xl shadow-md border border-violet-100 flex items-center justify-center overflow-hidden p-1">
+                                <div className="w-20 h-20 bg-white rounded-xl shadow-md border border-gray-200 flex items-center justify-center overflow-hidden p-1">
                                     <img src={provider.logo} alt={provider.name} className="w-full h-full object-contain" />
                                 </div>
                                 <div className="flex items-center gap-2">

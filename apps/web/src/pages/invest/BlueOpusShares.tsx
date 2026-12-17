@@ -121,7 +121,7 @@ export const BlueOpusShares: React.FC = () => {
                     <div className="mx-auto w-full max-w-[1500px] space-y-5">
                         <section className="rounded-2xl border border-[rgba(116,119,117,0.22)] bg-white p-4 md:p-5">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl border border-violet-100 bg-white p-1 shadow-sm">
+                                <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
                                     <img src="/invest-logos/blue-opus.png" alt="Blue Opus" className="h-full w-full object-contain" />
                                 </div>
                                 <div className="min-w-0"><p className="flex items-center gap-1.5 text-base font-bold leading-tight text-[#1F1F1F]">Blue Opus Software <span className="inline-flex h-[18px] w-[18px] flex-shrink-0 text-blue-600 [&>svg]:h-full [&>svg]:w-full" title="Verified"><VerifiedIcon /></span></p><p className="text-xs text-[#80868B]">{r.enabled ? 'Private offer · not publicly listed' : 'This round is closed'}</p></div>

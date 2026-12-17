@@ -891,7 +891,7 @@ export const Reporting: React.FC = () => {
                             {/* Main Chart/Reporting Area */}
                             <div className="w-full flex-1 flex flex-col gap-4 overflow-y-auto custom-scrollbar pr-1 min-h-0">
                                 {isStatementView(reportView) ? <FinancialStatements tab={reportView} start={periodData.start} end={periodData.end} /> : isChartOpen ? (
-                                    <div className="w-full flex-1 min-h-0 flex flex-col bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100 overflow-visible mb-4 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)]">
+                                    <div className="w-full flex-1 min-h-0 flex flex-col bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200 overflow-visible mb-4 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)]">
                                         <div className="w-full py-4 px-6 flex justify-between items-center border-b border-gray-100">
                                             <div className="flex flex-col">
                                                 <div className="text-gray-500 text-xs font-normal uppercase tracking-wider mb-1">

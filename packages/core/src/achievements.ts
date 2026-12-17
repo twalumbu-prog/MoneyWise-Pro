@@ -21,6 +21,22 @@ export interface MissionStep {
      * list vs. horizontal bar), so a single arrow direction can't serve both.
      */
     mobileArrowPosition?: 'top' | 'bottom' | 'left' | 'right';
+    /** A lucide icon name for what this step does (Settings, UserPlus, Send...). */
+    icon?: string;
+    /**
+     * The target is a form to fill in, not a button to press: the tour frames it without a pointer, keeps its card clear of
+     * the fields, and moves on only when the person presses Next or the button matched by `finishSelector` (such as Save).
+     */
+    area?: boolean;
+    finishSelector?: string;
+}
+
+/** A guided walk through one task: the same steps as a mission, with no badge attached. */
+export interface GuidedTour {
+    id: string;
+    title: string;
+    icon: string;
+    steps: MissionStep[];
 }
 
 export interface OnboardingAchievement {
@@ -214,36 +230,38 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
         completed: false,
         steps: [
             {
-                id: 'step_nav_settings',
-                title: 'Press Settings Menu',
-                description: 'Press the Settings icon in the navigation menu to access organization settings.',
+                id: 'step_nav_settings', icon: 'Settings',
+                title: 'Open Settings',
+                description: 'Your team, accounts and connections are all managed in Settings.',
                 targetPath: '/requisitions',
                 targetSelector: 'data-tour-target="nav-settings"',
                 arrowPosition: 'right',
                 mobileArrowPosition: 'top',
             },
             {
-                id: 'step_click_team_tab',
-                title: 'Press Team Members Tab',
-                description: 'Press the Team Members tab at the top of the Settings screen.',
+                id: 'step_click_team_tab', icon: 'Users',
+                title: 'Open Team Members',
+                description: 'Everyone who can use this business account is listed here.',
                 targetPath: '/settings',
                 targetSelector: 'data-tour-target="settings-team-tab"',
                 arrowPosition: 'bottom',
             },
             {
-                id: 'step_click_add_member',
-                title: 'Press Add Member',
-                description: 'Press the + Add Member button to open the user invitation dialog.',
+                id: 'step_click_add_member', icon: 'UserPlus',
+                title: 'Add a member',
+                description: 'Invite someone by email. You choose what they can do, such as request, approve or pay.',
                 targetPath: '/settings',
                 targetSelector: 'data-tour-target="add-team-btn"',
                 arrowPosition: 'bottom',
             },
             {
-                id: 'step_submit_add_user',
-                title: 'Press Add User',
-                description: 'Fill in the team member details and press the Add User button to finish inviting your colleague.',
+                id: 'step_submit_add_user', icon: 'Send',
+                title: 'Send the invite',
+                description: 'Fill in their details, then press Add User. They get an email to join.',
                 targetPath: '/settings',
-                targetSelector: 'data-tour-target="modal-submit-add-user"',
+                targetSelector: 'data-tour-target="add-user-form"',
+                area: true,
+                finishSelector: 'data-tour-target="modal-submit-add-user"',
                 arrowPosition: 'top',
             },
         ],
@@ -260,27 +278,36 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
         completed: false,
         steps: [
             {
-                id: 'step_click_new_request',
-                title: 'Press New Request',
-                description: 'Press the "+ New Request" button on your Inbox page.',
+                id: 'step_click_new_request', icon: 'Plus',
+                title: 'Press New',
+                description: 'Everything you can record starts from the New button, on Home and on your Inbox.',
                 targetPath: '/requisitions',
-                targetSelector: 'data-tour-target="new-request-btn"',
+                targetSelector: 'data-tour-target="new-menu"',
                 arrowPosition: 'bottom',
             },
             {
-                id: 'step_fill_description',
-                title: 'Describe Your Request',
-                description: 'Enter the purpose and details of your requisition request.',
-                targetPath: '/requisitions/new',
+                id: 'step_pick_requisition', icon: 'Inbox',
+                title: 'Choose Expense requisition',
+                description: 'A requisition asks for money to be paid out, and goes to an approver first.',
+                targetPath: '/requisitions',
+                targetSelector: 'data-tour-target="new-expense-requisition"',
+                arrowPosition: 'left',
+            },
+            {
+                id: 'step_fill_description', icon: 'PencilLine',
+                title: 'Say what it is for',
+                description: 'Type the purpose, such as "Office supplies". Approvers see this first.',
+                targetPath: '/requisitions',
                 targetSelector: 'data-tour-target="req-input-description"',
                 arrowPosition: 'bottom',
+                area: true,
             },
             {
-                id: 'step_submit_request',
-                title: 'Press Submit Requisition',
-                description: 'Press the Submit Requisition button to send your request.',
-                targetPath: '/requisitions/new',
-                targetSelector: 'data-tour-target="req-submit-btn"',
+                id: 'step_submit_request', icon: 'Send',
+                title: 'Add the items, then submit',
+                description: 'Press Next through each part. On the last one, Submit sends it for approval.',
+                targetPath: '/requisitions',
+                targetSelector: 'data-tour-target="req-proceed"',
                 arrowPosition: 'top',
             },
         ],
@@ -297,18 +324,18 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
         completed: false,
         steps: [
             {
-                id: 'step_nav_bi',
-                title: 'Press Business Intelligence',
-                description: 'Press Business Intelligence in the navigation menu.',
+                id: 'step_nav_bi', icon: 'Sparkles',
+                title: 'Open Business Intelligence',
+                description: 'See how money is moving through the business, updated as it happens.',
                 targetPath: '/requisitions',
                 targetSelector: 'data-tour-target="nav-bi-tab"',
                 arrowPosition: 'right',
                 mobileArrowPosition: 'top',
             },
             {
-                id: 'step_explore_insights',
-                title: 'Press Data Insights',
-                description: 'Press the Data Insights tab to view visual financial trends and charts.',
+                id: 'step_explore_insights', icon: 'BarChart3',
+                title: 'Open Insights',
+                description: 'Charts of your spending and income, with trends worth knowing about.',
                 targetPath: '/intelligence',
                 targetSelector: 'data-tour-target="bi-insight-card"',
                 arrowPosition: 'bottom',
@@ -327,9 +354,9 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
         completed: false,
         steps: [
             {
-                id: 'step_click_inflows_tab',
-                title: 'Press Inflows Tab',
-                description: 'Press the "Inflows" tab in your Inbox to view incoming cash entries.',
+                id: 'step_click_inflows_tab', icon: 'ArrowDownLeft',
+                title: 'Open Inflows',
+                description: 'Every payment that comes in lands here: sales, deposits and customer payments.',
                 targetPath: '/requisitions',
                 targetSelector: 'data-tour-target="inbox-mode-inflows"',
                 arrowPosition: 'bottom',
@@ -348,18 +375,18 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
         completed: false,
         steps: [
             {
-                id: 'step_click_schedules',
-                title: 'Press Schedules Calendar',
-                description: 'Press the Schedules icon to manage recurring events and reminders.',
+                id: 'step_click_schedules', icon: 'CalendarDays',
+                title: 'Open Schedules',
+                description: 'Bills and payments that repeat, with reminders before they are due.',
                 targetPath: '/requisitions',
                 targetSelector: 'data-tour-target="nav-schedules-tab"',
                 arrowPosition: 'right',
                 mobileArrowPosition: 'bottom',
             },
             {
-                id: 'step_click_new_schedule',
-                title: 'Press Add to Schedule',
-                description: 'Press the + Add to Schedule button to create a recurring payment reminder.',
+                id: 'step_click_new_schedule', icon: 'CalendarPlus',
+                title: 'Add to the schedule',
+                description: 'Set up a payment that repeats, such as rent or a subscription.',
                 targetPath: '/schedules',
                 targetSelector: 'data-tour-target="new-schedule-btn"',
                 arrowPosition: 'bottom',
@@ -368,11 +395,13 @@ export const INITIAL_ACHIEVEMENTS: OnboardingAchievement[] = [
                 mobileArrowPosition: 'top',
             },
             {
-                id: 'step_save_schedule',
-                title: 'Press Save Schedule',
-                description: 'Enter your schedule details and press Add to Schedule to register your item.',
+                id: 'step_save_schedule', icon: 'Save',
+                title: 'Save it',
+                description: 'Enter the amount and how often it is due, then press Add to Schedule.',
+                area: true,
+                finishSelector: 'data-tour-target="save-schedule-btn"',
                 targetPath: '/schedules',
-                targetSelector: 'data-tour-target="save-schedule-btn"',
+                targetSelector: 'data-tour-target="schedule-form"',
                 arrowPosition: 'top',
             },
         ],
@@ -417,3 +446,79 @@ export function badgesUnlockedByVisit(achievements: OnboardingAchievement[], pat
     const p = (pathname.replace(/\/+$/, '') || '/');
     return achievements.filter((a) => !a.completed && (a.autoVisit ?? []).some((v) => (v === '/' ? p === '/' : p === v || p.startsWith(v + '/'))));
 }
+
+const step = (s: MissionStep): MissionStep => s;
+const sel = (target: string) => `data-tour-target="${target}"`;
+const NEW_BUTTON = step({ id: 'press_new', icon: 'Plus', title: 'Press New', description: 'Everything you can record starts from the New button.', targetPath: '/', targetSelector: sel('new-menu'), arrowPosition: 'bottom' });
+
+/**
+ * The guided version of each Getting Started task on the business Home page: shows where the task lives and how to
+ * start it, on the screens the person really uses. A step on another page first points at its link in the sidebar.
+ * Tasks done in a dialog on Home (sources, bills, team, store link) have no tour.
+ */
+export const GUIDED_TOURS: Record<string, GuidedTour> = {
+    first_payment: {
+        id: 'first_payment', title: 'Get paid with a link', icon: 'Link2',
+        steps: [step({ id: 'paylink', icon: 'Link2', title: 'Press Pay Link', description: 'Make a link for any amount and share it on WhatsApp. The money lands in this wallet and is booked for you.', targetPath: '/cashbook', targetSelector: sel('wallet-paylink'), arrowPosition: 'bottom' })],
+    },
+    fund_wallet: {
+        id: 'fund_wallet', title: 'Fund your wallet', icon: 'ArrowDownToLine',
+        steps: [step({ id: 'deposit', icon: 'ArrowDownToLine', title: 'Press Deposit', description: 'Top up from mobile money or a bank, then pay suppliers and staff straight from MoneyWise.', targetPath: '/cashbook', targetSelector: sel('wallet-deposit'), arrowPosition: 'bottom' })],
+    },
+    pay_out: {
+        id: 'pay_out', title: 'Pay a supplier', icon: 'Send',
+        steps: [step({ id: 'send', icon: 'Send', title: 'Press Send Money', description: 'Pay a supplier, a staff member or a bill to mobile money or a bank. It is recorded and categorised for you.', targetPath: '/cashbook', targetSelector: sel('wallet-send'), arrowPosition: 'bottom' })],
+    },
+    reconcile: {
+        id: 'reconcile', title: 'Reconcile your bank', icon: 'Landmark',
+        steps: [
+            step({ id: 'external', icon: 'Landmark', title: 'Open External Accounts', description: 'Your bank and mobile money accounts outside MoneyWise are kept here.', targetPath: '/cashbook', targetSelector: sel('wallet-external-tab'), arrowPosition: 'bottom' }),
+            step({ id: 'start', icon: 'Upload', title: 'Upload its statement', description: 'Choose the account, then press Start Bank Reconciliation and upload its statement. We match each line to your books.', targetPath: '/cashbook', targetSelector: sel('wallet-reconcile'), arrowPosition: 'bottom' }),
+        ],
+    },
+    send_invoice: {
+        id: 'send_invoice', title: 'Send an invoice', icon: 'FileText',
+        steps: [
+            NEW_BUTTON,
+            step({ id: 'credit', icon: 'FileText', title: 'Choose Credit sale', description: 'A credit sale invoices the customer now; when they pay, it is matched and booked.', targetPath: '/', targetSelector: sel('new-credit-sale'), arrowPosition: 'left' }),
+            step({ id: 'items', icon: 'ShoppingCart', title: 'Add what you are invoicing', description: 'Add the items, choose the customer, then press Record Credit Sale.', targetPath: '/sales/new', targetSelector: sel('sale-catalog'), arrowPosition: 'right', area: true, finishSelector: sel('sale-finish') }),
+        ],
+    },
+    cash_sale: {
+        id: 'cash_sale', title: 'Record a sale', icon: 'ShoppingCart',
+        steps: [
+            NEW_BUTTON,
+            step({ id: 'cash', icon: 'ShoppingCart', title: 'Choose Cash sale', description: 'For money you take on the spot: cash, mobile money or card.', targetPath: '/', targetSelector: sel('new-cash-sale'), arrowPosition: 'left' }),
+            step({ id: 'items', icon: 'ShoppingCart', title: 'Add what you sold', description: 'Press Add on each item, then Continue to Payment to take the money.', targetPath: '/sales/new', targetSelector: sel('sale-catalog'), arrowPosition: 'right', area: true, finishSelector: sel('sale-finish') }),
+        ],
+    },
+    cash_expense: {
+        id: 'cash_expense', title: 'Record an expense', icon: 'Banknote',
+        steps: [
+            NEW_BUTTON,
+            step({ id: 'expense', icon: 'Banknote', title: 'Choose Expense', description: 'For something already paid from an account outside MoneyWise, such as cash.', targetPath: '/', targetSelector: sel('new-expense'), arrowPosition: 'left' }),
+            step({ id: 'save', icon: 'Save', title: 'Fill it in, then save', description: 'Enter the amount, what it was for and the account that paid, then press Save entry. We work out the category.', targetPath: '/manual-entry', targetSelector: sel('manual-form'), arrowPosition: 'left', area: true, finishSelector: sel('manual-save') }),
+        ],
+    },
+    run_payroll: {
+        id: 'run_payroll', title: 'Set up payroll', icon: 'Users',
+        steps: [
+            step({ id: 'app', icon: 'Users', title: 'Open Payroll', description: 'Payroll is one of your apps. Press Activate the first time, then Open App.', targetPath: '/apps', targetSelector: sel('app-payroll'), arrowPosition: 'bottom' }),
+            step({ id: 'staff', icon: 'UserPlus', title: 'Add your staff', description: 'Add each person with their pay. PAYE, NAPSA and NHIMA are worked out for you when you run payroll.', targetPath: '/apps/payroll', targetSelector: sel('payroll-new-member'), arrowPosition: 'bottom' }),
+        ],
+    },
+    campaign: {
+        id: 'campaign', title: 'Email your customers', icon: 'Mail',
+        steps: [
+            step({ id: 'app', icon: 'UserCheck', title: 'Open Customers', description: 'Customers is one of your apps. Press Activate the first time, then Open App.', targetPath: '/apps', targetSelector: sel('app-crm'), arrowPosition: 'bottom' }),
+            step({ id: 'email', icon: 'Mail', title: 'Press Email Customers', description: 'Write about an offer and send it to all your customers, or just one group.', targetPath: '/apps/crm', targetSelector: sel('crm-email'), arrowPosition: 'bottom' }),
+        ],
+    },
+    phone_capture: {
+        id: 'phone_capture', title: 'Capture from your phone', icon: 'Smartphone',
+        steps: [
+            step({ id: 'tab', icon: 'Share2', title: 'Open Integrations', description: 'Everything MoneyWise connects to is listed here.', targetPath: '/settings', targetSelector: sel('settings-integrations-tab'), arrowPosition: 'bottom' }),
+            step({ id: 'momo', icon: 'Smartphone', title: 'Open Mobile Money & SMS', description: 'With the MoneyWise app on your phone, each mobile money SMS is recorded for you. See what it has captured here.', targetPath: '/settings', targetSelector: sel('integration-momo'), arrowPosition: 'bottom' }),
+        ],
+    },
+};

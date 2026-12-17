@@ -115,7 +115,7 @@ export const PurchaseOrders: React.FC = () => {
                 <button onClick={() => setAdding(true)} className="h-8 rounded-[10px] bg-[#0B57D0] px-4 font-['DM_Sans'] text-[11px] font-bold text-white hover:bg-[#0842A0]">New order</button>
             </div>
             <ErrorNote text={err ?? (error as any)?.message} />
-            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
+            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
                 {isLoading && <p className="p-5 text-sm text-gray-500">Loading…</p>}
                 {!isLoading && (data?.orders ?? []).length === 0 && <p className="p-5 text-sm text-gray-500">No purchase orders yet.</p>}
                 {(data?.orders ?? []).map((o) => (

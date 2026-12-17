@@ -131,7 +131,7 @@ export const CHECKLIST_ITEMS: Record<ChecklistKey, ChecklistItemDef> = {
     run_payroll: { key: 'run_payroll', title: 'Run your first payroll', body: 'Pay staff and get PAYE, NAPSA and NHIMA worked out for you.', href: '/apps/payroll', cta: 'Set up payroll' },
     cash_expense: { key: 'cash_expense', title: 'Record a cash expense', body: 'Snap the receipt; AI reads it and books it.', href: '/manual-entry', cta: 'Record expense' },
     cash_sale: { key: 'cash_sale', title: 'Record today’s cash sales', body: 'Ring up sales so your daily takings are in the books.', href: '/sales/new', cta: 'New sale' },
-    phone_capture: { key: 'phone_capture', title: 'Turn on auto-capture on your phone', body: 'The MoneyWise app reads mobile money SMS and records each payment.', href: '/settings?tab=integrations', cta: 'Get the app' },
+    phone_capture: { key: 'phone_capture', title: 'Record mobile money from your phone', body: 'The MoneyWise phone app reads your mobile money SMS and records each payment for you.', href: '/settings?tab=integrations', cta: 'Get the app' },
     invite_team: { key: 'invite_team', title: 'Invite your team', body: 'Staff request money, you approve, receipts arrive automatically.', href: '/settings?tab=users', cta: 'Invite' },
     campaign: { key: 'campaign', title: 'Send your first customer campaign', body: 'Email your customers about an offer, straight from Customers.', href: '/apps/crm', cta: 'Open Customers' },
 };

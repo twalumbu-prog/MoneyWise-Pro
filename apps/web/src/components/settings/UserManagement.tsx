@@ -401,7 +401,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({ onRequestAdd }) 
                 onClose={() => setIsAddModalOpen(false)}
                 title="Add New User"
             >
-                <form onSubmit={handleAddUser} className="space-y-4">
+                <form onSubmit={handleAddUser} data-tour-target="add-user-form" className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700">Full Name</label>
                         <input

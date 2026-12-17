@@ -69,8 +69,8 @@ export const InventoryPanel: React.FC = () => {
             </div>
             <ErrorNote text={(val.error as any)?.message} />
             {v && v.withoutCost > 0 && <p className="text-[11px] text-[#B06000]">{v.withoutCost} product{v.withoutCost === 1 ? ' has' : 's have'} stock but no cost yet, so they count as zero here. Receive them on a purchase bill to set a cost.</p>}
-            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
-                <div className="grid grid-cols-[1fr_5rem_6rem_7rem_4rem] gap-2 border-b border-violet-100 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Product</span><span className="text-right">In stock</span><span className="text-right">Avg cost</span><span className="text-right">Value</span><span /></div>
+            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
+                <div className="grid grid-cols-[1fr_5rem_6rem_7rem_4rem] gap-2 border-b border-gray-100 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Product</span><span className="text-right">In stock</span><span className="text-right">Avg cost</span><span className="text-right">Value</span><span /></div>
                 {(v?.rows ?? []).length === 0 && !val.isLoading && <p className="p-5 text-sm text-gray-500">No product tracks stock yet.</p>}
                 {(v?.rows ?? []).map((r) => (
                     <div key={r.productId} className="grid grid-cols-[1fr_5rem_6rem_7rem_4rem] items-center gap-2 border-b border-gray-100 px-5 py-3 text-sm tabular-nums">
@@ -82,7 +82,7 @@ export const InventoryPanel: React.FC = () => {
             </div>
             <div>
                 <h3 className="mb-2 font-['DM_Sans'] text-xl font-semibold text-black">Stock history</h3>
-                <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
+                <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
                     {(mv.data?.movements ?? []).length === 0 && !mv.isLoading && <p className="p-5 text-sm text-gray-500">No stock changes recorded yet. Bills and adjustments will appear here.</p>}
                     {(mv.data?.movements ?? []).map((m) => (
                         <div key={m.id} className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-3 text-sm">

@@ -91,7 +91,7 @@ export const InvestorsPanel: React.FC<{ initialOpenId?: string | null }> = ({ in
                 </div>
             </div>
 
-            <div className="flex-1 bg-white rounded-2xl border border-violet-100 flex flex-col overflow-hidden">
+            <div className="flex-1 bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden">
                 <div className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-2.5">
                     {isLoading ? (
                         <div className="flex items-center justify-center h-32 text-sm text-gray-400">Loading investors…</div>

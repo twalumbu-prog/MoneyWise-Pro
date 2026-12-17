@@ -79,7 +79,7 @@ export const Quotes: React.FC = () => {
             </div>
             <ErrorNote text={err ?? (error as any)?.message} />
             {notice && <p className="rounded-xl bg-[#E6F4EA] px-4 py-3 text-sm text-[#137333]">{notice}</p>}
-            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100">
+            <div className="w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200">
                 {isLoading && <p className="p-5 text-sm text-gray-500">Loading…</p>}
                 {!isLoading && (data?.quotes ?? []).length === 0 && <p className="p-5 text-sm text-gray-500">No quotes yet.</p>}
                 {(data?.quotes ?? []).map((q) => {

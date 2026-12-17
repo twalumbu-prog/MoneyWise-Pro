@@ -162,7 +162,7 @@ export const Settings: React.FC = () => {
                                     ].map(tab => (
                                         <button
                                             key={tab.id}
-                                            {...(tab.id === 'users' ? { 'data-tour-target': 'settings-team-tab' } : {})}
+                                            {...(tab.id === 'users' ? { 'data-tour-target': 'settings-team-tab' } : tab.id === 'integrations' ? { 'data-tour-target': 'settings-integrations-tab' } : {})}
                                             onClick={() => handleTabChange(tab.id)}
                                             className={`px-3.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap transition-all flex items-center gap-1.5 ${
                                                 activeTab === tab.id
@@ -178,7 +178,7 @@ export const Settings: React.FC = () => {
                             </div>
 
                             {/* Main Content Area */}
-                            <div className={`self-stretch flex-1 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-violet-100 flex flex-col justify-start items-start w-full ${activeTab === 'billing' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+                            <div className={`self-stretch flex-1 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200 flex flex-col justify-start items-start w-full ${activeTab === 'billing' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
                                 <div className={`w-full p-4 sm:p-6 min-w-0 ${activeTab === 'billing' ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : 'flex-1'}`}>
                                     {/* Profile Tab */}
                                     {activeTab === 'profile' && <MyProfileSettings />}
@@ -281,6 +281,7 @@ export const Settings: React.FC = () => {
                                                         )}
                                                         {/* Mobile money & SMS Card */}
                                                         <button
+                                                            data-tour-target="integration-momo"
                                                             onClick={() => setActiveIntegration('momo')}
                                                             className="relative flex flex-col items-start p-6 bg-white border border-gray-200 rounded-2xl shadow-sm hover:shadow-md hover:border-brand-navy/30 transition-all text-left group"
                                                         >

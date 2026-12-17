@@ -185,7 +185,7 @@ const ProductDetailBody: React.FC<{ provider: InvestProvider; product: InvestPro
                                         <ChevronLeft className="w-5 h-5 text-black" />
                                     </button>
                                     <div className="flex items-center gap-2">
-                                        <div className="w-7 h-7 rounded-md border border-violet-100 shadow-sm flex items-center justify-center overflow-hidden p-0.5">
+                                        <div className="w-7 h-7 rounded-md border border-gray-200 shadow-sm flex items-center justify-center overflow-hidden p-0.5">
                                             <img src={companyLogo} alt={companyName} className="w-full h-full object-contain" />
                                         </div>
                                         <div className="text-black text-xs font-medium font-['DM_Sans']">{companyName}</div>

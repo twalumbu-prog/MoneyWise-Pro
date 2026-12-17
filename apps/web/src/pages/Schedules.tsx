@@ -398,7 +398,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({ initial, onClose, onSave,
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="overflow-y-auto flex-1">
+                <form onSubmit={handleSubmit} data-tour-target="schedule-form" className="overflow-y-auto flex-1">
                     <div className="px-6 py-5 space-y-4">
                         <div>
                             <label className="block text-xs font-semibold text-gray-600 mb-1">Title</label>

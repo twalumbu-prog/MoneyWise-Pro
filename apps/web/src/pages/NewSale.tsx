@@ -926,7 +926,7 @@ export const NewSale: React.FC = () => {
                                 )}
                             </button>
                         </div>
-                        <div ref={parentRef} className="flex-1 overflow-y-auto px-5 pb-32">
+                        <div ref={parentRef} data-tour-target="sale-catalog" className="flex-1 overflow-y-auto px-5 pb-32">
                             {filteredCatalog.length === 0 ? (
                                 <div className="text-center py-20 text-slate-400 font-medium text-sm">No products found.</div>
                             ) : (
@@ -1207,6 +1207,7 @@ export const NewSale: React.FC = () => {
                             {error && <p className="text-xs font-semibold text-rose-600 text-center">{error}</p>}
                             {isCreditMode ? (
                                 <button
+                                    data-tour-target="sale-finish"
                                     onClick={handleRecordCredit}
                                     disabled={isRecordingCredit}
                                     className={`w-full py-4 rounded-2xl ${accent.solidBtn} text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]`}
@@ -1215,7 +1216,7 @@ export const NewSale: React.FC = () => {
                                     Record Credit Sale
                                 </button>
                             ) : (
-                                <button onClick={goToPayment} className={`w-full py-4 rounded-2xl ${accent.solidBtn} text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99]`}>
+                                <button onClick={goToPayment} data-tour-target="sale-finish" className={`w-full py-4 rounded-2xl ${accent.solidBtn} text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99]`}>
                                     Continue to Payment <ArrowRight size={18} />
                                 </button>
                             )}

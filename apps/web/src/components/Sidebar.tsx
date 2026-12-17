@@ -29,6 +29,8 @@ import { useAuth, NotificationCounts } from '../context/AuthContext';
 import { useAchievements } from '../context/AchievementsContext';
 import { usePersonalAccount } from '../hooks/usePersonalAccount';
 import { CustomizeSidebar, type CustomizeItem } from './sidebar/CustomizeSidebar';
+import { HoverHighlight } from './sidebar/HoverHighlight';
+import { PIN_SPRING } from './sidebar/motion';
 import { useSidebarLayout } from './sidebar/useSidebarLayout';
 import { SECTION_IDS, SECTION_TITLES, type SectionId } from './sidebar/sidebarLayout';
 
@@ -114,12 +116,12 @@ const SidebarLink: React.FC<{ item: NavItem; active: boolean; collapsed: boolean
         </>
     );
 
-    const className = `flex items-center gap-2.5 rounded-full px-3.5 py-2 text-[13px] transition-colors ${collapsed ? 'justify-center' : ''} ${
+    const className = `relative z-[1] flex items-center gap-2.5 rounded-full px-3.5 py-2 text-[13px] transition-colors ${collapsed ? 'justify-center' : ''} ${
         item.disabled
             ? 'text-gray-300 cursor-not-allowed'
             : active
                 ? 'bg-[#D3E3FD] text-[#041E49]'
-                : 'hover:bg-[#1F1F1F]/[0.07] text-gray-600'
+                : 'text-gray-600'
     }`;
 
     if (item.disabled) {
@@ -133,6 +135,7 @@ const SidebarLink: React.FC<{ item: NavItem; active: boolean; collapsed: boolean
     return (
         <Link
             to={item.path}
+            data-nav
             className={className}
             title={collapsed ? item.label : undefined}
             {...(item.tourTarget ? { 'data-tour-target': item.tourTarget } : {})}
@@ -141,6 +144,24 @@ const SidebarLink: React.FC<{ item: NavItem; active: boolean; collapsed: boolean
         </Link>
     );
 };
+
+/** One line of the sidebar: folds in or out when shown or hidden, and glides when its place in the order changes. */
+const NavRow = React.forwardRef<HTMLDivElement, { order: string; reduced: boolean; moving?: boolean; children: React.ReactNode }>(
+    ({ order, reduced, moving, children }, ref) => (
+        <motion.div
+            ref={ref}
+            layout={reduced ? false : 'position'}
+            layoutDependency={order}
+            initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.215, 0.61, 0.355, 1], layout: PIN_SPRING }}
+            className={`flex-shrink-0 overflow-hidden ${moving ? 'relative z-10' : ''}`}
+        >
+            {children}
+        </motion.div>
+    ),
+);
 
 export const Sidebar: React.FC = () => {
     const location = useLocation();
@@ -159,19 +180,24 @@ export const Sidebar: React.FC = () => {
     const { layout, save, reset } = useSidebarLayout(storageKey, catalog);
     const [customizing, setCustomizing] = useState<HTMLElement | null>(null);
     const closeCustomize = useCallback(() => setCustomizing(null), []);
+    // The item being moved in the customize menu, drawn above the ones making room for it.
+    const [movingId, setMovingId] = useState<string | null>(null);
 
     const byId = new Map(catalog.map((item) => [item.id, item]));
     // A product tour can point at an item the person has hidden: show it for as long as it's being pointed at.
-    const { activeStep } = useAchievements();
-    const toured = (item: CatalogItem) => !!item.tourTarget && !!activeStep?.targetSelector.includes(item.tourTarget);
+    const { activeStep, tourNavPath } = useAchievements();
+    const toured = (item: CatalogItem) => (!!item.tourTarget && !!activeStep?.targetSelector.includes(item.tourTarget)) || (!!tourNavPath && item.path === tourNavPath);
     const sections = SECTION_IDS.map((id) => ({
         id,
         items: layout.sections[id].map((key) => byId.get(key)!).filter((item) => !layout.hidden.includes(item.id) || toured(item)),
     }));
+    const visible = sections.filter((section) => section.items.length > 0 || customizing);
     const shownApps = sections.flatMap((s) => s.items).filter((item) => APP_IDS.includes(item.id));
     const isActive = (item: CatalogItem) => item.isActive(location.pathname, location.search)
         // An app with its own place in the sidebar lights up there, not under Apps as well.
         && !(item.id === 'apps' && shownApps.some((app) => app.isActive(location.pathname, location.search)));
+    // Changes only when something is moved, shown or hidden: what the rows animate on.
+    const orderKey = visible.map((section) => `${section.id}:${section.items.map((item) => item.id).join(',')}`).join('|');
     const [collapsed, setCollapsed] = useState<boolean>(() => {
         try {
             return localStorage.getItem(COLLAPSE_KEY) === '1';
@@ -236,39 +262,34 @@ export const Sidebar: React.FC = () => {
                 </div>
             )}
 
-            {/* Nav groups */}
-            <div className={`flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 ${collapsed ? 'pt-3' : ''}`}>
-                {sections.map(({ id, items }: { id: SectionId; items: CatalogItem[] }) => (items.length > 0 || customizing) && (
-                    <div key={id} className="mb-5 last:mb-0">
-                        {!collapsed && (
-                            <div className={`group/section flex items-center justify-between pl-2 pr-1 pb-1 ${id === 'general' ? 'pt-2' : ''}`}>
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{SECTION_TITLES[id]}</span>
-                                {storageKey && (
-                                    <button
-                                        type="button"
-                                        aria-label={`Customize sidebar, from ${SECTION_TITLES[id]}`}
-                                        aria-haspopup="dialog"
-                                        title="Customize sidebar"
-                                        onClick={(e) => { const el = e.currentTarget; setCustomizing((open) => (open === el ? null : el)); }}
-                                        className={`flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-opacity hover:bg-[#1F1F1F]/[0.07] hover:text-gray-700 focus-visible:opacity-100 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100 ${customizing ? 'opacity-100' : 'opacity-0'}`}
-                                    >
-                                        <SlidersHorizontal size={13} />
-                                    </button>
-                                )}
-                            </div>
-                        )}
-                        <nav aria-label={SECTION_TITLES[id]} className="flex flex-col">
-                            <AnimatePresence initial={false}>
-                                {items.map((item) => (
-                                    <motion.div
-                                        key={item.id}
-                                        initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                                        animate={{ height: 'auto', opacity: 1 }}
-                                        exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                                        transition={{ duration: 0.22, ease: [0.215, 0.61, 0.355, 1] }}
-                                        className="flex-shrink-0 overflow-hidden"
-                                    >
-                                        <div className="pb-[3px]">
+            {/* Nav groups: headings and items in one list, so an item moved to another section glides there. */}
+            <motion.div layoutScroll className={`flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 ${collapsed ? 'pt-3' : ''}`}>
+                <HoverHighlight resetKey={`${orderKey}|${collapsed}`}>
+                    <nav aria-label="Main" className="flex flex-col">
+                        <AnimatePresence initial={false}>
+                            {visible.flatMap(({ id, items }: { id: SectionId; items: CatalogItem[] }, index) => [
+                                ...(collapsed ? [] : [
+                                    <NavRow key={`section:${id}`} order={orderKey} reduced={!!reduced}>
+                                        <div className={`group/section flex items-center justify-between pl-2 pr-1 pb-1 ${index ? 'pt-[17px]' : 'pt-2'}`}>
+                                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{SECTION_TITLES[id]}</span>
+                                            {storageKey && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Customize sidebar, from ${SECTION_TITLES[id]}`}
+                                                    aria-haspopup="dialog"
+                                                    title="Customize sidebar"
+                                                    onClick={(e) => { const el = e.currentTarget; setCustomizing((open) => (open === el ? null : el)); }}
+                                                    className={`flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-opacity hover:bg-[#1F1F1F]/[0.07] hover:text-gray-700 focus-visible:opacity-100 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100 ${customizing ? 'opacity-100' : 'opacity-0'}`}
+                                                >
+                                                    <SlidersHorizontal size={13} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </NavRow>,
+                                ]),
+                                ...items.map((item, i) => (
+                                    <NavRow key={item.id} order={orderKey} reduced={!!reduced} moving={movingId === item.id}>
+                                        <div className={`pb-[3px] ${collapsed && index && !i ? 'pt-5' : ''}`}>
                                             <SidebarLink
                                                 item={item}
                                                 collapsed={collapsed}
@@ -276,17 +297,17 @@ export const Sidebar: React.FC = () => {
                                                 badge={item.getBadge ? item.getBadge(notificationCounts) : undefined}
                                             />
                                         </div>
-                                    </motion.div>
-                                ))}
-                            </AnimatePresence>
-                        </nav>
-                    </div>
-                ))}
-            </div>
+                                    </NavRow>
+                                )),
+                            ])}
+                        </AnimatePresence>
+                    </nav>
+                </HoverHighlight>
+            </motion.div>
 
             <AnimatePresence>
                 {customizing && !collapsed && (
-                    <CustomizeSidebar anchor={customizing} items={catalog} layout={layout} onChange={save} onReset={reset} onClose={closeCustomize} />
+                    <CustomizeSidebar anchor={customizing} items={catalog} layout={layout} onMoving={setMovingId} onChange={save} onReset={reset} onClose={closeCustomize} />
                 )}
             </AnimatePresence>
 

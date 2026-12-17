@@ -51,8 +51,8 @@ const Hero: React.FC<{ label: string; value: string; action?: { label: string; o
 
 const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="font-['DM_Sans'] text-xl font-semibold leading-6 text-black">{children}</div>;
 
-const CARD = 'w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-violet-100 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.05)]';
-const CARD_HEAD = 'flex items-center justify-between border-b border-violet-100 px-6 py-4';
+const CARD = 'w-full overflow-hidden rounded-xl bg-white outline outline-1 outline-offset-[-1px] outline-gray-200 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.05)]';
+const CARD_HEAD = 'flex items-center justify-between border-b border-gray-100 px-6 py-4';
 
 /** A statement section laid out like the Reports lists: a header with the count and total, then one row per group that opens to its accounts. */
 const Section: React.FC<{ title: string; groups: Group[]; total: number; note?: string }> = ({ title, groups, total, note }) => {
@@ -76,7 +76,7 @@ const Section: React.FC<{ title: string; groups: Group[]; total: number; note?: 
                     ))}
                 </div>
             ))}
-            {note && <p className="border-t border-violet-100 px-6 py-2 text-[11px] text-gray-500">{note}</p>}
+            {note && <p className="border-t border-gray-100 px-6 py-2 text-[11px] text-gray-500">{note}</p>}
         </div>
     );
 };
@@ -118,8 +118,8 @@ function TrialBalance({ to }: Range) {
                             <span className="flex gap-10 tabular-nums"><span className="w-28 text-right">{r.debit ? money(r.debit) : ''}</span><span className="w-28 text-right">{r.credit ? money(r.credit) : ''}</span></span>
                         </div>
                     ))}
-                    <div className="flex h-11 items-center justify-between border-t border-violet-100 px-6 text-sm font-bold text-gray-900"><span>Total</span><span className="flex gap-10 tabular-nums"><span className="w-28 text-right">{money(data.totals.debit)}</span><span className="w-28 text-right">{money(data.totals.credit)}</span></span></div>
-                    <p className={`border-t border-violet-100 px-6 py-2 text-[11px] ${data.balanced ? 'text-[#137333]' : 'text-[#B31412]'}`}>{data.balanced ? 'Debits equal credits.' : 'Debits and credits do not match. Check the ledger integrity.'}</p>
+                    <div className="flex h-11 items-center justify-between border-t border-gray-100 px-6 text-sm font-bold text-gray-900"><span>Total</span><span className="flex gap-10 tabular-nums"><span className="w-28 text-right">{money(data.totals.debit)}</span><span className="w-28 text-right">{money(data.totals.credit)}</span></span></div>
+                    <p className={`border-t border-gray-100 px-6 py-2 text-[11px] ${data.balanced ? 'text-[#137333]' : 'text-[#B31412]'}`}>{data.balanced ? 'Debits equal credits.' : 'Debits and credits do not match. Check the ledger integrity.'}</p>
                 </div>
             )}
         </Stack>
@@ -172,7 +172,7 @@ function AccountLedger({ from, to }: Range) {
                             <span className="w-28 text-right tabular-nums">{l.debit ? money(l.debit) : ''}</span><span className="w-28 text-right tabular-nums">{l.credit ? money(l.credit) : ''}</span><span className="w-28 text-right font-medium tabular-nums">{money(l.balance)}</span>
                         </div>
                     ))}
-                    {data.truncated && <p className="border-t border-violet-100 px-6 py-2 text-[11px] text-[#B06000]">Showing the first 3,000 lines. Narrow the dates to see the rest.</p>}
+                    {data.truncated && <p className="border-t border-gray-100 px-6 py-2 text-[11px] text-[#B06000]">Showing the first 3,000 lines. Narrow the dates to see the rest.</p>}
                 </div>
             )}
         </Stack>
@@ -318,13 +318,13 @@ function Receivables() {
             {isLoading && <p className="text-sm text-gray-500">Loading…</p>}
             {data && (
                 <div className={CARD}>
-                    <div className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-violet-100 px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Customer</span><span className="text-right">Current</span><span className="text-right">1-30</span><span className="text-right">31-60</span><span className="text-right">61-90</span><span className="text-right">90+</span><span className="text-right">Total</span></div>
+                    <div className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-gray-100 px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500"><span>Customer</span><span className="text-right">Current</span><span className="text-right">1-30</span><span className="text-right">31-60</span><span className="text-right">61-90</span><span className="text-right">90+</span><span className="text-right">Total</span></div>
                     {data.rows.length === 0 && <p className="px-6 py-4 text-sm text-gray-500">No unpaid invoices.</p>}
                     {data.rows.map((r) => (
                         <div key={r.customerId ?? r.customer} className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 border-b border-gray-100 px-6 py-3 text-sm tabular-nums"><span className="truncate font-sans">{r.customer}</span>{cols.map((k) => <span key={k} className={`text-right ${k === 'total' ? 'font-bold' : ''} ${k === 'd90_plus' && r[k] > 0 ? 'text-[#B31412]' : ''}`}>{r[k] ? money(r[k]) : ''}</span>)}</div>
                     ))}
                     {data.rows.length > 0 && <div className="grid grid-cols-[1fr_repeat(6,5.5rem)] gap-2 bg-gray-50 px-6 py-3 text-sm font-bold tabular-nums"><span>Total</span>{cols.map((k) => <span key={k} className="text-right">{money(data.totals[k] ?? 0)}</span>)}</div>}
-                    <p className="border-t border-violet-100 px-6 py-2 text-[11px] text-gray-500">An invoice counts as due on its follow-up date, or 30 days after it was issued.</p>
+                    <p className="border-t border-gray-100 px-6 py-2 text-[11px] text-gray-500">An invoice counts as due on its follow-up date, or 30 days after it was issued.</p>
                 </div>
             )}
             <Quotes />
@@ -512,7 +512,7 @@ function Performance({ from, to }: Range) {
                         <span className={`text-right font-medium ${l.variance < 0 ? 'text-[#B31412]' : 'text-[#137333]'}`}>{l.budget ? money(l.variance) : ''}</span>
                     </div>
                 ))}
-                <div className="flex items-center justify-between border-t border-violet-100 bg-gray-50 px-6 py-3 text-sm font-semibold"><span>{title === 'Income' ? 'Ahead of target' : 'Room left'}</span><span className="tabular-nums">{money(varianceOf(s))}</span></div>
+                <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-6 py-3 text-sm font-semibold"><span>{title === 'Income' ? 'Ahead of target' : 'Room left'}</span><span className="tabular-nums">{money(varianceOf(s))}</span></div>
             </div>
         );
         return (

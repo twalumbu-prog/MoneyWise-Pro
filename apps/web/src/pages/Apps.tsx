@@ -85,7 +85,7 @@ export const Apps: React.FC = () => {
                             return (
                                 <div
                                     key={app.id}
-                                    className="bg-white rounded-2xl border border-violet-100 p-5 flex flex-col gap-4 shadow-sm hover:shadow-md transition-shadow"
+                                    className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-4 shadow-sm hover:shadow-md transition-shadow"
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="flex items-start gap-3 min-w-0">
@@ -107,6 +107,7 @@ export const Apps: React.FC = () => {
 
                                     {isActive ? (
                                         <button
+                                            data-tour-target={`app-${app.id}`}
                                             onClick={() => handleOpen(app)}
                                             className="flex items-center justify-center gap-2 h-8 px-3 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors"
                                         >
@@ -115,6 +116,7 @@ export const Apps: React.FC = () => {
                                         </button>
                                     ) : (
                                         <button
+                                            data-tour-target={`app-${app.id}`}
                                             onClick={() => handleActivate(app)}
                                             className="h-8 px-3 border border-blue-600 text-blue-600 text-xs font-bold rounded-lg hover:bg-blue-50 transition-colors"
                                         >

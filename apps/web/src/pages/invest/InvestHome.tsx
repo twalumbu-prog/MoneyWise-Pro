@@ -104,7 +104,7 @@ export const InvestHome: React.FC = () => {
         <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-md border border-violet-100 shadow-sm flex items-center justify-center overflow-hidden p-0.5 flex-shrink-0 bg-white"><img src="/invest-logos/blue-opus.png" alt="Blue Opus" className="w-full h-full object-contain" /></div>
+                    <div className="w-8 h-8 rounded-md border border-gray-200 shadow-sm flex items-center justify-center overflow-hidden p-0.5 flex-shrink-0 bg-white"><img src="/invest-logos/blue-opus.png" alt="Blue Opus" className="w-full h-full object-contain" /></div>
                     <span className="text-sm font-semibold text-gray-900 font-['DM_Sans'] truncate">Blue Opus Software</span>
                     <span className="ml-1.5 flex-shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-blue-800">Private offer</span>
                     <div className="w-4 h-4 flex items-center justify-center text-blue-600 flex-shrink-0"><VerifiedIcon /></div>
@@ -285,7 +285,7 @@ export const InvestHome: React.FC = () => {
                                 <div key={provider.id} className="flex flex-col gap-3">
                                     <div className="flex justify-between items-center">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="w-8 h-8 rounded-md border border-violet-100 shadow-sm flex items-center justify-center overflow-hidden p-0.5 flex-shrink-0">
+                                            <div className="w-8 h-8 rounded-md border border-gray-200 shadow-sm flex items-center justify-center overflow-hidden p-0.5 flex-shrink-0">
                                                 <img src={provider.logo} alt={provider.name} className="w-full h-full object-contain" />
                                             </div>
                                             <span className="text-sm font-semibold text-gray-900 font-['DM_Sans'] truncate">{provider.name}</span>{provider.demo && <span className="ml-1.5 flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800">Demo firm</span>}

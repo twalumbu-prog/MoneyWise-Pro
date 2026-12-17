@@ -270,6 +270,8 @@ export interface GettingStarted {
     facts?: Record<string, boolean>;
     automation?: { score: number | null; captured: number; typed: number; total: number; windowDays: number };
     activated?: boolean;
+    /** Whether this person has signed in to the MoneyWise phone app (it has registered for notifications). */
+    hasPhoneApp?: boolean;
 }
 
 export const onboardingService = {

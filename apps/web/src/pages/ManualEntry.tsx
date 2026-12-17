@@ -70,6 +70,7 @@ export const ManualEntry: React.FC = () => {
 
     return (
         <PagePanel title="New manual entry" subtitle="Record money that moved outside MoneyWise" back="/cashbook" maxWidth="max-w-xl">
+            <div data-tour-target="manual-form">
             <div className="mb-6 flex rounded-full p-[3px] shadow-[inset_0_0_0_1px_#C4C7C5]" role="tablist">
                 {([['IN', 'Money in'], ['OUT', 'Money out']] as const).map(([value, label]) => (
                     <button
@@ -146,7 +147,8 @@ export const ManualEntry: React.FC = () => {
                 We’ll work out the income or expense category from your details, and you can change it afterwards.
             </p>
 
-            <PrimaryButton onClick={onSave} busy={save.isPending} className="w-full">Save entry</PrimaryButton>
+            <PrimaryButton onClick={onSave} busy={save.isPending} data-tour-target="manual-save" className="w-full">Save entry</PrimaryButton>
+            </div>
         </PagePanel>
     );
 };
