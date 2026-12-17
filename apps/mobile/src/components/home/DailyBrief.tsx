@@ -44,14 +44,17 @@ export function DailyBrief({ name }: { name: string }) {
     const bills = useQuery({ queryKey: ['schedules', organizationId, 'ALL'], queryFn: () => scheduleService.getAll('ALL'), enabled: !!organizationId });
     const path = useQuery<ChallengePath>({ queryKey: PATH_QUERY_KEY, queryFn: () => engagementService.path(), staleTime: 30_000, retry: false });
     const [open, setOpen] = useState(false);
-    const [focused, setFocused] = useState(false);
-    const [waited, setWaited] = useState(false);
-    useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
-    useEffect(() => { const t = setTimeout(() => setWaited(true), DELAY_MS); return () => clearTimeout(t); }, []);
+    // Home on screen and settled. The wait starts again each time Home comes back: opening this pop-up while another
+    // screen is still sliding away can leave an invisible layer on iOS that swallows every tap.
+    const [settled, setSettled] = useState(false);
+    useFocusEffect(useCallback(() => {
+        const t = setTimeout(() => setSettled(true), DELAY_MS);
+        return () => { clearTimeout(t); setSettled(false); };
+    }, []));
 
     const key = `daily-brief:${session?.user?.id ?? ''}`;
     // Not for someone brand new (the setup guide has them), not during a guided tour, and not on top of an unshown challenge win.
-    const ready = waited && focused && !!session && !!streak && streak.totalDays > 0 && !tour.taskId && !path.isPending && !path.data?.unseen.length && !bills.isLoading;
+    const ready = settled && !!session && !!streak && streak.totalDays > 0 && !tour.taskId && !path.isPending && !path.data?.unseen.length && !bills.isLoading;
     useEffect(() => {
         if (!ready || cacheStoreSync.getItem(key) === today()) return;
         cacheStoreSync.setItem(key, today());

@@ -9,6 +9,13 @@ import { usePersonalAccount } from '../hooks/usePersonalAccount';
  */
 let pending = false;
 let listener: (() => void) | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Time for a pop-up to finish closing (a SheetModal slides out for 240ms). Leaving a screen while its pop-up is still
+ * up can leave an invisible layer on iOS that swallows every tap until the app is restarted.
+ */
+const POPUP_CLOSE_MS = 500;
 
 /** Home: calls `show` when a finished task asked for Grow, including one asked for before Home was on screen. */
 export function useGrowRequest(show: () => void) {
@@ -28,9 +35,14 @@ export function useFinishToGrow() {
     return useCallback((otherwise: () => void) => {
         if (!isPersonal) { otherwise(); return; }
         void qc.invalidateQueries();
-        pending = true;
-        if (router.canDismiss()) router.dismissAll();
-        router.navigate('/(tabs)' as any);
-        listener?.();
+        // Callers close their pop-up in the same tick as calling this, so wait for it to be gone before moving.
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            pending = true;
+            if (router.canDismiss()) router.dismissAll();
+            router.navigate('/(tabs)' as any);
+            listener?.();
+        }, POPUP_CLOSE_MS);
     }, [isPersonal, router, qc]);
 }
