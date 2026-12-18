@@ -162,6 +162,7 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
                         height={chartH}
                         projection={state.projection}
                         results={state.results}
+                        history={state.history}
                         baseline={state.baseline}
                         selected={sel}
                         onSelect={setSelected}

@@ -181,6 +181,33 @@ export function projectGrowPlan(
     };
 }
 
+// ── History (the lead-up before the plan) ───────────────────────────────────
+
+/** How many months before Month 1 the chart shows. They are read from the books on open — nothing is stored. */
+export const GROW_HISTORY_MONTHS = 6;
+
+export interface GrowHistoryMonth { key: string; actuals: GrowMonthActuals }
+
+/**
+ * The months before the plan began that Grow shows as lead-up: the `count` months ending the month before
+ * Month 1 (oldest first), never reaching into the future.
+ */
+export function growHistoryKeys(plan: Pick<GrowPlan, 'startMonth'>, count: number = GROW_HISTORY_MONTHS, today: Date = new Date()): string[] {
+    const thisMonth = monthKeyOf(today);
+    const out: string[] = [];
+    for (let h = count; h >= 1; h--) {
+        const k = addMonths(plan.startMonth, -h);
+        if (monthsBetween(k, thisMonth) > 0) out.push(k);
+    }
+    return out;
+}
+
+/** Drops the quiet stretch before the books began: history starts at the first month with any activity. */
+export function trimGrowHistory(months: GrowHistoryMonth[]): GrowHistoryMonth[] {
+    const first = months.findIndex(({ actuals: a }) => a.income || a.expense || a.savings || a.investment || Math.round(a.netWorth));
+    return first < 0 ? [] : months.slice(first);
+}
+
 // ── Grading ─────────────────────────────────────────────────────────────────
 
 export interface GrowMonthActuals {

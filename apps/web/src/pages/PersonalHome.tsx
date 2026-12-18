@@ -10,6 +10,7 @@ import { cashbookService, formatKwacha } from 'core';
 import { Layout } from '../components/Layout';
 import { PersonalAdvice } from '../components/home/PersonalAdvice';
 import { PersonalInsights } from '../components/home/PersonalInsights';
+import { HomeGrowTabs } from '../components/grow/HomeGrowTabs';
 import ShareWalletLinkModal from '../components/ShareWalletLinkModal';
 import { useAuth } from '../context/AuthContext';
 
@@ -72,15 +73,14 @@ export const PersonalHome: React.FC = () => {
             {/* A white panel on the shell, like Reports and Intelligence, so the sidebar and top bar read as separate from the page. */}
             <div className="flex-1 overflow-y-auto bg-white md:mx-4 md:mb-4 md:h-[calc(100%-1rem)] md:flex-none md:rounded-[20px] md:border md:border-[rgba(116,119,117,0.22)]">
             <div className="mx-auto w-full max-w-[1900px] px-5 py-6 md:px-8 md:py-8">
-                {/* Header */}
-                <div className="mb-6">
-                    <div>
+                <HomeGrowTabs header={(toggle) => (
+                    <div className="mb-6 flex flex-wrap items-center gap-4">
                         <h1 className="font-advercase text-3xl font-bold text-[#1F1F1F] md:text-4xl">
                             {greeting()}{firstName ? `, ${firstName}` : ''}
                         </h1>
+                        {toggle}
                     </div>
-                </div>
-
+                )}>
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 xl:grid-cols-12">
                     {/* Balance hero */}
                     <div className="flex flex-col lg:col-span-2 xl:col-span-8">
@@ -183,6 +183,7 @@ export const PersonalHome: React.FC = () => {
                         </Card>
                     </div>
                 </div>
+                </HomeGrowTabs>
             </div>
             </div>
 

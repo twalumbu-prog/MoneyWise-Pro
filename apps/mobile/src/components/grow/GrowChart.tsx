@@ -7,7 +7,7 @@ import Animated, {
 import { Canvas, Group, Path as SkPathView, LinearGradient as SkGradient, DashPathEffect, Blend, Skia, vec } from '@shopify/react-native-skia';
 import { LinearGradient as NativeGradient } from 'expo-linear-gradient';
 import { monthName, monthRange } from 'core';
-import type { GrowMonthResult, GrowProjection } from 'core';
+import type { GrowHistoryMonth, GrowMonthResult, GrowProjection } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { CheckCircle2, Clock3, XCircle, CalendarClock } from 'lucide-react-native';
 import { GROW_COLORS, formatK } from './growUi';
@@ -88,6 +88,8 @@ export interface GrowChartProps {
     height: number;
     projection: GrowProjection;
     results: GrowMonthResult[];
+    /** The months before Month 1, read from the books (oldest first) — the lead-up to the plan. */
+    history?: GrowHistoryMonth[];
     baseline: number;
     selected: number;
     /** Rendered in the chart's top-left corner (current net worth + goal). */
@@ -99,17 +101,19 @@ export interface GrowChartProps {
  * Every month is on the chart with its own card. The scale is fixed, so the lines are built once; the whole drawing
  * eases down a little as the line climbs so the cards never ride too high.
  */
-export const GrowChart = memo(function GrowChart({ width, height, header, projection, results, baseline, selected, onSelect }: GrowChartProps) {
+export const GrowChart = memo(function GrowChart({ width, height, header, projection, results, history = [], baseline, selected, onSelect }: GrowChartProps) {
     const n = results.length;
-    const colW = Math.round(Math.max(CALLOUT_W + 12, (width - PAD_LEFT - PAD_RIGHT) / Math.min(VISIBLE_MONTHS, n)));
-    const contentW = Math.max(width, PAD_LEFT + colW * n + PAD_RIGHT);
+    const H = history.length;
+    const colW = Math.round(Math.max(CALLOUT_W + 12, (width - PAD_LEFT - PAD_RIGHT) / Math.min(VISIBLE_MONTHS, n + H)));
+    const contentW = Math.max(width, PAD_LEFT + colW * (n + H) + PAD_RIGHT);
     const layerH = height + MAX_DROP;
     const baseY = height - PLOT_BOTTOM;
     const top = TOP_ROOM;
     const bottom = baseY - FLOOR_GAP;
 
     const geo = useMemo(() => {
-        const xAt = (i: number) => PAD_LEFT + colW * (i + 1); // end of month i (i = -1 → start of Month 1)
+        const xAt = (i: number) => PAD_LEFT + colW * (i + 1 + H); // end of month i (i = -1 → start of Month 1)
+        const histX = (j: number) => xAt(-1) - (H - 1 - j) * colW; // end of history month j (before Month 1)
         const today = new Date();
 
         const markers: { i: number; x: number; v: number }[] = [];
@@ -120,13 +124,19 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
             markers.push({ i, x: xAt(i - 1) + colW * frac, v: r.actuals.netWorth });
         });
 
-        const values = [baseline, projection.goal, ...projection.months.map((m) => m.targetNetWorth), ...markers.map((m) => m.v)];
+        // The lead-up: the month before Month 1 IS the baseline, so the line is continuous through the join.
+        const lead = history.map((h, j) => ({ j, x: histX(j), v: j === H - 1 ? baseline : h.actuals.netWorth, h }));
+        const values = [baseline, projection.goal, ...projection.months.map((m) => m.targetNetWorth), ...markers.map((m) => m.v), ...lead.map((l) => l.v)];
         let lo = Math.min(...values), hi = Math.max(...values);
         if (hi - lo < 1) { hi += 1; lo -= 1; }
         const yOf = (v: number) => top + (1 - (v - lo) / (hi - lo)) * (bottom - top);
 
         const planPts: Pt[] = [{ x: xAt(-1), y: yOf(baseline) }, ...projection.months.map((m, i) => ({ x: xAt(i), y: yOf(m.targetNetWorth) }))];
-        const actualPts: Pt[] = [{ x: xAt(-1), y: yOf(baseline) }, ...markers.map((m) => ({ x: m.x, y: yOf(m.v) }))];
+        const actualPts: Pt[] = [
+            ...lead.filter((l) => l.j < H - 1).map((l) => ({ x: l.x, y: yOf(l.v) })),
+            { x: xAt(-1), y: yOf(baseline) },
+            ...markers.map((m) => ({ x: m.x, y: yOf(m.v) })),
+        ];
         const planLine = smoothPath(planPts);
         const actualLine = smoothPath(actualPts);
 
@@ -154,9 +164,18 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
             return { i, r, px, py, left, planX: xAt(i), planY: yOf(r.plan.targetNetWorth), actualY: m ? yOf(m.v) : null };
         });
 
+        // History cards: muted month figures to the left of Month 1 (nothing to select — there was no plan yet).
+        let histRight = -Infinity;
+        const histCards = lead.map((l) => {
+            const left = Math.max(l.x - CALLOUT_W / 2, histRight + 8, 4);
+            histRight = left + CALLOUT_W;
+            return { h: l.h, px: l.x, py: yOf(l.v), left };
+        });
+        if (histCards.length && cards.length) cards[0].left = Math.max(cards[0].left, histRight + 8);
+
         const mk = (d: string) => Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make();
         return {
-            xAt, cards, ahead, hasActual: actualPts.length > 1,
+            xAt, cards, histCards, ahead, hasActual: actualPts.length > 1,
             planLine: mk(planLine),
             planArea: mk(areaOf(planLine, planPts, layerH)),
             actualLine: mk(actualLine),
@@ -166,17 +185,15 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
             lastX: last ? last.x : xAt(-1),
             goalY: yOf(projection.goal),
         };
-    }, [results, projection, baseline, colW, top, bottom, layerH]);
+    }, [results, history, projection, baseline, colW, top, bottom, layerH, H]);
 
     const lineColor = geo.ahead ? GROW_COLORS.success : GROW_COLORS.danger;
 
     // Centre the selected month's card.
     const scrollRef = useAnimatedRef<Animated.ScrollView>();
     const maxShift = Math.max(0, contentW - width);
-    const offsetFor = (i: number) => {
-        const c = geo.cards[i];
-        return Math.min(maxShift, Math.max(0, (c ? c.left + CALLOUT_W / 2 : 0) - width / 2));
-    };
+    const offsetOf = (c?: { left: number }) => Math.min(maxShift, Math.max(0, (c ? c.left + CALLOUT_W / 2 : 0) - width / 2));
+    const offsetFor = (i: number) => offsetOf(geo.cards[i]);
     const first = useRef(true);
     useEffect(() => {
         if (first.current) { first.current = false; return; }
@@ -190,12 +207,13 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
     // The content eases down as the line climbs, keyed to the scroll position.
     const { dropX, dropY } = useMemo(() => {
         const xs: number[] = [], ys: number[] = [];
-        geo.cards.forEach((_c, i) => {
-            const win = geo.cards.slice(Math.max(0, i - 1), i + 2);
+        const all: { left: number; py: number }[] = [...geo.histCards, ...geo.cards];
+        all.forEach((_c, i) => {
+            const win = all.slice(Math.max(0, i - 1), i + 2);
             const minTop = Math.min(...win.map((k) => k.py)) - 6 - STEM - CALLOUT_H;
             const maxPy = Math.max(...win.map((k) => k.py));
             const drop = Math.max(0, Math.min(MAX_DROP, CARD_TOP_TARGET - minTop, bottom - maxPy));
-            const x = offsetFor(i);
+            const x = offsetOf(all[i]);
             if (xs.length && x <= xs[xs.length - 1]) { ys[ys.length - 1] = Math.max(ys[ys.length - 1], drop); return; }
             xs.push(x); ys.push(drop);
         });
@@ -240,17 +258,15 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
     );
     const winL = (near - 1) * colW, winR = (near + Math.ceil(width / colW) + 2) * colW;
     const visibleCards = geo.cards.filter((c) => c.left + CALLOUT_W >= winL && c.left <= winR);
+    const visibleHist = geo.histCards.filter((c) => c.left + CALLOUT_W >= winL && c.left <= winR);
 
     return (
         <View style={{ width, height, overflow: 'hidden' }}>
-            {/* Lines and fills: one screen-sized GPU canvas behind everything */}
+            {/* Fills: one screen-sized GPU canvas behind everything */}
             <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
                 <Group transform={canvasTransform}>
                     <SkPathView path={geo.planArea}>
                         <SkGradient start={vec(0, geo.planTop)} end={vec(0, layerH)} colors={[withAlpha(GROW_COLORS.plan, 0.14), withAlpha(GROW_COLORS.plan, 0)]} />
-                    </SkPathView>
-                    <SkPathView path={geo.planLine} style="stroke" strokeWidth={1.25} strokeCap="round" color={GROW_COLORS.plan}>
-                        <DashPathEffect intervals={[5, 6]} />
                     </SkPathView>
                     {geo.hasActual && (
                         <Group clip={revealClip}>
@@ -261,7 +277,6 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
                                     <SkGradient start={vec(Math.max(0, geo.lastX - 60), 0)} end={vec(geo.lastX, 0)} colors={['rgba(255,255,255,1)', 'rgba(255,255,255,0)']} />
                                 </Blend>
                             </SkPathView>
-                            <SkPathView path={geo.actualLine} style="stroke" strokeWidth={3} strokeCap="round" strokeJoin="round" color={lineColor} />
                         </Group>
                     )}
                 </Group>
@@ -274,6 +289,20 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
                 locations={[0, (FADE_H * 0.55) / (FADE_H + PLOT_BOTTOM), FADE_H / (FADE_H + PLOT_BOTTOM), 1]}
                 style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE_H + PLOT_BOTTOM }}
             />
+
+            {/* The lines sit above the fade, so the lead-up before the plan stays legible however low it starts */}
+            <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Group transform={canvasTransform}>
+                    <SkPathView path={geo.planLine} style="stroke" strokeWidth={1.25} strokeCap="round" color={GROW_COLORS.plan}>
+                        <DashPathEffect intervals={[5, 6]} />
+                    </SkPathView>
+                    {geo.hasActual && (
+                        <Group clip={revealClip}>
+                            <SkPathView path={geo.actualLine} style="stroke" strokeWidth={3} strokeCap="round" strokeJoin="round" color={lineColor} />
+                        </Group>
+                    )}
+                </Group>
+            </Canvas>
 
             <Animated.ScrollView
                 ref={scrollRef}
@@ -301,6 +330,23 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
                             );
                         })}
 
+                        {visibleHist.map((c) => (
+                            <View key={`h${c.h.key}`} pointerEvents="none" style={StyleSheet.absoluteFill}>
+                                <Dot x={c.px} y={c.py} r={3.5} fill="#FFFFFF" stroke={lineColor} width={2} />
+                                <View style={[styles.stem, { left: c.px - 1, top: c.py - 6 - STEM, opacity: 0.45, backgroundColor: lineColor }]} />
+                                <View style={[styles.calloutWrap, { left: c.left, top: c.py - 6 - STEM - CALLOUT_H }]}>
+                                    <View style={[styles.callout, styles.calloutIdle]}>
+                                        <View style={styles.calloutHead}>
+                                            <View style={[styles.dot, styles.dotSuccess]} />
+                                            <Text style={[styles.calloutMonth, styles.muted]} numberOfLines={1}>{monthName(c.h.key)}</Text>
+                                        </View>
+                                        <Text style={[styles.calloutValue, styles.muted]} numberOfLines={1}>{formatK(c.h.actuals.netWorth)} <Text style={styles.calloutSub}>closed</Text></Text>
+                                        <Text style={[styles.calloutSub, styles.muted]} numberOfLines={1}>before your plan</Text>
+                                    </View>
+                                </View>
+                            </View>
+                        ))}
+
                         <Text style={[styles.trophy, { left: geo.xAt(n - 1) + 8, top: geo.goalY - 14 }]}>🏆</Text>
 
                         {visibleCards.map((c) => {
@@ -321,6 +367,11 @@ export const GrowChart = memo(function GrowChart({ width, height, header, projec
                         })}
                     </Animated.View>
 
+                    {history.map((h, j) => (
+                        <View key={`hl${h.key}`} pointerEvents="none" style={[styles.col, { left: geo.xAt(-1) - (H - j) * colW, width: colW }]}>
+                            <Text style={styles.monthLabel}>{monthName(h.key, 'short')}</Text>
+                        </View>
+                    ))}
                     {results.map((r, i) => (
                         <Pressable
                             key={r.plan.key}

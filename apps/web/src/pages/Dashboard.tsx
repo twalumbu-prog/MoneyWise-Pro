@@ -14,6 +14,7 @@ import { NewMenu } from '../components/dashboard/NewMenu';
 import { JournalEntryModal } from '../components/accounting/JournalEntryModal';
 import { SkeletonRows } from '../components/Skeleton';
 import { FeatureCarousel } from '../components/dashboard/FeatureCarousel';
+import { HomeGrowTabs } from '../components/grow/HomeGrowTabs';
 
 const ACCOUNTING_ROLES = ['ACCOUNTANT', 'ADMIN', 'MANAGEMENT'];
 const money = (n: number) => formatKwacha(n);
@@ -119,9 +120,11 @@ export const Dashboard: React.FC = () => {
         <Layout noPadding={true} backgroundColor="bg-gray-50" title="Home">
             <div className="px-4 pt-2 md:pt-0 pb-28 md:pb-4 md:h-[calc(100vh-64px)] md:flex md:flex-col font-['DM_Sans']">
             <div className="bg-white rounded-[20px] md:border md:border-gray-200 p-4 md:p-6 md:flex-1 md:min-h-0 md:overflow-y-auto">
+                <HomeGrowTabs header={(toggle) => (
                 <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-                    <div>
+                    <div className="flex flex-wrap items-center gap-4">
                         <h1 className="text-2xl font-bold text-gray-900">{greeting}{first ? `, ${first}` : ''}</h1>
+                        {toggle}
                     </div>
                     <div className="ml-auto flex items-center gap-2">
                         <Link to="/requisitions" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#E8EEF8] text-sm font-semibold text-gray-700 hover:border-[#006AFF]/50">
@@ -131,7 +134,7 @@ export const Dashboard: React.FC = () => {
                         <NewMenu />
                     </div>
                 </div>
-
+                )}>
                 {userRole === 'ADMIN' && <FeatureCarousel businessName={organizationName || 'your business'} />}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
@@ -243,6 +246,7 @@ export const Dashboard: React.FC = () => {
                         </Card>
                     </div>
                 </div>
+                </HomeGrowTabs>
             </div>
             </div>
             <JournalEntryModal isOpen={journalOpen} onClose={() => setJournalOpen(false)} />

@@ -2,9 +2,9 @@ import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     growService, reportService, sanitizeGrowPlan, projectGrowPlan, gradeMonth, summariseGrowMonth,
-    addMonths, monthKeyOf, monthRange, monthsBetween, growChangeSince,
+    addMonths, monthKeyOf, monthRange, monthsBetween, growChangeSince, growHistoryKeys, trimGrowHistory,
 } from 'core';
-import type { GrowPlan, GrowMonthActuals, GrowMonthResult, GrowProjection, GrowLedgerRow } from 'core';
+import type { GrowHistoryMonth, GrowPlan, GrowMonthActuals, GrowMonthResult, GrowProjection, GrowLedgerRow } from 'core';
 import { useAuth } from '../../context/AuthContext';
 import { cacheStoreSync } from '../../platform/storage';
 
@@ -141,6 +141,8 @@ export interface GrowState {
     /** Planned net worth for today. */
     plannedToday: number;
     finished: boolean;
+    /** The months before Month 1 (read from the books, oldest first) — the lead-up shown on the chart. */
+    history: GrowHistoryMonth[];
 }
 
 /**
@@ -161,7 +163,10 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
             ? addMonths(plan.startMonth, -1)
             : (monthsBetween(plan.goalMonth, thisMonth) > 0 ? plan.goalMonth : thisMonth);
         const out: string[] = [];
-        for (let k = addMonths(plan.startMonth, -1); monthsBetween(k, last) >= 0; k = addMonths(k, 1)) out.push(k);
+        // History: the months before the plan began (the books existed before Grow did).
+        const lead = growHistoryKeys(plan);
+        const from = lead.length ? addMonths(lead[0], -1) : addMonths(plan.startMonth, -1);
+        for (let k = from; monthsBetween(k, last) >= 0; k = addMonths(k, 1)) out.push(k);
         return out;
     }, [plan, thisMonth]);
 
@@ -213,6 +218,9 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
             return r;
         });
 
+        // Lead-up: month-end figures before Month 1; the last one is the baseline itself.
+        const history = trimGrowHistory(growHistoryKeys(plan).filter((k) => actuals[k]).map((k) => ({ key: k, actuals: actuals[k] })));
+
         const idx = monthsBetween(plan.startMonth, monthKeyOf(new Date()));
         const currentIndex = Math.max(0, Math.min(results.length - 1, idx));
         const latest = [...results].reverse().find((r) => r.actuals);
@@ -230,7 +238,7 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
 
         return {
             projection, results, currentIndex, currentNetWorth, baseline,
-            plannedToday, aheadBy: currentNetWorth - plannedToday, finished: idx >= results.length,
+            plannedToday, aheadBy: currentNetWorth - plannedToday, finished: idx >= results.length, history,
         };
     }, [plan, query.data]);
 
