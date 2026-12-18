@@ -181,7 +181,11 @@ export const MetaMessagingIntegration: React.FC<{ onBack: () => void }> = ({ onB
                                 </div>
                             </div>
                             {p.key === 'WHATSAPP' && (
-                                <p className="mt-3 text-xs text-gray-500">WhatsApp connects directly only for now: Quick connect can send WhatsApp messages but cannot read the ones your customers send you.</p>
+                                <>
+                                    <p className="mt-3 text-xs text-gray-500">WhatsApp connects directly only for now: Quick connect can send WhatsApp messages but cannot read the ones your customers send you.</p>
+                                    <p className="mt-1 text-xs text-gray-500">Using the WhatsApp Business app? Choose to connect your existing app and scan the QR code Meta shows. If Meta says the number is "already on a WhatsApp Business account in a business portfolio you don't manage", it is registered with another provider or business account. Remove it there (or ask that account's admin to), then connect again.</p>
+                                </>
+
                             )}
                             {conns.map(c => (
                                 <div key={c.id} className="mt-3 flex items-center justify-between text-sm bg-gray-50 rounded-xl px-3 py-2">
