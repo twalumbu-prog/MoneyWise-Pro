@@ -154,9 +154,54 @@ export async function updateDebt(orgId: string, debtId: string, body: any) {
     return detail(orgId, debtId);
 }
 
+const kwacha = (n: number) => `K${r2(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Why a repayment can't be recorded, or null when it can. A repayment only makes a debt smaller, down to zero: paying back more than is owed (or
+ * paying back a debt that was never recorded) would push the debt below zero, which turns "I owe Mary" into "Mary owes me" and wrongly moves net
+ * worth. `owed` is what is still owed on the debt before this transaction.
+ */
+export function repaymentRefusal(tagKey: string, owed: number, amount: number, name: string): string | null {
+    const tag = TAG.get(tagKey);
+    if (!tag || tag.sign !== -1) return null;
+    if (r2(amount) <= r2(owed) + 0.005) return null;
+    const who = name || 'this person';
+    const other = 'or choose another category for this transaction.';
+    if (tag.side === 'OWE') {
+        return owed > 0.004
+            ? `You only owe ${who} ${kwacha(owed)}, so this ${kwacha(amount)} can’t all be a repayment. Record the rest of what you borrowed first, ${other}`
+            : `There’s no debt to ${who} recorded yet, so this can’t be a repayment. Record what you borrowed first (as a loan received or an opening balance), ${other}`;
+    }
+    return owed > 0.004
+        ? `${who} only owes you ${kwacha(owed)}, so this ${kwacha(amount)} can’t all be a repayment. Record the rest of what you lent first, ${other}`
+        : `${who} doesn’t owe you anything yet, so this can’t be a repayment. Record what you lent first (as a loan given or an opening balance), ${other}`;
+}
+
+/** What is still owed on a debt, leaving out one transaction (the one being tagged, when it is already on this debt). */
+async function owedOn(debtId: string, exclude?: { debt_id?: string | null; debt_tag?: string | null; debit?: unknown; credit?: unknown; status?: string | null }): Promise<number> {
+    let owed = (await balances([debtId])).get(debtId)?.balance ?? 0;
+    const t = exclude?.debt_id === debtId && exclude.status !== 'PENDING' ? TAG.get(String(exclude.debt_tag ?? '')) : undefined;
+    if (t) owed = r2(owed - t.sign * amountOf(exclude));
+    return owed;
+}
+
+/**
+ * The check a captured message needs before it is booked: a repayment to or from `name` must fit what is still owed. Booking happens before the
+ * transaction is linked to the debt, so this has to run first, or a refused repayment would be left on the debts account with no debt behind it.
+ */
+export async function assertRepaymentFits(orgId: string, tagKey: string, name: string, amount: number): Promise<void> {
+    const tag = TAG.get(tagKey);
+    if (!tag || tag.sign !== -1) return;
+    const { data: found } = await supabase.from('debts').select('id').eq('organization_id', orgId).eq('side', tag.side).ilike('counterparty_name', name.replace(/[%_]/g, '\\$&')).maybeSingle();
+    const owed = found ? await owedOn(found.id) : 0;
+    const why = repaymentRefusal(tag.key, owed, amount, name);
+    if (why) throw new DebtError(why);
+}
+
 /**
  * Tag a transaction as part of a debt. Finds or starts the debt with that person or company, points the transaction at the debt's ledger account,
- * and reposts it, so it leaves income or expense. Tagging again moves it.
+ * and reposts it, so it leaves income or expense. Tagging again moves it. A repayment larger than what is still owed is refused (repaymentRefusal),
+ * and no debt is started for it.
  */
 export async function tagEntry(orgId: string, userId: string, body: any) {
     if (!(await isPersonal(orgId))) throw new DebtError('Debt tracking is for personal accounts.', 403);
@@ -164,7 +209,7 @@ export async function tagEntry(orgId: string, userId: string, body: any) {
     const tag = TAG.get(String(body?.tag ?? ''));
     if (!isUuid(entryId)) throw new DebtError('Choose a transaction.');
     if (!tag) throw new DebtError('Choose a tag.');
-    const { data: e } = await supabase.from('cashbook_entries').select('id, organization_id, debit, credit, status, debt_id, entry_type').eq('id', entryId).eq('organization_id', orgId).maybeSingle();
+    const { data: e } = await supabase.from('cashbook_entries').select('id, organization_id, debit, credit, status, debt_id, debt_tag, entry_type').eq('id', entryId).eq('organization_id', orgId).maybeSingle();
     if (!e) throw new DebtError('Transaction not found.', 404);
     if (!tagsFor(e).some((t) => t.key === tag.key)) throw new DebtError(tag.flow === 'IN' ? `“${tag.label}” is for money that came in; this one went out.` : `“${tag.label}” is for money that went out; this one came in.`);
 
@@ -177,12 +222,17 @@ export async function tagEntry(orgId: string, userId: string, body: any) {
     }
     let debtId: string | null = isUuid(body?.debtId) ? body.debtId : null;
     if (debtId) {
-        const { data: d } = await supabase.from('debts').select('id, side').eq('organization_id', orgId).eq('id', debtId).maybeSingle();
+        const { data: d } = await supabase.from('debts').select('id, side, counterparty_name').eq('organization_id', orgId).eq('id', debtId).maybeSingle();
         if (!d) throw new DebtError('Debt not found.', 404);
         if (d.side !== tag.side) throw new DebtError(tag.side === 'OWE' ? '“' + tag.label + '” belongs with money you owe, not money owed to you.' : '“' + tag.label + '” belongs with money owed to you, not money you owe.');
+        const why = repaymentRefusal(tag.key, await owedOn(debtId, e), amountOf(e), d.counterparty_name);
+        if (why) throw new DebtError(why);
     } else {
         if (!name) throw new DebtError('Say who this is with.');
         const { data: found } = await supabase.from('debts').select('id').eq('organization_id', orgId).eq('side', tag.side).ilike('counterparty_name', name.replace(/[%_]/g, '\\$&')).maybeSingle();
+        // Checked before a new debt is started, so a refused repayment leaves no empty debt behind.
+        const why = repaymentRefusal(tag.key, found ? await owedOn(found.id, e) : 0, amountOf(e), name);
+        if (why) throw new DebtError(why);
         if (found) debtId = found.id;
         else {
             const { data: made, error } = await supabase.from('debts').insert({ organization_id: orgId, side: tag.side, counterparty_type: type, counterparty_name: name, counterparty_org_id: companyOrgId, created_by: userId }).select('id').single();
