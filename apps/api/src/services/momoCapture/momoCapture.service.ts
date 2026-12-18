@@ -26,7 +26,7 @@ import { aiSecondOpinion, withinAiBudget, type AiVerdict } from './aiFallback';
 import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, institutionOf, isPersonalNumber, isCashWithdrawal, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
-import { accountForTag, tagEntry } from '../debts.service';
+import { accountForTag, assertRepaymentFits, tagEntry } from '../debts.service';
 import { autoLinkCapture, markAsTransfer, ownAccountForLedgerAccount } from '../ownTransfer.service';
 import { isLencoCollectionMessage } from '../ownTransferRules';
 import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
@@ -714,6 +714,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         const loanWith = debtTag ? loanCounterparty(overrides.counterpartyName, claimed.counterparty) : null;
         if (kind) {
             if (KIND[kind].direction !== direction) throw new MomoCaptureError(direction === 'IN' ? 'That choice is for money that went out; this came in.' : 'That choice is for money that came in; this went out.', 400);
+            // Before anything is booked: a repayment larger than what is owed is refused here, not after it lands on the debts account.
+            if (debtTag && loanWith) {
+                try { await assertRepaymentFits(orgId, debtTag, loanWith, amount); } catch (e: any) { throw new MomoCaptureError(e.message, e.httpStatus ?? 400); }
+            }
             accountId = await accountForKind(orgId, kind, accountId, { userId, counterparty: claimed.counterparty, text: description, amount, typedNote });
         }
         // A MoneyWise wallet chosen as the other side is a transfer into it, not a category (and its rows only ever come

@@ -60,6 +60,28 @@ const err = async (fn: () => Promise<unknown>) => { try { await fn(); return '';
         check('a company I do not belong to can’t be picked', (await err(async () => debts.tagEntry(personal, userId, { entryId: await entry(personal, 0, 10, 'x'), tag: 'ADVANCE_GIVEN', counterpartyOrgId: other }))).includes('belong'));
         check('another workspace can’t tag my transaction', (await err(() => debts.tagEntry(company, userId, { entryId: rep, tag: 'REPAID', counterpartyName: 'Mary' }))).length > 0);
 
+        // ── a repayment can't be more than what is owed
+        const debtsNamed = async (n: string) => ((await supabase.from('debts').select('id').eq('organization_id', personal).ilike('counterparty_name', n)).data ?? []).length;
+        const stray = await entry(personal, 0, 100, 'Football jersey');
+        check('a repayment with no debt recorded is refused', (await err(() => debts.tagEntry(personal, userId, { entryId: stray, tag: 'REPAID', counterpartyName: 'Nobody' }))).includes('no debt'));
+        check('…and no empty debt is left behind', (await debtsNamed('Nobody')) === 0);
+        check('…and the transaction is left as it was', (await supabase.from('cashbook_entries').select('debt_id').eq('id', stray).single()).data?.debt_id === null);
+        const inStray = await entry(personal, 800, 0, 'Received from kondwani');
+        check('a repayment received from someone who owes nothing is refused', (await err(() => debts.tagEntry(personal, userId, { entryId: inStray, tag: 'REPAYMENT_RECEIVED', counterpartyName: 'Kondwani' }))).includes('doesn’t owe you'));
+        const over = await entry(personal, 0, 301, 'Paid Mary too much');
+        check('a repayment above what is owed (K301 of K300) is refused, saying how much is owed', (await err(() => debts.tagEntry(personal, userId, { entryId: over, tag: 'REPAID', counterpartyName: 'Mary' }))).includes('K300.00'));
+        const again2: any = await debts.tagEntry(personal, userId, { entryId: rep, tag: 'REPAID', counterpartyName: 'Mary' });
+        check('re-tagging a repayment already on the debt doesn’t count it twice', again2.debt.balance === 300, JSON.stringify(again2.debt));
+        const annLoan = await entry(personal, 100, 0, 'Ann lent me');
+        await debts.tagEntry(personal, userId, { entryId: annLoan, tag: 'LOAN_RECEIVED', counterpartyName: 'Ann' });
+        const annBack = await entry(personal, 0, 100, 'Paid Ann back');
+        const ann: any = await debts.tagEntry(personal, userId, { entryId: annBack, tag: 'REPAID', counterpartyName: 'Ann' });
+        check('paying a debt off exactly is accepted and settles it', ann.debt.balance === 0, JSON.stringify(ann.debt));
+        check('one more kwacha to a settled debt is refused', (await err(async () => debts.tagEntry(personal, userId, { entryId: await entry(personal, 0, 1, 'extra'), tag: 'REPAID', counterpartyName: 'Ann' }))).includes('no debt'));
+        check('the capture check refuses a repayment with no debt before anything is booked', (await err(() => debts.assertRepaymentFits(personal, 'REPAID', 'Nobody', 50))).includes('no debt'));
+        check('the capture check allows a repayment that fits', (await err(() => debts.assertRepaymentFits(personal, 'REPAID', 'mary', 300))) === '');
+        check('the capture check ignores loans (they only make a debt bigger)', (await err(() => debts.assertRepaymentFits(personal, 'LOAN_RECEIVED', 'Nobody', 50))) === '');
+
         // ── paying for the company, and being reimbursed
         const spend = await entry(personal, 0, 639, 'Supabase paid by me');
         const adv: any = await debts.tagEntry(personal, userId, { entryId: spend, tag: 'ADVANCE_GIVEN', counterpartyOrgId: company });
