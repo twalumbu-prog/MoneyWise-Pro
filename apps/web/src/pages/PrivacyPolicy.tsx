@@ -152,7 +152,7 @@ export const PrivacyPolicy = () => {
                     <section className="mb-8">
                         <h2 className="text-xl font-bold text-[#1F1F1F] mb-3">2A. Transaction Capture</h2>
                         <p className="text-gray-700 leading-relaxed mb-3">
-                            When a business turns on transaction capture, MoneyWise processes the receipts it uploads, its mobile money messages, the emails it forwards to us or that arrive in a Gmail mailbox it connects, and messages customers send to the WhatsApp Business number, Facebook Page or Instagram account it connects. This can include names, phone numbers, email addresses, message text, images and documents. A business can connect Gmail, Facebook or Instagram directly or through our connection partner Composio, which then holds that connection and passes the messages to us.
+                            When a business turns on transaction capture, MoneyWise processes the receipts it uploads, its mobile money messages and bank messages, the emails it forwards to us or that arrive in a Gmail mailbox it connects, and messages customers send to the WhatsApp Business number, Facebook Page or Instagram account it connects. This can include names, phone numbers, email addresses, message text, images and documents. A business can connect Gmail, Facebook or Instagram directly or through our connection partner Composio, which then holds that connection and passes the messages to us.
                         </p>
                         <p className="text-gray-700 leading-relaxed mb-3">
                             Message text and files are sent to our AI providers (OpenRouter and Google Gemini) to draft a transaction for the business to review. The AI cannot move money, and we do not sell this data. If a business turns on assisted replies, the AI can draft a message, and it is only sent when a person at that business chooses to send it.
@@ -212,8 +212,8 @@ export const PrivacyPolicy = () => {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-2 font-medium text-gray-900">OpenRouter / AI Providers</td>
-                                        <td className="px-4 py-2">AI Assistant, receipt text recognition &amp; reading mobile money messages</td>
-                                        <td className="px-4 py-2">User queries, receipt text, and mobile money message text with long numbers masked (not used for model training)</td>
+                                        <td className="px-4 py-2">AI Assistant, receipt text recognition &amp; reading mobile money and bank messages</td>
+                                        <td className="px-4 py-2">User queries, receipt text, and mobile money and bank message text with long numbers masked (not used for model training)</td>
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-2 font-medium text-gray-900">PostHog</td>

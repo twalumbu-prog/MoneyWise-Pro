@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert, Platform, AppState, ActivityIndicator } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, MessageSquare, Workflow, Inbox, ChevronRight, Check, ClipboardPaste, Unplug, ScanLine, Wallet, History } from 'lucide-react-native';
+import { Bell, MessageSquare, Workflow, Inbox, ChevronRight, Check, ClipboardPaste, Unplug, ScanLine, Wallet, History, Landmark } from 'lucide-react-native';
 import { captureService, momoCaptureService } from 'core';
 import type { MomoCaptureSettings } from 'core';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import {
-    androidCaptureAvailable, iosCaptureAvailable, iosIntentAvailable, getIosStatus, getAndroidStatus, setAndroidSources, isIosShortcutSetUp, disconnectCapture,
+    androidCaptureAvailable, iosCaptureAvailable, iosIntentAvailable, getIosStatus, getAndroidStatus, setAndroidSources, isIosShortcutSetUp, disconnectCapture, bankMessagesOn, setBankMessages,
     importRecentMessages, importFirstTime, firstImportDone, requestSmsPermission, RECENT_IMPORT_COUNT, FIRST_IMPORT_COUNT, MOMO_SETTINGS_KEY, MOMO_CAPTURES_KEY,
 } from '../../src/lib/momoCapture';
 
@@ -50,9 +50,11 @@ export default function MomoCaptureSettingsScreen() {
     const balances = useQuery({ queryKey: ['momo-capture', 'balances'], queryFn: () => momoCaptureService.balances(), retry: false });
     const [android, setAndroid] = useState(getAndroidStatus());
     const [iosFlag, setIosFlag] = useState(false);
+    const [banks, setBanks] = useState(false);
 
     const refreshDevice = useCallback(() => {
         setAndroid(getAndroidStatus());
+        void bankMessagesOn().then(setBanks);
         // With the built-in action, "set up" also needs the key still on this phone (a 401 drops it).
         void isIosShortcutSetUp().then(setIosFlag);
         void qc.invalidateQueries({ queryKey: MOMO_SETTINGS_KEY });
@@ -98,6 +100,20 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
             } catch (e: any) { Alert.alert('Could not import past messages', e.message); }
             refreshDevice();
         }
+    };
+
+    const toggleBanks = (on: boolean) => {
+        const apply = async () => {
+            try { await setBankMessages(on); } catch (e: any) { Alert.alert('Could not change capture', e.message); }
+            refreshDevice();
+        };
+        if (!on) { void apply(); return; }
+        // Said before anything is read: capture was agreed to as mobile money only.
+        Alert.alert(
+            'Read bank messages too?',
+            'MoneyWise will also read texts and notifications that name a bank, such as FNB, Zanaco, Absa or Stanbic, and mention an amount. They are sent to MoneyWise and may include your balance and part of your account number.\n\nNothing is added to your accounts until you confirm it. Other messages stay on your phone. You can switch this off any time.',
+            [{ text: 'Not now', style: 'cancel' }, { text: 'Turn on', onPress: () => void apply() }],
+        );
     };
 
     const reimport = useMutation({
@@ -146,7 +162,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
             <ScrollView contentContainerStyle={styles.scroll}>
                 <Text style={styles.intro}>
                     Book MTN MoMo, Airtel Money and Zamtel Kwacha transactions automatically from the confirmation messages
-                    on this phone. Only those messages are read. Payments already in MoneyWise through your wallet are never booked twice.
+                    on this phone. {Platform.OS === 'android' && !banks ? 'Only those messages are read.' : 'Only mobile money and bank messages are read. Bank ones wait for you to confirm them.'} Payments already in MoneyWise through your wallet are never booked twice.
                 </Text>
 
                 <Text style={styles.sectionLabel}>ON THIS PHONE</Text>
@@ -165,6 +181,11 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                                     border icon={<MessageSquare size={18} color={colors.blue} />} label="SMS"
                                     sub="Reads mobile money SMS directly. Also lets you import past messages."
                                     right={<Switch value={!!android?.smsEnabled && !!android.smsPermission} onValueChange={(on) => toggleAndroid('sms', on)} trackColor={{ true: colors.blue }} />}
+                                />
+                                <Row
+                                    border icon={<Landmark size={18} color={colors.blue} />} label="Bank messages"
+                                    sub={anyOn ? 'Also reads alerts from banks like FNB and Zanaco. You confirm each one.' : 'Turn on Notifications or SMS first.'}
+                                    right={<Switch value={banks && anyOn} disabled={!anyOn} onValueChange={toggleBanks} trackColor={{ true: colors.blue }} />}
                                 />
                             </>
                         ) : (

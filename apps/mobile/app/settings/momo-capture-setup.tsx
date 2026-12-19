@@ -72,8 +72,8 @@ function NotificationsFlow() {
         <>
             <Hero icon={<Bell size={28} color={colors.blue} />} title="Capture from notifications" body="MoneyWise picks up mobile money confirmations as they arrive, so you don’t have to type them in." />
             <Disclosure points={[
-                'Only notifications from your Messages app are checked, and only those from MTN, Airtel or Zamtel that mention an amount are read.',
-                'Those messages are sent to MoneyWise to book the transaction. Other notifications are never read or sent.',
+                'MoneyWise checks who each notification is from. Only those from MTN, Airtel or Zamtel that mention an amount are kept, plus banks if you turn on Bank messages.',
+                'Those messages are sent to MoneyWise to book the transaction. Other notifications stay on your phone and are never sent.',
                 'You can switch this off any time in Preferences.',
             ]} />
             <Steps items={[
@@ -153,8 +153,8 @@ function SmsFlow() {
         <>
             <Hero icon={<MessageSquare size={28} color={colors.blue} />} title="Capture from SMS" body="Reads mobile money confirmation SMS directly. Works even when notifications are silenced, and can import messages you already have." />
             <Disclosure points={[
-                'MoneyWise checks the sender of each SMS. Only messages from MTN, Airtel or Zamtel that mention an amount are read.',
-                'Those messages are sent to MoneyWise to book the transaction. Personal messages are never read or sent.',
+                'MoneyWise checks the sender of each SMS. Only messages from MTN, Airtel or Zamtel that mention an amount are kept, plus banks if you turn on Bank messages.',
+                'Those messages are sent to MoneyWise to book the transaction. Personal messages stay on your phone and are never sent.',
                 'You can switch this off any time in Preferences.',
             ]} />
             {step === 'blocked' ? (

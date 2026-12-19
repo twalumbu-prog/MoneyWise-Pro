@@ -97,7 +97,7 @@ export function useCaptureSetup(preview: boolean) {
         <>
             <View style={styles.privacy}>
                 <ShieldCheck size={20} color={colors.textMuted} />
-                <Text style={styles.privacyText}>Only messages from MTN, Airtel and Zamtel are read. Nothing else leaves your phone.</Text>
+                <Text style={styles.privacyText}>{Platform.OS === 'ios' ? 'Only mobile money and bank messages are kept. Nothing else leaves your phone.' : 'Only messages from MTN, Airtel and Zamtel are kept. Nothing else leaves your phone.'}</Text>
             </View>
 
             {!supported ? (

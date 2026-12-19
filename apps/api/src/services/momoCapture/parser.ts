@@ -55,10 +55,12 @@ export function detectProvider(text: string, sender?: string | null): MomoProvid
  * sender, amount and wording instead of by an id.
  */
 const INSTITUTIONS: [string, RegExp][] = [
-    ['FNB', /\bfnb\b|first national bank/i], ['Zanaco', /\bzanaco\b/i], ['Stanbic', /\bstanbic\b/i], ['Absa', /\babsa\b/i],
-    ['Indo Zambia Bank', /\bindo\s?zambia\b|\bizb\b/i], ['Atlas Mara', /\batlas\s?mara\b/i], ['Ecobank', /\becobank\b/i], ['UBA', /\buba\b/i],
-    ['Natsave', /\bnatsave\b/i], ['Investrust', /\binvestrust\b/i], ['First Capital Bank', /\bfirst\s?capital\b/i], ['Access Bank', /\baccess bank\b/i],
-    ['Cavmont', /\bcavmont\b/i], ['BancABC', /\bbancabc\b/i], ['Standard Chartered', /\bstandard\s?chartered\b/i], ['Citibank', /\bciti(?:bank)?\b/i],
+    // Sender ids run words together ("StanbicBank", "AccessBank"), so only the short names insist on a word's edge.
+    ['FNB', /\bfnb(?:\b|bank|zambia)|first national bank/i], ['Zanaco', /\bzanaco/i], ['Stanbic', /\bstanbic/i], ['Absa', /\babsa(?:\b|bank|alert|zambia)/i],
+    ['Indo Zambia Bank', /\bindo\s?zambia|\bizb(?:\b|bank|alert)/i], ['Atlas Mara', /\batlas\s?mara/i], ['Ecobank', /\becobank/i], ['UBA', /\buba(?:\b|bank|zambia)/i],
+    ['Natsave', /\bnatsave/i], ['Investrust', /\binvestrust/i], ['First Capital Bank', /\bfirst\s?capital\b/i], ['Access Bank', /\baccess\s?bank/i],
+    ['Cavmont', /\bcavmont/i], ['BancABC', /\bbancabc/i], ['Standard Chartered', /\bstandard\s?chartered|\bstanchart/i], ['Citibank', /\bciti(?:\s?bank)?\b/i],
+    ['ZICB', /\bzicb(?:\b|bank|alert)|zambia industrial commercial/i], ['AB Bank', /\bab\s?bank/i], ['First Alliance Bank', /\bfirst\s?alliance/i], ['Bank of China', /\bbank\s?of\s?china/i],
 ];
 const findInstitution = (s: string): string | null => INSTITUTIONS.find(([, re]) => re.test(s))?.[0] ?? null;
 
@@ -78,7 +80,16 @@ export function institutionOf(text: string, sender?: string | null): string | nu
 }
 
 // Bank texts that name an amount without moving money: offers, limits, statements, reminders.
-const BANK_NOT_A_MOVEMENT = /\b(pre-?approved|loan offer|apply now|you qualify|qualif(y|ies)|eligible|up to|interest rate|statement|due date|minimum payment|overdue|reminder|limit)\b/i;
+const BANK_NOT_A_MOVEMENT = /\b(pre-?approved|loan offer|apply now|you qualify|qualif(y|ies)|eligible|up to|interest rate|statement|due date|minimum payment|overdue|reminder|limit|attracts?|applies|per (?:month|transaction)|will be (?:charged|debited|credited|deducted|paid))\b/i;
+// What only a bank writes: "Card transaction: ZMW 350.00 at SHOPRITE", "charged", "Credit: ZMW 500". Used for a bank's message
+// alone, so it can never make a mobile money promo look like a payment.
+const BANK_IN = /\bcredit(?!\s*(?:card|limit|score|facility))\b/i;
+const BANK_OUT = /\b(?:card|pos) (?:transaction|payment)\b|\b(?:spent|charged|deducted|debit(?!\s*card))\b/i;
+const BANK_REFUND = /\b(?:refund(?:ed)?|revers(?:al|ed))\b/i;
+const FOREIGN_MONEY = /\b(?:USD|GBP|EUR|ZAR)\b|[$£€]/i;
+// The shop on a card payment: "at SHOPRITE MANDA HILL on 12 Dec". Starts with a letter, so "at 10:32" is not a shop.
+const CARD_SHOP = /\bat\s+([A-Za-z][^.;,]{1,60}?)(?=\s+(?:on|ref|card|using|with|your|avail(?:able)?|bal(?:ance)?)\b|\s*[.;,]|\s*$)/i;
+const CARD_WORDS = /\b(?:card|pos|purchase[ds]?)\b/i;
 // An account written as the thing the money left ("from Next Transact Acc..681243", "A/C *1234") is not a counterparty.
 const OWN_ACCOUNT = /\b(acc(?:ount)?|a\/c)\b|\.\.\d{3,}|\*{3,}/i;
 
@@ -219,21 +230,29 @@ export function parseMomoMessage(rawText: string, sender?: string | null): Parse
     // trip the filter ("has requested … Dial *115# to approve" is still caught by its own words).
     if (NOT_A_TRANSACTION.test(stripDialFooter(text))) return null;
 
+    const institution = institutionOf(full, sender);
     const hits = moneyHits(text);
-    const main = hits.find((h) => !isBalance(h.before) && !isFee(h.before));
+    // A bank also texts its own charges ("Monthly service fee of ZMW 25.00 charged"): there the fee IS the movement. Not when the
+    // message is about another currency, where the only Kwacha figure is the fee on top of an amount we can't book.
+    const bankFee = institution && !FOREIGN_MONEY.test(text) ? hits.find((h) => isFee(h.before)) : undefined;
+    const moved = hits.find((h) => !isBalance(h.before) && !isFee(h.before));
+    const main = moved ?? bankFee;
     if (!main) return null;
 
-    const inAt = firstMatchIndex(IN_WORDS, text);
-    const outAt = firstMatchIndex(OUT_WORDS, text);
+    const earliest = (...at: number[]) => Math.min(...at.map((i) => (i === -1 ? Infinity : i)));
+    const at = (common: RegExp, bank: RegExp) => { const i = earliest(firstMatchIndex(common, text), institution ? firstMatchIndex(bank, text) : -1); return i === Infinity ? -1 : i; };
+    const inAt = at(IN_WORDS, BANK_IN);
+    const outAt = at(OUT_WORDS, BANK_OUT);
     let direction: 'IN' | 'OUT';
-    if (inAt === -1 && outAt === -1) return null;
+    if (institution && BANK_REFUND.test(text) && !/\bdebited\b/i.test(text)) direction = 'IN';
+    else if (!moved) direction = 'OUT';
+    else if (inAt === -1 && outAt === -1) return null;
     else if (inAt === -1) direction = (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : 'OUT';
     else if (outAt === -1) direction = 'IN';
     // "X has sent you" contains "sent" too, so the earlier, more specific phrase wins only when it really is first.
     else direction = (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : /has sent you|sent you/i.test(text) ? 'IN' : inAt < outAt ? 'IN' : 'OUT';
 
     const reference = findReference(text);
-    const institution = institutionOf(full, sender);
     // A mobile money confirmation always carries a transaction id. Without one, this is read as a promo, a balance
     // reminder, or some other message that merely mentions an amount — never as money that actually moved. A bank's
     // message is the exception: banks rarely print an id, so a message that names the bank, an amount and a clear
@@ -247,7 +266,8 @@ export function parseMomoMessage(rawText: string, sender?: string | null): Parse
     const counterparty = direction === 'IN'
         ? counterpartyAfter(text, 'from')
         // A till payment names the shop after "Till Number"; a withdrawal names the agent after "from".
-        : counterpartyAfter(text, 'to') ?? (till ? clean(till[1]).slice(0, 80) : null) ?? counterpartyAfter(text, 'from');
+        : (institution && CARD_WORDS.test(text) && !WITHDRAWAL.test(text) ? CARD_SHOP.exec(text)?.[1].trim() : null)
+        ?? counterpartyAfter(text, 'to') ?? (till ? clean(till[1]).slice(0, 80) : null) ?? counterpartyAfter(text, 'from');
     return {
         // A bank is never filed under a mobile money wallet, whatever else the text names.
         provider: institution ? 'OTHER' : detectProvider(text, sender),
@@ -390,6 +410,12 @@ export function dedupeKey(parsed: ParsedMomoMessage, rawText: string): string {
     return `${parsed.provider}:H:${crypto.createHash('sha256').update(norm).digest('hex').slice(0, 40)}`;
 }
 
+/** The only money in the message is a fee (and perhaps a balance): the bank charging for itself. */
+const isBankCharge = (raw?: string | null) => {
+    const hits = moneyHits(withoutPromo(clean(raw || '')));
+    return hits.some((h) => isFee(h.before)) && hits.every((h) => isFee(h.before) || isBalance(h.before));
+};
+
 /** Ledger description for a captured movement, e.g. "MTN MoMo · Received from John Banda". */
 // A stored capture row has no `withdrawal` flag, only its message, so the message decides.
 export function describe(p: ParsedMomoMessage & { raw_text?: string | null; sender?: string | null }): string {
@@ -398,6 +424,7 @@ export function describe(p: ParsedMomoMessage & { raw_text?: string | null; send
     const withdrawal = p.withdrawal ?? isCashWithdrawal(p.raw_text, p.direction);
     const what = p.direction === 'IN'
         ? (p.counterparty ? `Received from ${p.counterparty}` : 'Money received')
+        : bank && !p.counterparty && isBankCharge(p.raw_text) ? 'Bank charge'
         : withdrawal ? (p.counterparty ? `Cash withdrawal from ${p.counterparty}` : 'Cash withdrawal')
         : (p.counterparty ? `Paid to ${p.counterparty}` : 'Money sent');
     return `${label} · ${what}`;

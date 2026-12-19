@@ -99,7 +99,7 @@ export const PERSONAL_STEPS: PersonalStepDef[] = [
         key: 'capture', chapter: 'money', required: false, built: true,
         title: 'Capture automatically',
         subtitle: 'Turn mobile money messages into transactions.',
-        help: 'Only messages from MTN, Airtel and Zamtel are read. Nothing else leaves your phone.',
+        help: 'Only mobile money messages are kept, plus bank messages on iPhone, or on Android if you turn them on. Nothing else leaves your phone.',
         checklistLabel: 'Turn on automatic capture',
     },
     {

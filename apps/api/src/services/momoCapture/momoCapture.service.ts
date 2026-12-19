@@ -333,7 +333,9 @@ export async function ingest(input: IngestInput) {
         throw new MomoCaptureError(`Could not save the message: ${error?.message}`, 500);
     }
 
-    if (!twin && !readByAi) {
+    // A bank's message waits for the person: few banks' real wording has been seen yet, so nothing read from one reaches an
+    // account until they confirm it. Mobile money books on arrival as before.
+    if (!twin && !readByAi && !parsed.institution) {
         const settings = await settingsRow(input.userId, input.orgId);
         // Every captured movement goes into its provider's account the moment it arrives, so the account always shows
         // everything that happened. With auto-record ON the category is chosen as before (learnt, then suggested); with
@@ -383,7 +385,7 @@ export async function list(userId: string, orgId: string, status?: unknown) {
         const wallets = await listExternalWallets(orgId).catch(() => []);
         for (const r of rows as any[]) {
             if (r.status !== 'PENDING') continue;
-            r.wallet_id = r.external_wallet_id ?? (r.provider !== 'OTHER' ? (pickProviderWallet(wallets, r.provider)?.id ?? null) : null);
+            r.wallet_id = r.external_wallet_id ?? (r.provider !== 'OTHER' ? pickProviderWallet(wallets, r.provider) : pickBankWallet(wallets, institutionOf(String(r.raw_text ?? ''), r.sender)))?.id ?? null;
         }
     }
     // Waiting ones get a suggested category, so confirming them can be one tap (or none) plus Next.
@@ -1382,7 +1384,7 @@ export async function previewPosting(userId: string, orgId: string, id: string, 
 }
 
 
-const BANK_WORDS = /\b(bank|fnb|zanaco|absa|stanbic|indo\s?zambia|izb|atlas\s?mara|ecobank|uba|natsave|investrust|access|first\s?capital|cavmont|bancabc|standard\s?chartered|citi)\b/i;
+const BANK_WORDS = /\b(bank|fnb|zanaco|absa|stanbic|indo\s?zambia|izb|atlas\s?mara|ecobank|uba|natsave|investrust|access|first\s?capital|cavmont|bancabc|standard\s?chartered|citi|zicb|first\s?alliance)\b/i;
 
 /** Adds an external account (a bank like FNB, a mobile money line, cash …) so captures can be booked into it. */
 export async function createAccount(_userId: string, orgId: string, nameIn: unknown, typeIn?: unknown) {

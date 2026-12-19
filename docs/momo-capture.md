@@ -1,7 +1,7 @@
 # Mobile money capture
 
 Books MTN MoMo / Airtel Money / Zamtel Kwacha transactions from the confirmation messages on the user's phone.
-Banks are not covered — a bank SMS is never matched, by design (see "Flow" below).
+Bank messages are read too: always on iPhone, and on Android once the person turns on "Bank messages" (see "Flow" below).
 
 | Piece | Where |
 | --- | --- |
@@ -21,7 +21,7 @@ Every plan, personal and business accounts alike. `/momo-capture` has no plan ch
 1. A source sends the raw text to `POST /momo-capture/ingest` with header `X-Capture-Token: mwc_…`. The token is per user, only its SHA-256 is stored, it can only *add* messages, and "Turn off capture" revokes it. Captures go to the org that was active when the token was issued.
 2. The server parses the message. **A message is only ever read as a transaction when it carries a real transaction id (a digit-bearing TID/Txn/Ref) — mobile money confirmations always have one; nothing else is trusted, however much it looks like a payment.** This is what keeps a promo mentioning a Kwacha figure ("Win K700!") from being booked as money received — one such message once created a whole wallet out of thin air before this rule existed. Non-transactions (OTPs, failures, payment requests, promos) are ignored. Duplicates (same provider reference, or the same wording within 15 minutes) collapse: the SMS and its notification are one row.
 3. A message that states a balance but moves no money ("Your balance is ZMW 14.28") is read separately (`parseBalanceOnly`) — informational only, shown next to the ledger figure, never written into it — and only when the sender or text actually names MTN, Airtel or Zamtel; a provider the parser can't identify is never trusted as an anchor, for the same reason as above.
-4. **Bank SMS is not supported.** The sender/provider check only recognises `momo|mtn|airtel|zamtel|kwacha`; a bank's SMS never matches and is ignored outright, by design, not as an oversight.
+4. **Bank messages** (`INSTITUTIONS` in the parser) need no transaction id: the bank's name, an amount and a clear direction are enough. They always wait for the person to confirm, even with "Book automatically" on, until real wording from each bank has been tested. On Android they are opt-in (`SENDER_PATTERN_WITH_BANKS`, off by default) because people agreed to MTN, Airtel and Zamtel only. A bank that sends an SMS and an app notification worded differently produces two waiting rows for one payment. Foreign-currency amounts are not read.
 5. If a `MONEYWISE_WALLET` cashbook entry has the same amount and direction within ±30 min, the capture is `MATCHED` and **not booked**, because Lenco already has it.
 6. Otherwise the capture is `PENDING`, or booked straight away if "Book automatically" is on. **Nothing moves a wallet's ledger balance except this step** — capturing a message, or a plain balance check, never does. Booking runs through `recordManualEntry` (the "what was this for?" card's category/note, or AI categorisation when neither is given) into a per-provider external account ("MTN MoMo", "Airtel Money", …; created on first use) or the Cash account, per the user's setting. A fee in the message is booked as a separate OUT entry.
 
@@ -114,4 +114,4 @@ Checked against 117 real MTN and Airtel messages from a test phone (parser cases
   the text names the provider and carries a transaction id.
 
 Not covered: a phone that blocks background apps (some brands need "auto-start" / "no battery restrictions" for
-MoneyWise), bank messages, and Zamtel wording, which has not been seen on a real phone yet.
+MoneyWise), bank wording other than the samples in `test_momo_parser.ts`, and Zamtel wording, which has not been seen on a real phone yet.

@@ -86,6 +86,26 @@ const SHORTCUT_URL: string = (Constants.expoConfig?.extra as any)?.momoShortcutU
 /** Sender IDs / notification titles that count as a provider. Matched case-insensitively, natively. */
 const SENDER_PATTERN = '(momo|mtn|airtel|zamtel|kwacha)';
 /**
+ * The same, plus banks: used only after the person turns "Bank messages" on (Android), because capture was agreed to as
+ * MTN, Airtel and Zamtel only. Short names need a word's edge ("Zuba" is a person, not UBA). Keep in step with
+ * INSTITUTIONS in the API's momoCapture/parser.ts.
+ */
+const SENDER_PATTERN_WITH_BANKS = '(momo|mtn|airtel|zamtel|kwacha'
+    + '|\\bfnb(?:\\b|bank|zambia)|first national bank|\\bzanaco|\\bstanbic|\\babsa(?:\\b|bank|alert|zambia)|\\bindo\\s?zambia|\\bizb(?:\\b|bank|alert)'
+    + '|\\batlas\\s?mara|\\becobank|\\buba(?:\\b|bank|zambia)|\\bnatsave|\\binvestrust|\\bfirst\\s?capital\\b|\\baccess\\s?bank|\\bcavmont|\\bbancabc'
+    + '|\\bstandard\\s?chartered|\\bstanchart|\\bciti\\s?bank|\\bzicb(?:\\b|bank|alert)|\\bab\\s?bank|\\bfirst\\s?alliance|\\bbank\\s?of\\s?china)';
+const BANKS_KEY = 'momo-capture:bank-messages';
+/** Whether this phone's owner chose to have bank messages read too (Android). Off until they do. */
+export async function bankMessagesOn(): Promise<boolean> {
+    try { return (await cacheStore.get(BANKS_KEY)) === '1'; } catch { return false; }
+}
+/** Turns bank messages on or off on this phone, keeping whichever sources (notifications, SMS) are already on. */
+export async function setBankMessages(on: boolean): Promise<void> {
+    await cacheStore.set(BANKS_KEY, on ? '1' : '0');
+    const s = native?.getStatus();
+    if (s) await setAndroidSources({ notifications: s.notificationsEnabled, sms: s.smsEnabled }, { askToPrompt: false });
+}
+/**
  * Provider apps whose own notifications should be read too (besides the default SMS app). Add package ids here once
  * confirmed on a real device — a wrong id is harmless, it just never matches.
  */
@@ -181,7 +201,7 @@ export async function setAndroidSources(sources: { notifications: boolean; sms: 
     }
     native.configure({
         apiUrl: API_URL, token, smsEnabled: sources.sms, notificationsEnabled: sources.notifications,
-        senderPattern: SENDER_PATTERN, providerPackages: PROVIDER_PACKAGES, captureAll: CAPTURE_EVERYTHING,
+        senderPattern: (await bankMessagesOn()) ? SENDER_PATTERN_WITH_BANKS : SENDER_PATTERN, providerPackages: PROVIDER_PACKAGES, captureAll: CAPTURE_EVERYTHING,
     });
 }
 
@@ -323,6 +343,7 @@ export const openShortcutsApp = () => Linking.openURL('shortcuts://').catch(() =
 /** Stops capture on this device and invalidates the key, so a forgotten shortcut or old phone can't keep sending. */
 export async function disconnectCapture(): Promise<void> {
     try { native?.clear(); iosNative?.clear(); } catch { /* ignore */ }
+    await cacheStore.set(BANKS_KEY, '0').catch(() => undefined);
     await markIosShortcutSetUp(false);
     // Only this phone's key: the account's other phones keep capturing.
     await momoCaptureService.revokeToken((await deviceInfo()).deviceId);
@@ -331,5 +352,7 @@ export async function disconnectCapture(): Promise<void> {
 /** On sign-out: forget the key locally (the next person to sign in must not send messages as this user). */
 export function clearCaptureDevice() {
     try { native?.clear(); iosNative?.clear(); } catch { /* ignore */ }
+    // The next person to sign in decides about bank messages for themselves.
+    void cacheStore.set(BANKS_KEY, '0').catch(() => undefined);
     void markIosShortcutSetUp(false);
 }
