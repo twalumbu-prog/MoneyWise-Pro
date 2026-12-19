@@ -45,6 +45,7 @@ export async function recordReconciliation(input: {
             .lte('date', closing.date)
             .order('date', { ascending: false })
             .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .limit(1)
             .maybeSingle();
         if (error) throw error;

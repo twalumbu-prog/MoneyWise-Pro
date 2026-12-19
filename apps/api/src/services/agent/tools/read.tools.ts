@@ -41,6 +41,7 @@ async function walletBalances(ctx: AgentContext): Promise<Array<{ id: string; na
             .not('wallet_id', 'is', null)
             .order('date', { ascending: false })
             .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .limit(20_000),
     ]);
 

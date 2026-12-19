@@ -179,11 +179,16 @@ export async function resolveToken(token: string): Promise<TokenOwner | null> {
     return data ? { userId: data.user_id, orgId: data.organization_id, deviceId: null } : null;
 }
 
-/** The Lenco-synced wallet entry this message describes, if there is one. */
-async function findLencoTwin(orgId: string, p: ParsedMomoMessage, occurredAt: string): Promise<string | null> {
+/**
+ * The Lenco-synced wallet entry this message describes, if there is one. Moves between the organisation's own wallets and
+ * savings pots (an ADJUSTMENT with no external reference) never left Lenco, so no operator message can be about them: a
+ * withdrawal of the same amount minutes after moving money out of savings is a different transaction.
+ */
+export async function findLencoTwin(orgId: string, p: ParsedMomoMessage, occurredAt: string): Promise<string | null> {
     const t = new Date(occurredAt).getTime();
     const { data } = await supabase.from('cashbook_entries').select('id')
         .eq('organization_id', orgId).eq('account_type', 'MONEYWISE_WALLET')
+        .or('entry_type.neq.ADJUSTMENT,external_reference.not.is.null')
         .eq(p.direction === 'IN' ? 'debit' : 'credit', p.amount)
         .gte('created_at', new Date(t - LENCO_MATCH_WINDOW_MS).toISOString())
         .lte('created_at', new Date(t + LENCO_MATCH_WINDOW_MS).toISOString())

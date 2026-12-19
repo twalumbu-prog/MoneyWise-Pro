@@ -691,6 +691,7 @@ export const getReconciliationSummary = async (req: Request, res: Response) => {
                 .eq('account_type', 'MONEYWISE_WALLET')
                 .order('date', { ascending: false })
                 .order('created_at', { ascending: false })
+                .order('id', { ascending: false })
                 .limit(1)
                 .maybeSingle();
             

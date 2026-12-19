@@ -113,9 +113,12 @@ export const cashbookService = {
             query = query.is('wallet_id', null);
         }
 
+        // Two entries can share a time (messages only state the minute). recalculate_cashbook_balances runs the balance in
+        // date, created_at, id order, so the last row must be picked the same way or a wallet shows a mid-way balance.
         const { data, error } = await query
             .order('date', { ascending: false })
             .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .limit(1)
             .maybeSingle();
 
@@ -846,7 +849,8 @@ export const cashbookService = {
             // A balance correction that has been emptied (or settled to zero) is not a transaction: never listed.
             .or('entry_type.neq.ADJUSTMENT,debit.gt.0,credit.gt.0')
             .order('date', { ascending: false })
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false });
 
         if (filters?.startDate) {
             query = query.gte('date', filters.startDate);
@@ -922,7 +926,8 @@ export const cashbookService = {
 
         const { data, error } = await summaryQuery
             .order('date', { ascending: true })
-            .order('created_at', { ascending: true });
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true });
 
         if (error) throw new Error(`Failed to fetch summary: ${error.message}`);
 
@@ -1144,6 +1149,7 @@ export const cashbookService = {
 
         const { data: lastEntryOnDate } = await balanceQuery
             .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .limit(1)
             .maybeSingle();
 
@@ -1169,6 +1175,7 @@ export const cashbookService = {
             const { data: lastEntryBefore } = await beforeQuery
                 .order('date', { ascending: false })
                 .order('created_at', { ascending: false })
+                .order('id', { ascending: false })
                 .limit(1)
                 .maybeSingle();
             systemBalanceAtEndOfDay = lastEntryBefore ? parseFloat(lastEntryBefore.balance_after) : 0;
