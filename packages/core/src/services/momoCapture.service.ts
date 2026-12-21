@@ -87,6 +87,17 @@ export const MOMO_CAPTURE_KINDS: { key: MomoCaptureKind; label: string; directio
 export interface MomoAutoProposal { captureId: string; accountId: string | null; accountName: string | null; kind: MomoCaptureKind; source: 'HISTORY' | 'AI' | 'BUSINESS'; confidence: number }
 export interface MomoAutoPlan { total: number; proposals: MomoAutoProposal[]; left: { captureId: string; reason: 'UNSURE' | 'NOT_CHECKED' | 'MAYBE_RECORDED' }[] }
 
+/** One answer MoneyWise thinks a transaction may be: a category, passing through, a transfer or a loan. */
+export interface MomoSuggestedAnswer {
+    answer: string; label: string; confidence: number; kind: 'ACCOUNT' | 'PASS_THROUGH' | 'TRANSFER' | 'LOAN';
+    accountId: string | null; accountType: string | null; walletId: string | null; debtTag: string | null;
+}
+export interface MomoSuggestion {
+    captureId: string; entryId: string | null;
+    /** Null when nothing is likely enough; `options` may still hold a few to choose from. */
+    best: MomoSuggestedAnswer | null; options: MomoSuggestedAnswer[]; reason: string; source: string | null; sure: boolean;
+}
+
 export interface MomoCapture {
     id: string;
     source: MomoCaptureSource;
@@ -113,6 +124,8 @@ export interface MomoCapture {
     suggested_account_id?: string | null;
     /** Waiting captures only: the person's most-used categories for this direction, most used first. */
     ranked_account_ids?: string[];
+    /** Waiting captures only: what MoneyWise thinks this is, and why. */
+    suggestion?: MomoSuggestion | null;
     /** Cash taken out at an agent or ATM: it moves into their Cash account, and the app asks what the cash was for. */
     is_withdrawal?: boolean;
 }
@@ -172,6 +185,18 @@ export interface MomoMisfiledPreview {
 }
 
 export const momoCaptureService = {
+    /** What MoneyWise thinks each unclassified message is, booked or waiting, learnt from this person's own choices. */
+    async suggestions(): Promise<MomoSuggestion[]> {
+        return (await apiJson<{ suggestions: MomoSuggestion[] }>('/momo-capture/suggestions')).suggestions;
+    },
+    /** Whether an entry was classified without asking, and why. */
+    async autoFiled(entryId: string): Promise<{ entryId: string; reason: string | null } | null> {
+        return (await apiJson<{ autoFiled: { entryId: string; reason: string | null } | null }>(`/momo-capture/auto-filed/${entryId}`)).autoFiled;
+    },
+    /** Puts an automatically classified entry back to unclassified. */
+    undoAutoFiled(entryId: string): Promise<{ undone: boolean }> {
+        return apiJson(`/momo-capture/auto-filed/${entryId}/undo`, { method: 'POST' });
+    },
     misfiled(): Promise<MomoMisfiledAccount[]> {
         return apiJson('/momo-capture/misfiled');
     },

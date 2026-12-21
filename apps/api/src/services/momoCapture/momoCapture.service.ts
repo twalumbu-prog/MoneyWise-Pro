@@ -25,10 +25,11 @@ import { planChain } from './chain';
 import { aiSecondOpinion, withinAiBudget, type AiVerdict } from './aiFallback';
 import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalanceOnly, parseBalanceMessage, diagnoseMessage, balanceDedupeKey, dedupeKey, describe, institutionOf, isPersonalNumber, isCashWithdrawal, type MomoProvider, type ParsedMomoMessage } from './parser';
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
-import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount } from '../walletAccount.service';
+import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount, ensurePassThroughAccount } from '../walletAccount.service';
 import { accountForTag, assertRepaymentFits, tagEntry } from '../debts.service';
 import { autoLinkCapture, markAsTransfer, ownAccountForLedgerAccount } from '../ownTransfer.service';
 import { isLencoCollectionMessage } from '../ownTransferRules';
+import { forArrival, recordFiled, suggestions as predictedFor } from '../prediction/prediction.service';
 import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
 import { planAutoCategorize, needsLookup, BUSINESS_CATEGORY_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
 
@@ -347,8 +348,15 @@ export async function ingest(input: IngestInput) {
             // A cash withdrawal with auto-record on is cash moving into their own Cash account, never spending, so it is
             // booked as that move rather than given a guessed category. With auto-record off it waits like any other.
             const autoBook = settings.auto_post && !isLencoCollectionMessage(text);
-            const how = !autoBook ? { suspense: true } : parsed.withdrawal ? { transferWalletId: (await ensureCashWallet(input.orgId)).id } : {};
+            // Automatic classifying files only what this person has chosen the same way several times running. Everything else
+            // still lands in the account, with a suggestion waiting for one tap.
+            const learnt = autoBook && !parsed.withdrawal ? await forArrival(input.userId, input.orgId, row).catch((e: any) => { console.error('[MoMo capture] prediction failed:', e?.message); return null; }) : null;
+            const best = learnt?.autoFile ? learnt.suggestion.best : null;
+            const filed = best?.kind === 'PASS_THROUGH' ? await ensurePassThroughAccount(input.orgId) : best?.kind === 'ACCOUNT' ? best.accountId : null;
+            const how = !autoBook ? { suspense: true } : parsed.withdrawal ? { transferWalletId: (await ensureCashWallet(input.orgId)).id }
+                : filed ? { accountId: filed } : learnt?.ready ? { suspense: true } : {};
             const capture = await post(input.userId, input.orgId, row.id, how, { autoPosted: true });
+            if (filed && capture.entry?.entryId) await recordFiled(input.userId, input.orgId, row.id, capture.entry.entryId, filed, learnt!.suggestion.reason);
             // A payment that is really a deposit into one of their own wallets is joined to it, not left as spending.
             await autoLinkCapture(input.orgId, row.id);
             return { accepted: true as const, capture };
@@ -402,7 +410,16 @@ export async function list(userId: string, orgId: string, status?: unknown) {
     }));
     // Nobody to learn from (a new contact): fall back to the workspace's own categoriser (memory, rules, then AI), the same one
     // that categorises manual entries, so the category is already picked and confirming is one tap. The newest few only, to keep this quick.
-    const unsuggested = withSuggestion.filter((r) => !r.suggested_account_id).slice(0, 8);
+    // The person's own patterns first (person, amount, timing), then known merchants, then the AI: see services/prediction.
+    const predicted = withSuggestion.some((r) => r.status === 'PENDING')
+        ? await predictedFor(userId, orgId).then((l) => new Map(l.map((x) => [x.captureId, x]))).catch((e: any) => { console.error('[MoMo capture] predictions failed:', e?.message); return null; }) : null;
+    for (const r of withSuggestion) {
+        const p = r.status === 'PENDING' ? predicted?.get(r.id) : undefined;
+        if (!p) continue;
+        r.suggestion = p;
+        r.suggested_account_id = p.best?.kind === 'ACCOUNT' ? p.best.accountId : null;
+    }
+    const unsuggested = withSuggestion.filter((r) => !r.suggested_account_id && !r.suggestion).slice(0, 8);
     await Promise.all(unsuggested.map(async (r) => {
         try {
             const pick = await suggestCategory(orgId, r.direction === 'IN' ? 'IN' : 'OUT', describe({ ...r, counterparty: r.counterparty } as ParsedMomoMessage), Number(r.amount));
@@ -681,7 +698,7 @@ function loanCounterparty(typed: unknown, counterparty: string | null | undefine
  * Books a capture. The PENDING → POSTED flip happens first and conditionally, so two taps (or a tap racing auto-post)
  * can't book it twice; a failed booking puts it back to PENDING.
  */
-export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown; suspense?: boolean; transferWalletId?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
+export async function post(userId: string, orgId: string, id: string, overrides: { direction?: unknown; amount?: unknown; accountId?: unknown; description?: unknown; walletId?: unknown; date?: unknown; fee?: unknown; feeAccountId?: unknown; feeWalletId?: unknown; kind?: unknown; counterpartyName?: unknown; suspense?: boolean; transferWalletId?: unknown; passThrough?: unknown } = {}, mirror: { autoPosted?: boolean } = {}) {
     const { data: claimed } = await supabase.from('momo_captures').update({ status: 'POSTED', updated_at: new Date().toISOString() })
         .eq('id', id).eq('user_id', userId).eq('organization_id', orgId).in('status', ['PENDING', 'MATCHED']).select('*').maybeSingle();
     if (!claimed) throw new MomoCaptureError('This message was already handled or no longer exists', 409);
@@ -690,6 +707,8 @@ export async function post(userId: string, orgId: string, id: string, overrides:
     const previousStatus = claimed.matched_entry_id ? 'MATCHED' : 'PENDING';
 
     try {
+        // Held for someone else and paid on: neither income nor spending.
+        if (overrides.passThrough === true) overrides = { ...overrides, kind: undefined, transferWalletId: undefined, accountId: await ensurePassThroughAccount(orgId) };
         const settings = await settingsRow(userId, orgId);
         // The account it lands in: the one chosen in the review, else the one saved on the capture, else its provider's default.
         // A message from a bank goes to the person's account for that bank when they have exactly one.
@@ -749,6 +768,10 @@ export async function post(userId: string, orgId: string, id: string, overrides:
         const movedAt = lusakaDate(claimed.occurred_at) === date ? new Date(claimed.occurred_at).getTime() : null;
         const stamp = (offset: number) => (movedAt === null ? {} : { transactionAt: new Date(movedAt + offset).toISOString() });
         const entry = await recordManualEntry({ orgId, userId, direction, amount, description, date, ...stamp(0), externalWalletId: wallet.id, accountId: clearingId ?? accountId, context: claimed.note ?? null, anyAccount: true, ...(parkInSuspense ? { autoCategorize: false } : {}) });
+        // Nobody picked this category (Record pressed on the phone's prompt, or a guess): not to be learnt as their choice.
+        if (!kind && !parkInSuspense && !otherWallet && !mirror.autoPosted && typeof overrides.accountId !== 'string' && entry.entryId && entry.category) {
+            await recordFiled(userId, orgId, id, entry.entryId, entry.category.id, 'Filed from what you usually choose').catch(() => undefined);
+        }
         if (otherWallet) {
             await ensureWalletAssetAccount(orgId, otherWallet);
             await recordManualEntry({

@@ -2,18 +2,23 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { fonts } from '../../theme/tokens';
 
+/** A Home card's title row, with its optional link. `light` is for a title over navy. */
+export const HomeCardHead: React.FC<{ title: string; actionLabel?: string; onAction?: () => void; light?: boolean }> = ({ title, actionLabel, onAction, light }) => (
+    <View style={styles.head}>
+        <Text style={[styles.title, light && styles.light]}>{title}</Text>
+        {!!actionLabel && (
+            <Pressable onPress={onAction} hitSlop={10} style={styles.action} accessibilityRole="button" accessibilityLabel={actionLabel}>
+                <Text style={[styles.actionText, light && styles.light]}>{actionLabel}</Text>
+                <ChevronRight size={14} color={light ? '#FFFFFF' : '#111827'} />
+            </Pressable>
+        )}
+    </View>
+);
+
 /** The white rounded card every Home section sits in (title row with an optional "See all ›" link, then content). */
 export const HomeCard: React.FC<{ title: string; actionLabel?: string; onAction?: () => void; children: React.ReactNode }> = ({ title, actionLabel, onAction, children }) => (
     <View style={styles.card}>
-        <View style={styles.head}>
-            <Text style={styles.title}>{title}</Text>
-            {!!actionLabel && (
-                <Pressable onPress={onAction} hitSlop={10} style={styles.action} accessibilityRole="button" accessibilityLabel={actionLabel}>
-                    <Text style={styles.actionText}>{actionLabel}</Text>
-                    <ChevronRight size={14} color="#111827" />
-                </Pressable>
-            )}
-        </View>
+        <HomeCardHead title={title} actionLabel={actionLabel} onAction={onAction} />
         {children}
     </View>
 );
@@ -29,6 +34,7 @@ const styles = StyleSheet.create({
     },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20, marginBottom: 16 },
     title: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    light: { color: '#FFFFFF' },
     action: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     actionText: { fontFamily: fonts.body, fontSize: 14, color: '#111827' },
 });

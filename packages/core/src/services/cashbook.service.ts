@@ -86,6 +86,8 @@ export interface TransferOptions {
     accounts: { id: string; name: string; kind: 'WALLET' | 'EXTERNAL'; matches: { id: string; date: string; description: string; amount: number }[] }[];
 }
 
+export interface HeldPerson { name: string; purpose: string | null; held: number; lastAt: string }
+
 export const cashbookService = {
     async getEntries(filters?: {
         startDate?: string;
@@ -265,6 +267,11 @@ export const cashbookService = {
         return apiJson(`/cashbook/${entryId}/transfer`, { method: 'DELETE' });
     },
 
+    /** The people money has been held for, and how much is still held for each. */
+    async heldMoney(): Promise<HeldPerson[]> {
+        return (await apiJson<{ people: HeldPerson[] }>('/cashbook/held-money')).people;
+    },
+
     markPassThrough(entryId: string): Promise<{ success: boolean }> {
         return apiJson(`/cashbook/${entryId}/pass-through`, { method: 'POST', body: JSON.stringify({}) });
     },
@@ -275,6 +282,11 @@ export const cashbookService = {
             body: JSON.stringify({ accountId }),
         });
         return response.json();
+    },
+
+    /** Changes only the wording of an entry; its category and status stay as they are. */
+    describeEntry(entryId: string, description: string): Promise<{ success: boolean }> {
+        return apiJson(`/cashbook/${entryId}/description`, { method: 'PATCH', body: JSON.stringify({ description }) });
     },
 
     async narrateEntry(entryId: string, description: string, accountId?: string) {

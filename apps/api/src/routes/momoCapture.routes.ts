@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth';
 import * as momo from '../services/momoCapture/momoCapture.service';
+import { suggestions, autoFiled, undoAutoFiled } from '../services/prediction/prediction.service';
 import { nudgeIfWaiting } from '../services/momoCapture/confirmDigest';
 
 /**
@@ -79,6 +80,11 @@ router.post('/misfiled/preview', handle('misfiled-preview', (req) => momo.planMi
 router.post('/misfiled/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, req.body ?? {}, true)));
 // The first version of the app's fix screen (moves only).
 router.post('/misfiled/:walletId/fix', requireRole(['ACCOUNTANT', 'ADMIN']), handle('misfiled-fix', (req) => momo.planMisfiledFix(req.user.id, req.user.organization_id, { walletId: req.params.walletId, moves: req.body?.moves }, true)));
+// What MoneyWise thinks each unclassified message is (booked or waiting), with the reason and the next best answers.
+router.get('/suggestions', handle('suggestions', async (req) => ({ suggestions: await suggestions(req.user.id, req.user.organization_id) })));
+// Something filed without asking: whether it was, and putting it back to unclassified.
+router.get('/auto-filed/:entryId', handle('auto-filed', async (req) => ({ autoFiled: await autoFiled(req.user.id, req.user.organization_id, req.params.entryId) })));
+router.post('/auto-filed/:entryId/undo', handle('auto-filed-undo', (req) => undoAutoFiled(req.user.id, req.user.organization_id, req.params.entryId)));
 router.get('/', handle('list', (req) => momo.list(req.user.id, req.user.organization_id, req.query.status)));
 router.post('/paste', handle('paste', (req) => momo.ingest({ userId: req.user.id, orgId: req.user.organization_id, source: 'PASTE', text: req.body?.text })));
 router.get('/activity', handle('activity', (req) => momo.listWithEntries(req.user.id, req.user.organization_id, req.query.status)));

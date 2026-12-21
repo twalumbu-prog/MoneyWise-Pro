@@ -3,13 +3,14 @@ import { Modal, View, Text, TextInput, Pressable, FlatList, StyleSheet, Activity
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, X, UserRound } from 'lucide-react-native';
 import {
-    requestContactsAccess, loadContactNumbers, searchContactNumbers, openAppSettings,
+    requestContactsAccess, loadContactNumbers, loadContactPeople, searchContactNumbers, openAppSettings,
     type ContactNumber, type ContactsAccess,
 } from '../../lib/contacts';
 import { colors, fonts, radius } from '../../theme/tokens';
 
 /** Loads the phone's contacts on demand (asks permission the first time something needs them). */
-export function useContactBook() {
+/** `people`: every contact by name, not just those with a number money can be sent to. */
+export function useContactBook(people = false) {
     const [access, setAccess] = useState<ContactsAccess | 'unknown'>('unknown');
     const [all, setAll] = useState<ContactNumber[]>([]);
     const [loading, setLoading] = useState(false);
@@ -22,21 +23,21 @@ export function useContactBook() {
         const a = await requestContactsAccess();
         setAccess(a);
         if (a === 'granted') {
-            try { setAll(await loadContactNumbers()); } catch { setAccess('unavailable'); }
+            try { setAll(await (people ? loadContactPeople() : loadContactNumbers())); } catch { setAccess('unavailable'); }
         }
         setLoading(false);
         // A refusal can be undone later in Settings, so don't remember it forever.
         if (a !== 'granted') started.current = false;
-    }, []);
+    }, [people]);
 
-    return { access, all, loading, ensure };
+    return { access, all, loading, ensure, people };
 }
 
-const NoAccess: React.FC<{ access: ContactsAccess | 'unknown' }> = ({ access }) => (
+const NoAccess: React.FC<{ access: ContactsAccess | 'unknown'; people?: boolean }> = ({ access, people }) => (
     <View style={styles.note}>
         <Text style={styles.noteText}>
             {access === 'unavailable'
-                ? 'Contacts aren’t available in this version of the app. Type the number instead.'
+                ? `Contacts aren’t available in this version of the app. Type the ${people ? 'name' : 'number'} instead.`
                 : 'Allow MoneyWise to read your contacts to search them by name.'}
         </Text>
         {access === 'denied' && (
@@ -50,7 +51,7 @@ const Row: React.FC<{ c: ContactNumber; onPick: (c: ContactNumber) => void }> = 
         <View style={styles.avatar}><Text style={styles.avatarText}>{c.name.trim().charAt(0).toUpperCase()}</Text></View>
         <View style={{ flex: 1 }}>
             <Text style={styles.name} numberOfLines={1}>{c.name}</Text>
-            <Text style={styles.number}>{c.number} · {c.label}</Text>
+            {!!c.number && <Text style={styles.number}>{c.number} · {c.label}</Text>}
         </View>
     </Pressable>
 );
@@ -59,13 +60,13 @@ const Row: React.FC<{ c: ContactNumber; onPick: (c: ContactNumber) => void }> = 
 export const ContactSuggestions: React.FC<{ query: string; book: ReturnType<typeof useContactBook>; onPick: (c: ContactNumber) => void }> = ({ query, book, onPick }) => {
     useEffect(() => { void book.ensure(); }, [book.ensure]);
     if (book.loading) return <View style={styles.box}><ActivityIndicator size="small" color={colors.blue} /></View>;
-    if (book.access !== 'granted') return <View style={styles.box}><NoAccess access={book.access} /></View>;
+    if (book.access !== 'granted') return <View style={styles.box}><NoAccess access={book.access} people={book.people} /></View>;
     const matches = searchContactNumbers(book.all, query, 5);
     return (
         <View style={styles.box}>
             <Text style={styles.header}>FROM YOUR CONTACTS</Text>
             {matches.length === 0
-                ? <Text style={styles.empty}>No contact with a Zambian mobile number matches “{query.trim()}”.</Text>
+                ? <Text style={styles.empty}>No contact{book.people ? '' : ' with a Zambian mobile number'} matches “{query.trim()}”.</Text>
                 : matches.map((c) => <Row key={c.id} c={c} onPick={onPick} />)}
         </View>
     );
@@ -92,9 +93,9 @@ export const ContactPickerSheet: React.FC<{ visible: boolean; onClose: () => voi
                 {book.loading ? (
                     <View style={styles.center}><ActivityIndicator color={colors.blue} /></View>
                 ) : book.access !== 'granted' ? (
-                    <View style={styles.center}><NoAccess access={book.access} /></View>
+                    <View style={styles.center}><NoAccess access={book.access} people={book.people} /></View>
                 ) : results.length === 0 ? (
-                    <View style={styles.center}><UserRound size={28} color={colors.textFaint} /><Text style={styles.empty}>No contacts with a Zambian mobile number{q ? ` match “${q.trim()}”` : ' found'}.</Text></View>
+                    <View style={styles.center}><UserRound size={28} color={colors.textFaint} /><Text style={styles.empty}>No contacts{book.people ? '' : ' with a Zambian mobile number'}{q ? ` match “${q.trim()}”` : ' found'}.</Text></View>
                 ) : (
                     <FlatList data={results} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onPick={onPick} />} keyboardShouldPersistTaps="handled" />
                 )}

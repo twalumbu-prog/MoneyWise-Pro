@@ -16,6 +16,7 @@
         "test:momo": "tsc && node dist/scripts/test_momo_parser.js",
         "test:momo-ai": "tsc && node dist/scripts/test_momo_ai.js",
         "test:momo-chain": "tsc && node dist/scripts/test_momo_chain.js",
+        "test:prediction": "tsc && node dist/scripts/test_predictor.js && node dist/scripts/test_prediction_arrival.js",
         "test:capture": "tsc && node dist/scripts/test_capture_logic.js",
         "test:capture-chat": "tsc && node dist/scripts/test_capture_chat.js",
         "test:capture-flow": "tsc && node dist/scripts/test_capture_flow.js",

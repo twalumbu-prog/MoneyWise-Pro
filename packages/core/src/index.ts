@@ -124,6 +124,7 @@ export type { TapMode, TapRequest, TapRequestView, TapRequestStatus } from './se
 export type { LipilaBankOption, LipilaCardStart, LipilaCardOutcome, LipilaWalletSummary, LipilaCardPayment, LipilaSettingsView } from './services/lipila.service';
 export type { ManualEntryResult, TransferOptions } from './services/cashbook.service';
 export type { CashbookEntry, CashbookSummary } from './services/cashbook.service';
+export type { HeldPerson } from './services/cashbook.service';
 
 export { PL_SECTIONS, onboardingService, personalOnboardingService, PersonalStepError } from './services/onboarding.service';
 export type { PersonalOnboardingState, PersonalMoney, PersonalAccount, PersonalHolding, HoldingKind, MoneyProviderType, GmailFindings } from './services/onboarding.service';
@@ -183,9 +184,11 @@ export { payLinkService } from './services/payLink.service';
 export type { PayTarget, PayResult } from './services/payLink.service';
 export type { RewardCard, RewardsOverview, RewardDetail, RewardPointEntry, RewardAchievement, RewardInvite, RewardVoucher, RewardProgramSettings, RewardOption, RewardItem, RewardItemInput, RewardType, PurchaseClaim, PurchasePreview, VoucherCheck } from './services/rewards.service';
 export { captureService } from './services/capture.service';
+export { transactionReceiptService } from './services/transactionReceipt.service';
+export type { TransactionReceipt, ReceiptData } from './services/transactionReceipt.service';
 export type { CaptureRow, CaptureDetail, CaptureConversation, CaptureSettings, CaptureStatus, CustomerCapture } from './services/capture.service';
 export { momoCaptureService, MOMO_CAPTURE_KINDS } from './services/momoCapture.service';
-export type { MomoMisfiledAccount, MomoMisfiledEntry, MomoMisfiledFix, MomoMisfiledPreview, MomoBalance, MomoBalanceCheck, MomoCaptureActivity, MomoDiagnosis, MomoIgnoredMessage, MomoCapture, MomoAccountingOptions, MomoCaptureDevice, MomoCaptureFields, MomoPostingInput, MomoPostingLine, MomoPostingPreview, MomoEverythingItem, MomoCaptureSettings, MomoCaptureSource, MomoCaptureKind, MomoCaptureStatus, MomoAutoPlan, MomoAutoProposal } from './services/momoCapture.service';
+export type { MomoMisfiledAccount, MomoMisfiledEntry, MomoMisfiledFix, MomoMisfiledPreview, MomoBalance, MomoBalanceCheck, MomoCaptureActivity, MomoDiagnosis, MomoIgnoredMessage, MomoCapture, MomoAccountingOptions, MomoCaptureDevice, MomoCaptureFields, MomoPostingInput, MomoPostingLine, MomoPostingPreview, MomoEverythingItem, MomoCaptureSettings, MomoCaptureSource, MomoCaptureKind, MomoCaptureStatus, MomoAutoPlan, MomoAutoProposal, MomoSuggestion, MomoSuggestedAnswer } from './services/momoCapture.service';
 export type {
     SavingsKind, SavingsFrequency, SavingsItem, SavingsOverview, SavingsDetail, SavingsMember, SavingsContribution, SavingsMemberSummary,
     SavingsInvitePreview, SavingsPerson,

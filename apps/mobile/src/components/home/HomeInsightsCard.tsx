@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, StyleSheet, LayoutChangeEvent } from 'react-native';
 import Animated, {
     type SharedValue,
-    Easing, cancelAnimation, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming,
+    Easing, cancelAnimation, interpolate, interpolateColor, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useQuery } from '@tanstack/react-query';
-import { investmentService } from 'core';
+import { investmentService, scheduleService, type ScheduledItem } from 'core';
 import { useAuth } from '../../context/AuthContext';
 import { usePersonalAccount } from '../../hooks/usePersonalAccount';
-import { HomeCard } from './HomeCard';
+import { HomeCardHead, cardShadow } from './HomeCard';
 import { OverviewSlide } from './insights/OverviewSlide';
 import { InboxSlide, useInboxAttention } from './insights/InboxSlide';
 import { OrdersSlide, useCustomerOrders } from './insights/OrdersSlide';
@@ -20,7 +21,8 @@ import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
 import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
 import { LeaderboardSlide } from './insights/ProgressSlides';
 import { SlideActiveContext } from './insights/shared';
-import { colors } from '../../theme/tokens';
+import { walkthroughUi } from '../../lib/walkthroughUi';
+import { colors, navyGradient } from '../../theme/tokens';
 
 /** How long each slide stays before the card moves on by itself. */
 const AUTO_ADVANCE_MS = 6500;
@@ -35,9 +37,9 @@ const PUSH_EASING = Easing.bezier(0.45, 0, 0.2, 1);
 type Route = '/reporting' | '/inbox' | '/inbox?mode=inflows' | '/savings' | '/schedules' | '/apps/invest' | '/progress?tab=leaderboard' | ToDoTask['href'];
 
 /**
- * The Home information card. One white card whose header (title + "See more") follows the slide on show: To do → Calendar →
- * Financial Overview → Leaderboard → Savings → Investments. A section not started yet shows a card inviting the person to
- * start it, under that section's own name; while money in or spending is still to do, those cards lead. Business accounts
+ * The Home information card. Each slide is a whole face of the card, so a swipe carries the title and all with it: To do → Calendar →
+ * Financial Overview → Leaderboard → Savings → Investments. A section not started yet takes over the card in navy, inviting the
+ * person to start it; while money in or spending is still to do, those cards lead. Business accounts
  * have no Leaderboard or Savings, and get Inbox and Orders slides: before Calendar when something is waiting.
  * The card keeps the height of its tallest slide, so nothing below it jumps. It moves on by itself every few seconds, and stops
  * for good the moment the person swipes — until they leave Home and come back (or sign out and in again).
@@ -48,7 +50,23 @@ function SlidePage({ index, width, offset, inert, children }: { index: number; w
         const away = Math.min(1, Math.abs(offset.value / width - index));
         return { opacity: 1 - away, transform: [{ scale: 1 - 0.05 * away }] };
     });
-    return <Animated.View style={[styles.slide, { width }, style]} pointerEvents={inert ? 'none' : 'auto'}>{children}</Animated.View>;
+    return <Animated.View style={[{ width }, style]} pointerEvents={inert ? 'none' : 'auto'}>{children}</Animated.View>;
+}
+
+/** One dot. It widens as its page comes in, and turns light over a navy page, following the finger. */
+function Dot({ index, count, width, offset, dark }: { index: number; count: number; width: number; offset: SharedValue<number>; dark: boolean[] }) {
+    const style = useAnimatedStyle(() => {
+        const page = width ? offset.value / width : 0;
+        const from = Math.max(0, Math.floor(page));
+        // Past the last page is the copy of the first.
+        const navy = interpolate(page - from, [0, 1], [dark[from % count] ? 1 : 0, dark[(from + 1) % count] ? 1 : 0], 'clamp');
+        const near = 1 - Math.min(1, Math.abs(page - index), Math.abs(page - count - index));
+        return {
+            width: 5 + 9 * near,
+            backgroundColor: interpolateColor(navy, [0, 1], [interpolateColor(near, [0, 1], [colors.borderStrong, '#404040']), interpolateColor(near, [0, 1], ['rgba(255,255,255,0.35)', '#FFFFFF'])]),
+        };
+    }, [index, count, width, dark]);
+    return <Animated.View style={[styles.dot, style]} />;
 }
 
 export const HomeInsightsCard: React.FC = () => {
@@ -73,6 +91,9 @@ export const HomeInsightsCard: React.FC = () => {
 
     const { data: portfolio } = useQuery({ queryKey: [...INVESTMENTS_KEY, organizationId], queryFn: () => investmentService.getPortfolio(), enabled: !!organizationId, retry: false, staleTime: 60_000 });
     const hasInvestments = (portfolio?.holdings.length ?? 0) > 0;
+    // Whether the calendar has anything in it yet (the same figures its slide reads).
+    const { data: schedules, isSuccess: schedulesIn } = useQuery({ queryKey: ['schedules', organizationId, 'ALL'], queryFn: () => scheduleService.getAll('ALL'), enabled: !!organizationId });
+    const noBills = schedulesIn && !(Array.isArray(schedules) ? schedules : []).some((i: ScheduledItem) => i.status === 'ACTIVE');
     // "See more" on To do opens the first task.
     const firstTask = useToDo().tasks[0]?.href ?? null;
     const hasToDo = firstTask !== null;
@@ -94,16 +115,19 @@ export const HomeInsightsCard: React.FC = () => {
         const inbox = { key: 'inbox', title: 'Inbox', route: '/inbox' as Route, node: <InboxSlide /> };
         const promos = pending.map((k) => {
             const card = startCard(k, isPersonal, capture);
-            return { key: `start-${k}`, title: card.section, route: card.route as Route | null, node: <GetStartedSlide card={k} art={card} /> };
+            return { key: `start-${k}`, title: card.section, route: card.route as Route | null, dark: true, node: <GetStartedSlide card={k} art={card} full /> };
         });
         const todo = { key: 'todo', title: 'Needs your Attention', route: firstTask as Route, node: <ToDoSlide /> };
-        const list: { key: string; title: string; route: Route | null; node: React.ReactNode }[] = [
+        const bills = startCard('calendar', isPersonal);
+        const list: { key: string; title: string; route: Route | null; dark?: boolean; node: React.ReactNode }[] = [
             ...(starting ? promos : []),
             ...(hasToDo ? [todo] : []),
             ...(!isPersonal && inboxWaiting ? [inbox] : []),
             ...(!isPersonal && hasOrders ? [orders] : []),
             // Coming up leads whenever nothing needs attention, so it is the card Home opens on (and returns to).
-            { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
+            noBills
+                ? { key: 'upcoming', title: 'Calendar', route: '/schedules', dark: true, node: <GetStartedSlide card="calendar" art={bills} full /> }
+                : { key: 'upcoming', title: 'Calendar', route: '/schedules', node: <UpcomingSlide /> },
             // A section with nothing to show yet is left to its own card.
             ...(!waiting('track') ? [{ key: 'overview', title: 'Financial Overview', route: '/reporting' as Route, node: <OverviewSlide /> }] : []),
             ...(!isPersonal && !inboxWaiting && !starting ? [inbox] : []),
@@ -115,12 +139,11 @@ export const HomeInsightsCard: React.FC = () => {
         if (hasInvestments && portfolio) list.push({ key: 'investments', title: 'Investments', route: '/apps/invest', node: <InvestmentsSlide holdings={portfolio.holdings} totals={portfolio.totals} /> });
         if (!starting) list.push(...promos);
         return list;
-    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal, inboxWaiting, hasOrders, pendingKey, hasSpending, hasSavings, onBoard]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasInvestments, portfolio, hasToDo, firstTaskKey, isPersonal, inboxWaiting, hasOrders, pendingKey, hasSpending, hasSavings, onBoard, noBills]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const count = slides.length;
     const looping = count > 1;
-    /** What is actually laid out: the slides, then a copy of the first, so the last one can push forward into it. */
-    const shown = slides[Math.min(active, count - 1)];
+    const dark = useMemo(() => slides.map((s) => !!s.dark), [slides]);
     // With many slides only a window of dots shows, moving with the current one, so the row never runs past the card.
     const dotsFrom = Math.max(0, Math.min(active - Math.floor(MAX_DOTS / 2), count - MAX_DOTS));
 
@@ -178,9 +201,21 @@ export const HomeInsightsCard: React.FC = () => {
         },
     }, [count, showIndex, settleOnFirst, stopForGood]);
 
+    /** A whole face of the card, title row and slide: navy from edge to edge for a section not started yet, white otherwise. */
+    const face = (s: (typeof slides)[number]) => {
+        const Face = (s.dark ? LinearGradient : View) as React.ComponentType<any>;
+        return (
+            <Face {...(s.dark ? navyGradient : {})} style={styles.face}>
+                <HomeCardHead title={s.title} light={s.dark} actionLabel="See more" onAction={() => (s.route ? router.navigate(s.route as any) : walkthroughUi.openList())} />
+                {s.node}
+            </Face>
+        );
+    };
+
     return (
-        <HomeCard title={shown.title} actionLabel={shown.route ? 'See more' : undefined} onAction={() => router.navigate(shown.route as any)}>
-            <View style={styles.stage} onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); setWidth(w); widthSV.value = w; }}>
+        <View style={styles.card}>
+            {/* The clip is a view of its own: on the card itself it would cut off the shadow. */}
+            <View style={styles.clip} onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); setWidth(w); widthSV.value = w; }}>
                 {width > 0 && (
                     <Animated.ScrollView
                         ref={scroll}
@@ -193,32 +228,31 @@ export const HomeInsightsCard: React.FC = () => {
                         bounces={false}
                     >
                         {/* Every slide stretches to the tallest one, so the card keeps one height whichever slide is showing. */}
-                        {slides.map((s, i) => <SlidePage key={s.key} index={i} width={width} offset={offset}><SlideActiveContext.Provider value={focused && i === active}>{s.node}</SlideActiveContext.Provider></SlidePage>)}
-                        {looping && <SlidePage key="loop" index={count} width={width} offset={offset} inert><SlideActiveContext.Provider value={false}>{slides[0].node}</SlideActiveContext.Provider></SlidePage>}
+                        {slides.map((s, i) => <SlidePage key={s.key} index={i} width={width} offset={offset}><SlideActiveContext.Provider value={focused && i === active}>{face(s)}</SlideActiveContext.Provider></SlidePage>)}
+                        {looping && <SlidePage key="loop" index={count} width={width} offset={offset} inert><SlideActiveContext.Provider value={false}>{face(slides[0])}</SlideActiveContext.Provider></SlidePage>}
                     </Animated.ScrollView>
                 )}
-            </View>
 
-            <View style={styles.dots} accessibilityRole="tablist">
-                {slides.map((s, i) => i < dotsFrom || i >= dotsFrom + MAX_DOTS ? null : (
-                    <Pressable key={s.key} hitSlop={8} onPress={() => { setStopped(true); goTo(i); }} accessibilityRole="tab" accessibilityLabel={s.title} accessibilityState={{ selected: i === active }}>
-                        <View style={[styles.dot, i === active && styles.dotActive]} />
-                    </Pressable>
-                ))}
+                <View style={styles.dots} accessibilityRole="tablist" pointerEvents="box-none">
+                    {slides.map((s, i) => i < dotsFrom || i >= dotsFrom + MAX_DOTS ? null : (
+                        <Pressable key={s.key} hitSlop={8} onPress={() => { setStopped(true); goTo(i); }} accessibilityRole="tab" accessibilityLabel={s.title} accessibilityState={{ selected: i === active }}>
+                            <Dot index={i} count={count} width={width} offset={offset} dark={dark} />
+                        </Pressable>
+                    ))}
+                </View>
             </View>
-        </HomeCard>
+        </View>
     );
 };
 
 const MAX_DOTS = 7;
-/** The room between a slide and the card's edge. */
-const EDGE = 20;
 
 const styles = StyleSheet.create({
-    // Reaches out to the card's edges, cancelling its side padding.
-    stage: { marginHorizontal: -EDGE },
-    slide: { paddingHorizontal: EDGE },
-    dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14, overflow: 'hidden', alignSelf: 'stretch' },
-    dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderStrong },
-    dotActive: { backgroundColor: '#404040', width: 14 },
+    card: { borderRadius: 24, backgroundColor: '#FFFFFF', ...cardShadow },
+    clip: { borderRadius: 24, overflow: 'hidden' },
+    // Each face has the other Home cards' edges, and leaves room at the foot for the dots.
+    face: { flex: 1, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 39 },
+    // Over the pages, so a navy one runs all the way to the foot of the card.
+    dots: { position: 'absolute', left: 0, right: 0, bottom: 17, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
+    dot: { height: 5, borderRadius: 2.5 },
 });

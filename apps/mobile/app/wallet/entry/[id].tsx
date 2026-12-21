@@ -5,7 +5,8 @@ import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ChevronDown, Check, Building2, CheckCircle, ArrowRight, ArrowLeftRight } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
-import { cashbookService, requisitionService, integrationService, accountService, isPersonalOrgName, formatKwacha, formatShortDate } from 'core';
+import { momoCaptureService, cashbookService, requisitionService, integrationService, accountService, isPersonalOrgName, formatKwacha, formatShortDate } from 'core';
+import { ReceiptAttach } from '../../../src/components/momo/Receipt';
 import type { CashbookEntry } from 'core';
 import { ScreenHeader } from '../../../src/components/ScreenHeader';
 import { AccountPickerSheet, type AccountOption } from '../../../src/components/wallet/AccountPickerSheet';
@@ -139,6 +140,19 @@ export default function EntryDetailScreen() {
     // Personal accounts can tag a transaction as a loan, advance or repayment from the same category list.
     const debtTags = useDebtTags(isPersonalAccount).data;
     const debtLabel = entry?.debt_tag ? debtTags?.find((t) => t.key === entry.debt_tag)?.label : undefined;
+    // Classified without asking: say so, with the reason and a way back.
+    const autoFiled = useQuery({
+        queryKey: ['auto-filed', organizationId, id], queryFn: () => momoCaptureService.autoFiled(String(id)),
+        enabled: !!organizationId && !!entry?.account_id && !reqId, retry: false, staleTime: 60_000,
+    });
+    const undoAutoFiled = async () => {
+        try {
+            await momoCaptureService.undoAutoFiled(String(id));
+            setLocalClassifications({});
+            qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
+            void autoFiled.refetch();
+        } catch (e: any) { Alert.alert('Couldn’t undo it', e?.message ?? 'Please try again.'); }
+    };
     const isInflow = (entry?.debit ?? 0) > 0;
     const amount = isInflow ? entry?.debit : entry?.credit;
     const req = reqData || entry?.requisitions;
@@ -285,6 +299,20 @@ export default function EntryDetailScreen() {
                             </Text>
                         )}
                     </View>
+
+                    {!!autoFiled.data && (
+                        <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+                            <View style={{ flex: 1, gap: 2 }}>
+                                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text }}>Classified automatically</Text>
+                                {!!autoFiled.data.reason && <Text style={{ fontFamily: fonts.body, fontSize: 12, color: colors.textMuted }}>{autoFiled.data.reason}</Text>}
+                            </View>
+                            <Pressable onPress={undoAutoFiled} hitSlop={10} accessibilityRole="button" accessibilityLabel="Undo automatic classification">
+                                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.blue }}>Undo</Text>
+                            </Pressable>
+                        </View>
+                    )}
+
+                    <ReceiptAttach targetId={String(entry.id)} amount={Number(amount) || 0} />
 
                     {/* CARD 2: Transaction Overview (Collapsible) */}
                     <View style={styles.card}>

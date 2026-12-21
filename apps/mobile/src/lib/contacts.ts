@@ -82,4 +82,26 @@ export function searchContactNumbers(all: ContactNumber[], query: string, limit 
         .slice(0, limit);
 }
 
+let people: ContactNumber[] | null = null;
+
+/** Everyone in the contacts, for naming who a loan or gift was with: a Zambian number where there is one, else any, else none. */
+export async function loadContactPeople(): Promise<ContactNumber[]> {
+    if (people) return people;
+    const mod = contactsModule();
+    if (!mod) return [];
+    const { data } = await mod.getContactsAsync({ fields: [mod.Fields.Name, mod.Fields.PhoneNumbers], sort: mod.SortTypes?.FirstName });
+    const out: ContactNumber[] = [];
+    for (const c of data || []) {
+        const name = String(c.name || '').trim();
+        if (!name) continue;
+        const numbers: any[] = c.phoneNumbers || [];
+        const p = numbers.find((n) => toZambianMobile(String(n.number || n.digits || ''))) || numbers[0];
+        const raw = String(p?.number || p?.digits || '');
+        out.push({ id: String(c.id), name, number: toZambianMobile(raw) || raw, label: String(p?.label || 'mobile').toLowerCase() });
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name));
+    people = out;
+    return out;
+}
+
 export const openAppSettings = () => Linking.openSettings().catch(() => undefined);

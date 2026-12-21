@@ -14,6 +14,7 @@ import { releaseAllocationsIfNotReceivable } from '../services/customerInvoice.s
 import { calculatePlatformFee } from '../utils/platformFee';
 import { liveLencoStatus, applyLiveBalance } from '../services/liveWalletBalance.service';
 import { ensureWalletAssetAccount, ensurePassThroughAccount, ensureTransferClearingAccount } from '../services/walletAccount.service';
+import { listHeldMoney } from '../services/heldMoney.service';
 import { OwnTransferError, markAsTransfer, unlinkTransfer, transferOptions, transferOf, ownAccountForLedgerAccount } from '../services/ownTransfer.service';
 
 /**
@@ -661,6 +662,18 @@ export const undoEntryTransfer = async (req: any, res: any): Promise<any> => {
     catch (error: any) { transferFailed(res, error); }
 };
 
+/** The people money has been held for, and how much is still held for each. */
+export const getHeldMoney = async (req: any, res: any): Promise<any> => {
+    try {
+        const organizationId = req.user?.organization_id;
+        if (!organizationId) return res.status(400).json({ error: 'User organization context missing' });
+        res.json({ people: await listHeldMoney(organizationId) });
+    } catch (error: any) {
+        console.error('[Cashbook] held money', error);
+        res.status(500).json({ error: 'Could not load who you have held money for' });
+    }
+};
+
 /** Marks money in or out as only passing through: not income or spending, and no longer waiting to be classified. */
 export const markPassThrough = async (req: any, res: any): Promise<any> => {
     try {
@@ -693,6 +706,25 @@ export const markPassThrough = async (req: any, res: any): Promise<any> => {
 /**
  * Update narration and account category for an entry (accounts it)
  */
+/**
+ * Changes only an entry's wording (a note added while classifying it). Unlike narrateEntry it leaves the category and the
+ * status alone, so it is safe before the entry is tagged as a loan or marked as a transfer.
+ */
+export const describeEntry = async (req: any, res: any): Promise<any> => {
+    try {
+        const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 500) : '';
+        if (description.length < 2) return res.status(400).json({ error: 'A description is required' });
+        const { data, error } = await supabase.from('cashbook_entries').update({ description })
+            .eq('id', req.params.entryId).eq('organization_id', req.user?.organization_id).select('id');
+        if (error) throw error;
+        if (!data?.length) return res.status(404).json({ error: 'Entry not found' });
+        res.json({ success: true });
+    } catch (error: any) {
+        console.error('[Cashbook] describe entry', error);
+        res.status(500).json({ error: 'Could not save the note' });
+    }
+};
+
 export const narrateEntry = async (req: any, res: any): Promise<any> => {
     try {
         const { entryId } = req.params;

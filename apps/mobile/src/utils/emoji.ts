@@ -24,6 +24,26 @@ export function getAccountEmoji(name: string, type?: string): string {
 
     const lower = name.toLowerCase();
 
+    // Specific ones first: the broad matches below read parts of words ("transaction" as transport, "maintenance" as main).
+    if (/educat|school|tuition/.test(lower)) return '🎓';
+    if (/\b(charges?|fees?|levy|levies)\b/.test(lower)) return '🧾';
+    if (/airtime|communicat|phone|\bdata\b/.test(lower)) return '📱';
+    if (/internet|wi-?fi/.test(lower)) return '🌐';
+    if (/entertain|movie|music|cinema|leisure/.test(lower)) return '🍿';
+    if (/subscription|streaming/.test(lower)) return '📺';
+    if (/cloth|fashion|shoes/.test(lower)) return '👕';
+    if (/shopping/.test(lower)) return '🛍️';
+    if (/beauty|hair|salon|personal care|toiletr|cosmetic/.test(lower)) return '💇';
+    if (/repair|maintenance/.test(lower)) return '🔧';
+    if (/insur/.test(lower)) return '🛡️';
+    if (/health|medic|doctor|clinic|hospital|pharmac/.test(lower)) return '🩺';
+    if (/church|tithe|offering|donat|charit/.test(lower)) return '🙏';
+    if (/\b(travel|holiday|vacation|flights?|hotel)\b/.test(lower)) return '✈️';
+    if (/child|\bkids?\b|baby/.test(lower)) return '🧸';
+    if (/family/.test(lower)) return '👪';
+    if (/\b(tax|taxes|paye|vat)\b/.test(lower)) return '🏛️';
+    if (/loan|debt|interest/.test(lower)) return '🏦';
+
     // Keyword match
     if (lower.includes('wallet') || lower.includes('main') || lower.includes('bank') || lower.includes('cash')) return '💳';
     if (lower.includes('salary') || lower.includes('wage') || lower.includes('pay')) return '💰';

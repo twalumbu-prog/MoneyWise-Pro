@@ -291,7 +291,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                         <Text style={[styles.sectionLabel, { marginTop: 24 }]}>BOOKING</Text>
                         <View style={styles.card}>
                             <Row
-                                label="Book automatically" sub="Off: each message waits in Review captured for you to confirm."
+                                label="Classify automatically" sub="Only what you’ve classified the same way at least 5 times. You can undo any of them."
                                 right={<Switch value={s.autoPost} onValueChange={(v) => save.mutate({ autoPost: v })} trackColor={{ true: colors.blue }} />}
                             />
                             <Choice border label="A separate account per provider" sub="MTN MoMo, Airtel Money… balances you can match to your phone" selected={s.destination === 'PROVIDER'} onPress={() => save.mutate({ destination: 'PROVIDER' })} />

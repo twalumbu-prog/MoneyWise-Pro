@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ActivityIndicator, KeyboardAvoidingView, Alert, StyleSheet } from 'react-native';
-import Animated, { useSharedValue, useReducedMotion, FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import Animated, { useSharedValue, useReducedMotion } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react-native';
+import { ChevronLeft, CheckCircle2 } from 'lucide-react-native';
 import { momoCaptureService, engagementService, cashbookService, accountService, apiJson, MOMO_CAPTURE_KINDS } from 'core';
 import type { CashbookEntry } from 'core';
 import { isUnclassified } from '../src/hooks/useUnclassified';
@@ -13,14 +13,16 @@ import type { Boards } from '../src/components/momo/RewardLeaderboard';
 import { useAuth } from '../src/context/AuthContext';
 import type { MomoCapture, ActivityResult, ProgressView, Account } from 'core';
 import { MomoReviewForm, type MomoReviewChoice } from '../src/components/momo/MomoReviewForm';
+import type { ReviewDraft } from '../src/components/momo/reviewDraft';
 import { ConfirmReward, POINTS_PER_ACTION } from '../src/components/momo/ConfirmReward';
+import { PointsCounter, PointsGain } from '../src/components/momo/PointsCounter';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY } from '../src/lib/momoCapture';
 import { bookCapture, bookEntryAsCash } from '../src/lib/cashWithdrawal';
 import { PROGRESS_QUERY_KEY, STREAK_QUERY_KEY } from '../src/engagement/CelebrationHost';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { hapticTick, hapticSuccess } from '../src/lib/haptics';
-import { pushIn, pushOut } from '../src/lib/pagePush';
+import { stepIn, stepOut } from '../src/lib/stepFade';
 import { useFinishToGrow } from '../src/lib/goToGrow';
 
 const SWIPE_DISTANCE = 60;
@@ -34,10 +36,10 @@ interface Done { direction: 'IN' | 'OUT'; amount: number; who: string | null; ac
  * transactions list). Opened by "Get Started" on an account's Categorize card (`?wallet=` limits it to that account), the
  * Home to-do and the daily "to confirm" push.
  *
- * The topmost bar names the page and has the back button, like Schedules. Between transactions you tap the arrows or
- * swipe the page left (next) and right (previous). Ticking a choice saves it (see MomoReviewForm), and each save gives a
- * little "+10" straight away. Confirming books the current one and moves on to the next one still waiting; the ones already
- * confirmed stay in the row, locked, so you can swipe back and see them. A snapshot of the waiting list is taken when the
+ * The topmost bar names the page and has the back button; a thin bar under it says how far along you are. Swipe the page
+ * left (next) and right (previous) to move between transactions; what was chosen or typed is kept, and nothing is booked
+ * until Next. Next books the current one, gives a little "+10" straight away, and moves on to the next one still waiting;
+ * the ones already confirmed stay in the row, locked, so you can swipe back and see them. A snapshot of the waiting list is taken when the
  * page opens, so booking one (which refreshes the list) never shifts what comes next.
  *
  * When none are left it shows what you earned (ConfirmReward): discipline points, the streak, the badge you are closest
@@ -61,7 +63,13 @@ export default function MomoConfirmScreen() {
         queryFn: async (): Promise<MomoCapture[]> => {
             if (!entriesMode) return momoCaptureService.list('PENDING');
             const ov = await cashbookService.getOverview();
-            return ((ov.entries ?? []) as CashbookEntry[]).filter(isUnclassified).map((e) => {
+            const all = (ov.entries ?? []) as CashbookEntry[];
+            // The categories this person uses most each way, so the pop-up can list the likely ones first.
+            const uses = { IN: new Map<string, number>(), OUT: new Map<string, number>() };
+            for (const e of all) if (e.account_id && !isUnclassified(e)) { const m = uses[(e.debit ?? 0) > 0 ? 'IN' : 'OUT']; m.set(e.account_id, (m.get(e.account_id) ?? 0) + 1); }
+            const ranked = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+            const rankedFor = { IN: ranked(uses.IN), OUT: ranked(uses.OUT) };
+            return all.filter(isUnclassified).map((e) => {
                 const inflow = (e.debit ?? 0) > 0;
                 const w = e.account_type === 'MONEYWISE_WALLET' ? String((e as any).wallet_id ?? '') : String(e.account_type ?? '');
                 const text = e.description || (inflow ? 'Money received' : 'Money sent');
@@ -69,12 +77,19 @@ export default function MomoConfirmScreen() {
                     id: String(e.id), source: 'SMS', provider: 'OTHER', sender: null, raw_text: text, direction: inflow ? 'IN' : 'OUT',
                     amount: inflow ? e.debit : e.credit, fee: null, balance_after: e.balance_after ?? null, counterparty: text.replace(/^(MoneyWise Pay from|From|To)\s+/i, ''),
                     provider_reference: null, occurred_at: e.date, status: 'PENDING', cashbook_entry_id: String(e.id), matched_entry_id: null,
-                    external_wallet_id: w || 'entry', wallet_id: w,
+                    external_wallet_id: w || 'entry', wallet_id: w, ranked_account_ids: rankedFor[inflow ? 'IN' : 'OUT'],
                 } as unknown as MomoCapture;
             });
         },
         staleTime: 0,
         refetchOnMount: 'always',
+    });
+    // Booked ones carry no suggestion of their own. Fetched beside the list, so the first transaction shows at once.
+    const suggested = useQuery({
+        queryKey: [...MOMO_CAPTURES_KEY, 'suggestions', organizationId],
+        // A plain object: the cache is saved to disk, and a Map comes back from there empty and without its methods.
+        queryFn: () => momoCaptureService.suggestions().then((l) => Object.fromEntries(l.filter((s) => s.entryId).map((s) => [String(s.entryId), s]))),
+        enabled: entriesMode && !!organizationId, staleTime: 60_000, retry: false,
     });
     const [items, setItems] = useState<MomoCapture[] | null>(null);
     useEffect(() => {
@@ -84,6 +99,8 @@ export default function MomoConfirmScreen() {
     const [pos, setPos] = useState(0);
     const [moved, setMoved] = useState(false);
     const [booked, setBooked] = useState<string[]>([]);
+    // What was chosen or typed for each one, so swiping away and back loses nothing.
+    const drafts = useRef<Map<string, ReviewDraft>>(new Map());
     const [savedAs, setSavedAs] = useState<Record<string, string>>({});
     const [phase, setPhase] = useState<'work' | 'reward'>('work');
     // The bookings are through, so what they changed (categories, leaderboard) can be read.
@@ -109,13 +126,6 @@ export default function MomoConfirmScreen() {
     // ---- bookings run in the background; these track which went through and are still going.
     const ok = useRef<Map<string, Done>>(new Map());
     const inFlight = useRef<Set<Promise<unknown>>>(new Set());
-    const [bump, setBump] = useState(0);
-    useEffect(() => {
-        if (!bump) return;
-        const t = setTimeout(() => setBump(0), 1100);
-        return () => clearTimeout(t);
-    }, [bump]);
-
     const kindLabel = (k: string | null | undefined) => MOMO_CAPTURE_KINDS.find((x) => x.key === k)?.label ?? 'Saved';
 
     const goTo = (to: number) => {
@@ -152,13 +162,22 @@ export default function MomoConfirmScreen() {
     };
 
     /** A booked transaction with no category: give it one (or tag it as a loan), instead of booking a captured message. */
-    const bookEntry = async (id: string, direction: 'IN' | 'OUT', choice: MomoReviewChoice, occurredAt: string) => {
+    const bookEntry = async (item: MomoCapture, choice: MomoReviewChoice) => {
+        const { id, direction, occurred_at: occurredAt } = item;
+        // The note first: the booking after it re-posts the entry, so the books carry the wording too.
+        if (choice.note) await cashbookService.describeEntry(id, `${item.raw_text} · ${choice.note}`);
         // Cash taken out: it moved into their Cash account, then what the cash was for is booked from Cash.
         if (choice.cashWithdrawal) { await bookEntryAsCash(id, occurredAt, choice); return; }
         const k = MOMO_CAPTURE_KINDS.find((x) => x.key === choice.kind);
         if (k?.loan) {
             const tag = choice.kind === 'LOAN_REPAID' ? 'REPAID' : choice.kind;
             await apiJson('/debts/tag', { method: 'POST', body: JSON.stringify({ entryId: id, tag, counterpartyName: choice.counterpartyName }) });
+            return;
+        }
+        if (choice.passThrough) {
+            // Who it is for goes into the wording, ahead of the message, so it can be read back.
+            if (choice.description) await cashbookService.describeEntry(id, [choice.description, item.raw_text].filter(Boolean).join(' · '));
+            await cashbookService.markPassThrough(id);
             return;
         }
         if (choice.transferWalletId) {
@@ -173,18 +192,18 @@ export default function MomoConfirmScreen() {
             const type = direction === 'IN' ? 'INCOME' : 'EXPENSE';
             accountId = all.find((a) => a.is_active && a.type === type && re.test(a.name))?.id ?? null;
         }
-        if (!accountId) throw new Error('There is no matching account for that yet. Pick Other income or Expense and choose an account.');
+        if (!accountId) throw new Error('There is no matching account for that yet. Pick Income or Expense and choose an account.');
         await cashbookService.updateAccount(id, accountId);
     };
 
-    /** Books one. `flush` is true when it was left while a tick-save was counting down: it is saved, the page does not move. */
-    const confirm = (id: string, choice: MomoReviewChoice, opts?: { flush?: boolean }) => {
+    /** Books one and moves on. */
+    const confirm = (id: string, choice: MomoReviewChoice) => {
         const item = items?.find((c) => c.id === id);
         if (!item || booked.includes(id) || ok.current.has(id)) return;
         const accountName = choice.accountId ? (qc.getQueryData<Account[]>(['accounts']) ?? []).find((a) => a.id === choice.accountId)?.name ?? null : null;
         const who = choice.counterpartyName || (item.counterparty || '').replace(/\+?\d[\d ]{5,}/g, '').replace(/\s+/g, ' ').trim() || null;
         const detail = accountName ? accountName.replace(/^[^\p{L}\p{N}]+/u, '').trim() : choice.counterpartyName || null;
-        const label = choice.cashWithdrawal ? 'Cash withdrawal' : choice.transferWalletId ? 'Transfer' : kindLabel(choice.kind);
+        const label = choice.cashWithdrawal ? 'Cash withdrawal' : choice.passThrough ? 'Held for someone else' : choice.transferWalletId ? 'Transfer' : choice.kind === 'OTHER_INCOME' ? 'Income' : !choice.kind && choice.accountId ? (item.direction === 'IN' ? 'Income' : 'Expense') : kindLabel(choice.kind);
         const done: Done = { direction: item.direction, amount: Number(item.amount), who, accountName, label };
         const nextBooked = [...booked, id];
         setBooked(nextBooked);
@@ -192,10 +211,9 @@ export default function MomoConfirmScreen() {
         setSavedAs((m) => ({ ...m, [id]: `${label}${spentOn ? ` · ${spentOn}` : detail ? ` · ${detail}` : ''}` }));
         ok.current.set(id, done);
         hapticSuccess();
-        setBump((n) => n + 1);
 
         // Booking runs in the background while the next one is already on screen. A failure puts it back to waiting.
-        const send = entriesMode ? bookEntry(id, item.direction, choice, item.occurred_at) : bookCapture(item, choice);
+        const send = entriesMode ? bookEntry(item, choice) : bookCapture(item, choice);
         const p: Promise<unknown> = send.then(async () => {
             void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY });
             void qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
@@ -209,7 +227,6 @@ export default function MomoConfirmScreen() {
         }).finally(() => { inFlight.current.delete(p); });
         inFlight.current.add(p);
 
-        if (opts?.flush) return;
         const next = nextWaiting(pos, nextBooked);
         if (next < 0) void finish(); else goTo(next);
     };
@@ -231,7 +248,6 @@ export default function MomoConfirmScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pos, items]);
 
-    const doneCount = booked.length;
     const locked = !!current && isBooked(current.id);
 
     // What the reward screen needs, read from what was booked.
@@ -255,15 +271,16 @@ export default function MomoConfirmScreen() {
         <KeyboardAvoidingView style={styles.root} behavior="padding">
             <Stack.Screen options={{ headerShown: false }} />
 
-            {/* The topmost bar: back button and what this page is, the same shape as Schedules. */}
-            <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-                <Pressable style={styles.iconBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel="Go back">
-                    <ChevronLeft size={20} color={colors.textMuted} />
+            {/* The topmost bar: the back button, and what this page is in the middle. */}
+            <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
+                <View style={styles.side}>
+                <Pressable style={styles.back} onPress={goBack} hitSlop={6} accessibilityRole="button" accessibilityLabel="Go back">
+                    <ChevronLeft size={24} color="#000000" />
                 </Pressable>
-                {/* The app's ordinary page-header text (as ScreenHeader), not a display title: this page's content is the star. */}
-                <Text style={[styles.pageTitle, phase === 'reward' && { textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your transaction'}</Text>
-                {/* Balances the back button so "All done" sits in the middle of the bar. */}
-                {phase === 'reward' && <View style={styles.iconSpacer} />}
+                </View>
+                <Text style={styles.pageTitle} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your Transaction'}</Text>
+                {/* Ten for each one categorised here; one that fails to save comes off again. */}
+                <View style={[styles.side, { alignItems: 'flex-end' }]}><PointsCounter points={booked.length * POINTS_PER_ACTION} /></View>
             </View>
 
             {phase === 'reward' && summary ? (
@@ -290,29 +307,20 @@ export default function MomoConfirmScreen() {
                 </View>
             ) : current && (
                 <>
-                    <View style={styles.navRow}>
-                        <Pressable onPress={() => goTo(pos - 1)} disabled={pos <= 0} hitSlop={8} style={[styles.arrow, pos <= 0 && { opacity: 0.3 }]} accessibilityLabel="Previous transaction">
-                            <ChevronLeft size={20} color={colors.text} />
-                        </Pressable>
-                        <View style={{ flex: 1, gap: 6 }}>
-                            <View style={styles.progressHead}>
-                                <Text style={styles.progressLabel}>TRANSACTION {pos + 1} OF {total}</Text>
-                                <View style={styles.confirmedWrap}>
-                                    {bump > 0 && (
-                                        <Animated.Text key={bump} entering={FadeInDown.springify().damping(14)} exiting={FadeOutUp} style={styles.bump}>+{POINTS_PER_ACTION}</Animated.Text>
-                                    )}
-                                    <Text style={styles.progressLabel}>{doneCount} CONFIRMED</Text>
-                                </View>
-                            </View>
-                            <View style={styles.progressTrack}>
-                                <View style={[styles.progressFill, { width: `${Math.max(4, Math.round((doneCount / Math.max(total, 1)) * 100))}%` }]} />
-                            </View>
+                    {/* Swiping is how you move; a screen reader does it by adjusting this. */}
+                    <View
+                        style={styles.progress} accessible accessibilityRole="adjustable" accessibilityLabel="Transaction" accessibilityValue={{ text: `${pos + 1} out of ${total}` }}
+                        accessibilityActions={[{ name: 'increment', label: 'Next transaction' }, { name: 'decrement', label: 'Previous transaction' }]}
+                        onAccessibilityAction={(e) => goTo(pos + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+                    >
+                        <View style={styles.progressHead}>
+                            <Text style={styles.progressLabel}>PROGRESS</Text>
+                            <Text style={styles.progressLabel}>{pos + 1} OUT OF {total}</Text>
                         </View>
-                        <Pressable onPress={() => goTo(pos + 1)} disabled={pos >= total - 1} hitSlop={8} style={[styles.arrow, pos >= total - 1 && { opacity: 0.3 }]} accessibilityLabel="Next transaction">
-                            <ChevronRight size={20} color={colors.text} />
-                        </Pressable>
+                        <View style={styles.progressTrack}>
+                            <View style={[styles.progressFill, { width: `${Math.max(3, Math.round(((pos + 1) / Math.max(total, 1)) * 100))}%` }]} />
+                        </View>
                     </View>
-                    <Text style={styles.swipeHint}>Swipe left or right to move between transactions</Text>
 
                     {/* The app has no gesture root of its own, so this screen brings one for its swipe. */}
                     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -321,20 +329,22 @@ export default function MomoConfirmScreen() {
                                 <Animated.View
                                     key={current.id}
                                     style={{ flex: 1 }}
-                                    entering={moved && !reduced ? pushIn(dirSV) : undefined}
-                                    exiting={reduced ? undefined : pushOut(dirSV)}
+                                    entering={moved && !reduced ? stepIn(dirSV) : undefined}
+                                    exiting={reduced ? undefined : stepOut(dirSV)}
                                 >
                                     <MomoReviewForm
                                         key={current.id}
                                         layout="page"
                                         capture={current}
+                                        suggestion={suggested.data?.[current.id]}
                                         busy={false}
-                                        autoSave
                                         locked={locked}
                                         savedAs={savedAs[current.id]}
                                         primaryLabel={waiting <= 1 ? 'Done' : 'Next'}
                                         onSkip={waiting > 1 || !locked ? skip : undefined}
-                                        onConfirm={(choice, opts) => confirm(current.id, choice, opts)}
+                                        onConfirm={(choice) => confirm(current.id, choice)}
+                                        draft={drafts.current.get(current.id)}
+                                        onDraft={(d) => { drafts.current.set(current.id, d); }}
                                         footerInset={Math.max(insets.bottom, 12)}
                                     />
                                 </Animated.View>
@@ -343,25 +353,23 @@ export default function MomoConfirmScreen() {
                     </GestureHandlerRootView>
                 </>
             )}
+            {/* The main button is 51 high above the home-indicator space; on the reward screen it spans the width. */}
+            <PointsGain points={booked.length * POINTS_PER_ACTION} lift={Math.max(insets.bottom, 12) + 92} shift={phase === 'reward' ? 0 : 89} />
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: '#FFFFFF' },
-    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12, marginBottom: 4 },
-    iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-    iconSpacer: { width: 40 },
-    pageTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 17, color: colors.text },
-    navRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 4 },
-    arrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 4, zIndex: 1 },
+    side: { width: 72 },
+    back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    pageTitle: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 16, color: '#000000', textAlign: 'center' },
+    progress: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, gap: 5 },
     progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    progressLabel: { fontFamily: fonts.bodyBold, fontSize: 9, letterSpacing: 0.6, color: '#000000' },
-    confirmedWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    bump: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#16A34A' },
-    progressTrack: { height: 6, borderRadius: 3, backgroundColor: '#E5E7EB', overflow: 'hidden' },
-    progressFill: { height: 6, borderRadius: 3, backgroundColor: '#1F2433' },
-    swipeHint: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, textAlign: 'center', paddingTop: 8, paddingBottom: 10 },
+    progressLabel: { fontFamily: fonts.bodyBold, fontSize: 9, letterSpacing: 0.8, color: '#000000' },
+    progressTrack: { height: 5, borderRadius: 3, backgroundColor: '#F5F5F5', overflow: 'hidden' },
+    progressFill: { height: 5, borderRadius: 3, backgroundColor: '#27272A' },
     pager: { flex: 1, overflow: 'hidden' },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 40, paddingBottom: 80 },
     emptyTitle: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text },

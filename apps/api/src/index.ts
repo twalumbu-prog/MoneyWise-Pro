@@ -72,6 +72,7 @@ import developerRoutes from './routes/developer.routes';
 import publicApiRoutes from './routes/publicApi.routes';
 import oauthRoutes from './routes/oauth.routes';
 import momoCaptureRoutes from './routes/momoCapture.routes';
+import transactionReceiptRoutes from './routes/transactionReceipt.routes';
 import capturesRoutes from './routes/captures.routes';
 import marketplaceRoutes from './routes/marketplace.routes';
 import loansRoutes from './routes/loans.routes';
@@ -2039,6 +2040,7 @@ app.use('/webhooks', express.raw({ type: '*/*', limit: '5mb' }), webhooksRoutes)
 
 // Receipt uploads arrive as base64 JSON (≤10 MB file); parsed here so the global 100 kb limit still applies everywhere else.
 app.use('/captures/upload', express.json({ limit: '15mb' }));
+app.use('/transaction-receipts', express.json({ limit: '5mb' }));
 // Meta posts the data-deletion callback as a form.
 app.use('/integrations/meta/data-deletion', express.urlencoded({ extended: false }));
 // A photo search sends a (downsized) picture, which is bigger than the default body limit.
@@ -2129,6 +2131,7 @@ app.use('/developer', developerRoutes);
 app.use('/v1', publicApiRoutes);
 app.use('/oauth', oauthRoutes);
 app.use('/momo-capture', momoCaptureRoutes);
+app.use('/transaction-receipts', transactionReceiptRoutes);
 app.use('/captures', capturesRoutes);
 app.use('/marketplace', marketplaceRoutes);
 app.use('/loans', loansRoutes);

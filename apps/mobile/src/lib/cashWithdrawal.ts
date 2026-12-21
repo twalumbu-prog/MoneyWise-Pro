@@ -72,7 +72,7 @@ export async function bookCapture(c: Pick<MomoCapture, 'id' | 'occurred_at'>, ch
     await momoCaptureService.post(c.id, {
         accountId: choice.accountId ?? undefined, description: choice.description ?? undefined, walletId: choice.walletId ?? undefined,
         kind: choice.kind ?? undefined, counterpartyName: choice.counterpartyName ?? undefined,
-        transferWalletId: cashId ?? choice.transferWalletId ?? undefined,
+        transferWalletId: cashId ?? choice.transferWalletId ?? undefined, ...(choice.passThrough ? { passThrough: true } : {}),
     });
     if (cashId) await bookCashUses(c.id, choice.cashUses, c.occurred_at, cashId);
 }

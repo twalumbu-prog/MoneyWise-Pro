@@ -150,10 +150,10 @@ export function useCaptureSetup(preview: boolean) {
             {connected && (
                 <View style={styles.autoRow}>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>Book automatically</Text>
-                        <Text style={styles.itemBody}>Off: captured messages wait for you in Review captured.</Text>
+                        <Text style={styles.itemTitle}>Classify automatically</Text>
+                        <Text style={styles.itemBody}>Only what you’ve classified the same way at least 5 times. You can undo any of them.</Text>
                     </View>
-                    <Switch value={autoPost} onValueChange={setAutoPost} accessibilityLabel="Book automatically" />
+                    <Switch value={autoPost} onValueChange={setAutoPost} accessibilityLabel="Classify automatically" />
                 </View>
             )}
         </>

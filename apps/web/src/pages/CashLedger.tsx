@@ -64,6 +64,7 @@ import { SegmentedControl, AnimatedTabContent, TabPillGroup } from '../component
 import { VirtualCardTab } from '../components/wallets/VirtualCard';
 import { useNewnessTracker, isNewSinceStored } from '../hooks/useNewnessTracker';
 import { formatKwacha, apiJson } from 'core';
+import { EntrySuggestion } from '../components/capture/EntrySuggestion';
 import { LipilaWalletPanel, LIPILA_WALLET_KEY, type LipilaWalletSummary } from '../components/wallets/LipilaWalletPanel';
 
 
@@ -2928,6 +2929,14 @@ Status: VERIFIED`;
                                                 placeholder={entry.entry_type === 'INFLOW' ? 'Select Credit Account…' : 'Select Debit Account…'}
                                                 isSaving={savingAccountKey === entry.id}
                                             />
+                                            {!entry.requisition_id && (
+                                                <EntrySuggestion
+                                                    key={entry.id} entry={entry} organizationId={organizationId} disabled={savingAccountKey === entry.id}
+                                                    onAccount={(id) => handleLedgerAccountChange(entry.id, id)} onPassThrough={() => handlePassThrough(entry.id)}
+                                                    onLoan={(tagKey) => { const tag = (debtTags ?? []).find((t) => t.key === tagKey); if (tag) setDebtTagging({ entry, tag }); }}
+                                                    onChanged={loadData}
+                                                />
+                                            )}
                                             {(entry.entry_type === 'INFLOW' || entry.entry_type === 'EXPENSE') && !entry.requisition_id && entry.status !== 'PENDING' && (
                                                 entry.accounts?.code === 'SYS-PASS-THROUGH' ? (
                                                     <p className="mt-2 text-[10px] text-[#80868B]">Passing through: not counted as income or spending.</p>

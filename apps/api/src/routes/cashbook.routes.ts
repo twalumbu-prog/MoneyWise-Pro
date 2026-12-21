@@ -17,12 +17,14 @@ import {
     createQbAccount,
     updateEntryAccount,
     markPassThrough,
+    getHeldMoney,
     getTransferOptions,
     markEntryTransfer,
     undoEntryTransfer,
     recordManualEntry,
     logWalletDepositIntent,
     narrateEntry,
+    describeEntry,
     getWallets,
     createWallet,
     transferSubwalletFunds,
@@ -140,6 +142,7 @@ router.post('/:entryId/classify', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']
     }
 });
 router.patch('/:entryId/account', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), updateEntryAccount);
+router.get('/held-money', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), getHeldMoney);
 router.post('/:entryId/pass-through', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), markPassThrough);
 // Money moved between the organisation's own accounts
 router.get('/:entryId/transfer-options', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), getTransferOptions);
@@ -147,6 +150,8 @@ router.post('/:entryId/transfer', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']
 router.delete('/:entryId/transfer', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), undoEntryTransfer);
 
 // Narrate entry (Cashier, Accountant, Admin)
+// Only the wording (a note); the category and status stay as they are.
+router.patch('/:entryId/description', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), describeEntry);
 router.patch('/:entryId/narrate', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), narrateEntry);
 
 export default router;

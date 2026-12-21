@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson, formatKwacha } from 'core';
 import { Dialog, ErrorNote, PrimaryButton, fieldClass, labelClass } from '../ui/Dialog';
@@ -12,7 +13,11 @@ export const DebtTagModal: React.FC<{ entry: { id: string; description?: string;
     const cps = useQuery({ queryKey: ['debts', 'counterparties'], retry: false, queryFn: () => apiJson<Counterparties>('/debts/counterparties') });
     const existing = (cps.data?.debts ?? []).filter((d) => d.side === tag.side);
     const [kind, setKind] = useState<'PERSON' | 'COMPANY'>('PERSON');
-    const [name, setName] = useState('');
+    const [typed, setName] = useState<string | null>(null);
+    // Someone they already have a debt with, named in the transaction: filled in until they type something else.
+    const words = ` ${(entry.description ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ')} `;
+    const named = existing.filter((d) => d.name.trim().length > 2 && words.includes(` ${d.name.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()} `));
+    const name = typed ?? (named.length === 1 ? named[0].name : '');
     const [companyId, setCompanyId] = useState('');
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState<string | null>(null);
@@ -26,7 +31,8 @@ export const DebtTagModal: React.FC<{ entry: { id: string; description?: string;
             onDone(); onClose();
         } catch (e: any) { setErr(e?.message || 'Could not tag it.'); } finally { setBusy(false); }
     };
-    return (
+    // On the page itself, so it opens above the transaction panel instead of behind it.
+    return createPortal(
         <Dialog open title={tag.label} onClose={onClose}>
             <ErrorNote text={err} />
             <p className="mb-1 text-sm font-semibold text-[#1F1F1F]">{entry.description?.split(' | Ref:')[0] || 'Transaction'} · {formatKwacha(amount)}</p>
@@ -54,6 +60,7 @@ export const DebtTagModal: React.FC<{ entry: { id: string; description?: string;
                 </>
             )}
             <PrimaryButton busy={busy} onClick={save} disabled={!ready} className="mt-2 w-full">Tag it</PrimaryButton>
-        </Dialog>
+        </Dialog>,
+        document.body,
     );
 };

@@ -14,6 +14,7 @@ import { memoryService } from '../ai/memory.service';
 import { parseMomoMessage, type MomoProvider } from '../momoCapture/parser';
 import { pickProviderWallet, providerNamedIn } from '../momoCapture/walletMatch';
 import * as momo from '../momoCapture/momoCapture.service';
+import { forDraft } from '../prediction/prediction.service';
 import {
     recordManualEntry, suggestCategory, listExternalWallets, matchExternalWallet, ensureCashWallet, categoriesFor, ManualEntryError,
 } from '../manualEntry.service';
@@ -397,6 +398,12 @@ async function draftBooking(cap: any, settings: CaptureSettings, provider: MomoP
         : null;
     if (wallet) out.suggested_wallet_id = wallet.id;
     if (cap.suggested_account_id) return out;   // a matched product already decided the category
+    // How this business has classified the same customer or shop before, whichever way the payment was captured.
+    const known = cap.direction && Number(cap.zmw_amount) > 0 ? await forDraft(cap.organization_id, null, {
+        id: cap.id, direction: cap.direction, amount: Number(cap.zmw_amount), text: cap.evidence_summary ?? null, occurredAt: cap.occurred_at ?? cap.created_at,
+        counterparty: [cap.counterparty_phone, cap.counterparty_name].filter(Boolean).join(' ') || null,
+    }).catch((e: any) => { console.error('[Capture] prediction failed:', e?.message); return null; }) : null;
+    if (known?.kind === 'ACCOUNT' && known.accountId) return { ...out, suggested_account_id: known.accountId, reasoning: known.reason };
     if (await reserveAiCall(cap.organization_id, settings.dailyAiBudget)) {
         const s = await suggestCategory(cap.organization_id, cap.direction, cap.evidence_summary || cap.counterparty_name || 'Captured transaction', Number(cap.zmw_amount));
         out.ai_calls = (cap.ai_calls || 0) + 1;

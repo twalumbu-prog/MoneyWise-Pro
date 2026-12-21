@@ -104,13 +104,15 @@ export function useGetStarted(isPersonal: boolean) {
 }
 
 /** One section not started yet: the picture, what to do and why, and the button that goes there. */
-export function GetStartedSlide({ card, art }: { card: StartKey; art: StartCard }) {
+export function GetStartedSlide({ card, art, full }: { card: StartKey; art: StartCard; full?: boolean }) {
     const router = useRouter();
     const image = ART[card];
     const go = () => (art.href ? router.push(art.href as any) : walkthroughUi.openList());
+    // `full`: the whole Home card is the navy one (it draws the gradient and title), so this is only what goes inside.
+    const Face = (full ? View : LinearGradient) as React.ComponentType<any>;
     return (
         // The same navy gradient as the balance cards on Wallet.
-        <LinearGradient {...navyGradient} style={s.card}>
+        <Face {...(full ? {} : navyGradient)} style={full ? s.full : s.card}>
             <View style={s.row}>
                 {image ? <Image source={image} style={s.sticker} resizeMode="contain" /> : <View style={[s.art, s.placeholder]}><art.Icon size={26} color="#9DC0FF" strokeWidth={1.6} /></View>}
                 <View style={s.words}>
@@ -121,12 +123,13 @@ export function GetStartedSlide({ card, art }: { card: StartKey; art: StartCard 
             <Pressable onPress={go} style={({ pressed }) => [s.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${art.cta}: ${art.title}`}>
                 <Text style={s.btnText}>{art.cta}</Text>
             </Pressable>
-        </LinearGradient>
+        </Face>
     );
 }
 
 const s = StyleSheet.create({
     card: { flex: 1, minHeight: 156, borderRadius: 12, padding: 16, gap: 14, justifyContent: 'space-between', overflow: 'hidden' },
+    full: { flex: 1, gap: 14, justifyContent: 'space-between' },
     row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
     art: { width: 58, height: 58 },
     sticker: { width: 72, height: 72, marginHorizontal: -3 },

@@ -34,18 +34,30 @@ export function SheetModal({
     const last = useRef(children);
     if (visible) last.current = children;
 
-    const hide = () => setMounted(false);
+    // The slide starts once the native pop-up is on screen. Started sooner, it ran while a heavy sheet was still being
+    // laid out, so the first frame anyone saw was already most of the way up: a jump, not a slide.
+    const presented = useRef(false);
+    const late = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const stopWaiting = () => { if (late.current) clearTimeout(late.current); late.current = null; };
+    const rise = () => {
+        stopWaiting();
+        p.value = reduced
+            ? withTiming(1, { duration: 160 })
+            : withSpring(1, { stiffness: 300, damping: 35, mass: 1, overshootClamping: true });
+    };
+    const hide = () => { presented.current = false; setMounted(false); };
     useEffect(() => {
         if (visible) {
             setMounted(true);
-            p.value = reduced
-                ? withTiming(1, { duration: 160 })
-                : withSpring(1, { stiffness: 300, damping: 35, mass: 1, overshootClamping: true });
+            if (presented.current) rise(); // reopened before it had finished closing
+            else late.current = setTimeout(rise, 400); // in case the system never says it is showing
         } else if (mounted) {
+            stopWaiting();
             p.value = withTiming(0, { duration: reduced ? 140 : 240, easing: Easing.bezier(0.4, 0, 0.6, 1) }, (done) => {
                 if (done) runOnJS(hide)();
             });
         }
+        return stopWaiting;
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible, reduced]);
 
@@ -56,7 +68,8 @@ export function SheetModal({
     }));
 
     return (
-        <Modal visible={mounted} transparent animationType="none" onRequestClose={onRequestClose} statusBarTranslucent={statusBarTranslucent}>
+        <Modal visible={mounted} transparent animationType="none" onRequestClose={onRequestClose} statusBarTranslucent={statusBarTranslucent}
+            onShow={() => { presented.current = true; if (visible) rise(); }}>
             <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]} pointerEvents="none" />
             <Pressable
                 style={StyleSheet.absoluteFill}
