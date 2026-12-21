@@ -39,6 +39,20 @@ async function invokeHandler(handler: (req: any, res: any) => any, req: any): Pr
     return out;
 }
 
+/** Renews an organisation's QuickBooks access token if it has lapsed, so maintenance scripts that hold no
+ *  production QuickBooks keys can use it. Replies with the expiry only, never a token. */
+export const qbTokenRenew = async (req: any, res: any) => {
+    if (!isCronCall(req)) return res.status(401).json({ error: 'Unauthorized' });
+    const organizationId = req.body?.organizationId;
+    if (typeof organizationId !== 'string' || !organizationId) return res.status(400).json({ error: 'organizationId is required' });
+    try {
+        const { QuickBooksService } = await import('../services/quickbooks.service');
+        await QuickBooksService.getValidToken(organizationId);
+        const { data } = await supabase.from('integrations').select('token_expires_at').eq('provider', 'QUICKBOOKS').eq('organization_id', organizationId).single();
+        res.json({ ok: true, expiresAt: data?.token_expires_at ?? null });
+    } catch (e: any) { console.error('[Cron] qb token renew failed:', e); res.status(500).json({ error: e?.message ?? 'qb token renew failed' }); }
+};
+
 /** Reads the MTN callbacks the Supabase function stored and re-checks open MoMo payouts with MTN. Called every minute. */
 export const mtnPayoutsCron = async (req: any, res: any) => {
     if (!isCronCall(req)) return res.status(401).json({ error: 'Unauthorized' });

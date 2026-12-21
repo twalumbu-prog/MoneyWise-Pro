@@ -23,6 +23,7 @@ import {
     streakReminder,
     friendStreaks,
     leagueRollover,
+    qbTokenRenew,
 } from '../controllers/cron.controller';
 
 const router = Router();
@@ -51,5 +52,6 @@ router.post('/categorization-sweep', categorizationSweep);
 router.post('/streak-reminder', streakReminder);
 router.post('/friend-streaks', friendStreaks);
 router.post('/league-rollover', leagueRollover);
+router.post('/qb-token-renew', qbTokenRenew);
 
 export default router;
