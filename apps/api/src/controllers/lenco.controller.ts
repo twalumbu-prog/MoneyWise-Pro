@@ -1,6 +1,7 @@
 import { normalizeZambiaPhone } from '../utils/zambiaPhone';
 import { resolveShortLink } from '../services/invoiceShortLink.service';
 import { matchesRecordedInternalTransfer } from '../services/internalTransferMatch.service';
+import { findBookedTxns } from '../services/syncBooked.service';
 import { isPlatformSweepDebit, findUnclaimedMerchantRow } from '../services/ledgerGuardian/core';
 import { recordSyncFailure, claimDebitBooking, releaseDebitClaim, runGuardianCycle, guardianMode, runOrgGuardian } from '../services/ledgerGuardian/guardian.service';
 import { Request, Response } from 'express';
@@ -2655,6 +2656,8 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
     // under the 45 s function limit for the org in flight when the budget runs out. The daily full
     // pass is the one slow case — see the deferral below, which keeps it near the front of a run.
     const SYNC_TIME_BUDGET_MS = 32_000;
+    // Stop part-way through an org rather than be killed at 45 s; what was booked stays booked and is skipped next time.
+    const SYNC_HARD_STOP_MS = 38_000;
 
     const everyMin = scopeOrgId ? null : syncEveryMin();
     if (everyMin === 0) return res.json({ success: true, paused: true, processed: 0, results: [] });
@@ -3001,6 +3004,15 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
             const linkedMerchantRefs = new Set<string>([...settlementToRef.values()].map((r) => r.toLowerCase()));
             const pairedMerchantRows = new Set<string>();
 
+            // What the ledger already holds, asked once for the whole window instead of per transaction.
+            const booked = await findBookedTxns(orgId, windowTxns.map((t) => {
+                const txnId = t.id || t.transactionId;
+                const own = String(t.reference || t.clientReference || extractSubRef(t.remarks || t.narration || t.description || '') || '').trim();
+                return { txnId, ref: own || ((t.type || '').toLowerCase() === 'credit' ? settlementToRef.get(txnId) || '' : '') };
+            }));
+            console.log(`[Lenco Sync] ${org.name}: ${booked.settled.size}/${windowTxns.length} already in the ledger.`);
+            let ranOutOfTime = false;
+
             for (const txn of windowTxns) {
                 const txnId = txn.id || txn.transactionId;
                 const txnType = (txn.type || '').toLowerCase(); // 'credit' or 'debit'
@@ -3013,6 +3025,21 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
                     continue;
                 }
 
+                if (booked.settled.has(txnId)) {
+                    // Booked already. Only a sale left PENDING, or a recent payment whose follow-up may have been cut off, needs work.
+                    const ref = String(txn.reference || txn.clientReference || settlementToRef.get(txnId) || '').trim();
+                    const recent = Date.now() - Date.parse(txn.datetime || '') < SYNC_OVERLAP_MS;
+                    if (txnType === 'credit' && ref && (booked.pendingSaleRefs.has(ref) || (recent && Date.now() - SYNC_START_MS < SYNC_HARD_STOP_MS))) {
+                        await completeSalesForReference(orgId, ref);
+                    }
+                    continue;
+                }
+
+                if (Date.now() - SYNC_START_MS > SYNC_HARD_STOP_MS) {
+                    ranOutOfTime = true;
+                    break;
+                }
+
                 // Transactions before the reconciliation cutoff must never CREATE new
                 // ledger entries (that history is frozen). But a pre-cutoff CREDIT may
                 // still need to FINALIZE an existing PENDING intent — skipping outright
@@ -3021,13 +3048,6 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
                 const txnDate = (txn.datetime || '').split('T')[0];
                 const isPreCutoff = !!(syncCutoffDate && txnDate && txnDate < syncCutoffDate);
                 if (isPreCutoff && txnType !== 'credit') {
-                    continue;
-                }
-
-                // A wallet-to-wallet investment / savings transfer we already booked ourselves: don't log it twice.
-                if (await matchesRecordedInternalTransfer(orgId, walletId, {
-                    id: txnId, type: txnType, amount: txnType === 'credit' ? txnAmount : txnGross, date: txnDate, datetime: txn.datetime, description: txnDesc,
-                })) {
                     continue;
                 }
 
@@ -3507,6 +3527,13 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
                 }
             }
 
+            if (ranOutOfTime) {
+                // No marker: the next run goes over the same window and carries on where this one stopped.
+                console.warn(`[Lenco Sync] ${org.name}: out of time — the next run continues (${newEntriesCount} new, ${finalizedCount} finalized so far).`);
+                syncResults.push({ orgId, orgName: org.name, success: true, partial: true, syncedCount: newEntriesCount, finalizedCount });
+                break;
+            }
+
             // ─── Stale-intent janitor (redundancy layer) ─────────────────────
             // The webhook can miss a payment AND the transaction-matching above can
             // miss it too (settlement not yet listed, page-1 window passed, txn dated
@@ -3532,6 +3559,7 @@ const runLencoSync = async (req: Request, res: Response, scopeOrgId?: string) =>
                     .limit(20);
 
                 for (const intent of staleIntents || []) {
+                    if (Date.now() - SYNC_START_MS > SYNC_HARD_STOP_MS) break;
                     const refMatch = (intent.description || '').match(/\|\s*Ref:\s*([^\s|]+)/i);
                     const intentRef = (intent.external_reference || (refMatch ? refMatch[1] : '') || '').trim();
                     if (!intentRef || intentRef.toUpperCase().startsWith('CHG-')) continue;
