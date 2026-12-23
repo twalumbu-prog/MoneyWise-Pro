@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     wrap: { marginTop: 18, gap: 10 },
     compactWrap: { gap: 10 },
     cBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 46, borderRadius: radius.pill },
-    outlined: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.borderStrong },
+    outlined: { backgroundColor: '#FFFFFF' },
     cText: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text },
     dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
     line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },

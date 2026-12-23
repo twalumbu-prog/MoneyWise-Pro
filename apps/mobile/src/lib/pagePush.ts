@@ -11,18 +11,18 @@ export const PUSH_EASE = Easing.bezier(0.65, 0, 0.35, 1);
 export const PUSH_MS = 520;
 export const SCREEN_W = Dimensions.get('window').width; // read here: Dimensions can't be called inside a worklet
 
-export const pushIn = (dir: { value: number }) => () => {
+export const pushIn = (dir: { value: number }, ms: number = PUSH_MS) => () => {
     'worklet';
     return {
         initialValues: { transform: [{ translateX: SCREEN_W * dir.value }] },
-        animations: { transform: [{ translateX: withTiming(0, { duration: PUSH_MS, easing: PUSH_EASE }) }] },
+        animations: { transform: [{ translateX: withTiming(0, { duration: ms, easing: PUSH_EASE }) }] },
     };
 };
 
-export const pushOut = (dir: { value: number }) => () => {
+export const pushOut = (dir: { value: number }, ms: number = PUSH_MS) => () => {
     'worklet';
     return {
         initialValues: { transform: [{ translateX: 0 }] },
-        animations: { transform: [{ translateX: withTiming(-SCREEN_W * dir.value, { duration: PUSH_MS, easing: PUSH_EASE }) }] },
+        animations: { transform: [{ translateX: withTiming(-SCREEN_W * dir.value, { duration: ms, easing: PUSH_EASE }) }] },
     };
 };

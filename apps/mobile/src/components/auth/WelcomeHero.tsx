@@ -1,44 +1,66 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import Animated, {
-    useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSpring, Easing, useReducedMotion, interpolate, Extrapolation,
-    FadeInUp, FadeOutDown, type SharedValue,
+    useSharedValue, useAnimatedStyle, withRepeat, withTiming, withDelay, Easing, useReducedMotion, interpolate, Extrapolation,
+    type SharedValue,
 } from 'react-native-reanimated';
-import { Mail, Check, CheckCircle2, Clock3, XCircle } from 'lucide-react-native';
+import { CheckCircle2, Clock3, XCircle, ShoppingCart, Zap, Bus, PiggyBank, TrendingUp } from 'lucide-react-native';
 import { monthKeyOf, addMonths, monthName, monthLabelWithYear } from 'core';
 import { GROW_COLORS, formatK } from '../grow/growUi';
 import { MTN_D, AIRTEL_D } from '../onboarding/personal/ProviderLogos';
-import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { colors, fonts } from '../../theme/tokens';
 
 /**
  * Artwork for the welcome carousel, one calm style: soft white cards on the pale wash, drawn in code.
  *   accounts  the accounts stacked front-on, shuffling: the front card drops away and the next comes forward
- *   capture   an SMS or bank email arrives, MoneyWise types out how it books it, and it flips to "Posted"
+ *   track     a tilted card of expense categories, each with a progress bar that fills in turn
+ *   invest    a savings goal that fills and an investment whose line draws in
  *   grow      the Grow page in miniature: the plan (dashed) and the actual net worth (green) draw month by month while
  *             the figure counts up, the month card fills, and the line ends on a pulsing point at the goal
  * A slide only animates while it is the one on screen (`active`); off screen it rests on its finished picture. Reduced
  * motion shows the finished picture still.
  */
-export type WelcomeSlideKey = 'accounts' | 'capture' | 'grow';
+export type WelcomeSlideKey = 'accounts' | 'track' | 'invest' | 'grow';
 
 /** How long the carousel stays on each slide (ms), so each animation gets to play. */
-export const SLIDE_DWELL_MS: Record<WelcomeSlideKey, number> = { accounts: 5000, capture: 11000, grow: 9400 };
+export const SLIDE_DWELL_MS: Record<WelcomeSlideKey, number> = { accounts: 8500, track: 10000, invest: 10000, grow: 11500 };
 
 const CARD_H = 84;
-const PEEK = 58;       // how much of each card further back shows above the one in front of it
+const SI_H = 150;      // a save/invest card
+const PEEK = 74;       // how much of each card further back shows above the one in front of it
 const TICK_MS = 3400;  // how long each front card stays
 const MOVE_MS = 1000;  // the shuffle itself
 const MTN_YELLOW = '#FFCB05';
 const AIRTEL_RED = '#F21016';
-const CARD_SHADOW = { shadowColor: '#1D5FBF', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } } as const;
+const GREY_INK = '#92929A'; // the chart / line grey: light, drawn thin
+/** Light-grey drop shadow. */
+const CARD_SHADOW = { shadowColor: '#8A94A6', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 12 } } as const;
+const SLAB_SIDE = '#D6DCE7';
+const SLAB_DEPTH = 12;
+/**
+ * A thick, solid card, built the way the web's 3D logo blocks are: layers of the side colour stepped back behind a white
+ * face (React Native has no Z axis, so each step is offset down and a touch to the side). The deepest layer carries the
+ * light-grey shadow. Render it as the first children of a card that has no background of its own.
+ */
+function Slab({ radius, depth = SLAB_DEPTH }: { radius: number; depth?: number }) {
+    return (
+        <>
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: SLAB_SIDE, transform: [{ translateY: depth * 0.95 }] }, CARD_SHADOW, { elevation: 6 }]} />
+            {Array.from({ length: depth - 1 }, (_, k) => {
+                const i = depth - 1 - k;
+                return <View key={i} pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: SLAB_SIDE, transform: [{ translateY: i * 0.95 }] }]} />;
+            })}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: '#FFFFFF', borderWidth: 1, borderBottomWidth: 0, borderColor: '#DDE3EC' }]} />
+        </>
+    );
+}
 
 const styles = StyleSheet.create({
     root: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     stackCard: {
         position: 'absolute', height: CARD_H, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, borderRadius: 24,
-        backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5EEFB', ...CARD_SHADOW, elevation: 4,
+        
     },
     tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
     bare: { width: 48, height: 48 },
@@ -60,8 +82,24 @@ const styles = StyleSheet.create({
     skel: { position: 'absolute', height: 74, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5EEFB' },
     skelDot: { position: 'absolute', left: 16, top: 16, width: 26, height: 26, borderRadius: 13 },
     skelBar: { position: 'absolute', left: 56, height: 7, borderRadius: 4, backgroundColor: '#EAF2FD' },
+    // tracked / save and invest
+        trkCard: { borderRadius: 26, padding: 18, marginBottom: SLAB_DEPTH },
+    trkHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+    trkTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
+    trkChip: { borderRadius: 999, backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4 },
+    trkChipText: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.navy },
+    trkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    trkIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    trkLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 7 },
+    trkName: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
+    trkAmt: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text },
+    trkOf: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+    siCard: { position: 'absolute', left: 0, right: 0, height: SI_H, borderRadius: 24, padding: 16 },
+    siHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    siSub: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+    siPct: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#2F6BFF' },
     // grow (mirrors the Grow page: header, chart, callout, month card)
-    gRoot: { flex: 1, paddingTop: 46 },
+    gRoot: { flex: 1, paddingTop: 14 },
     gHeader: { paddingHorizontal: 22 },
     gHeroLabel: { fontFamily: fonts.body, fontSize: 14, color: '#000' },
     gHeroValue: { fontFamily: fonts.display, fontSize: 32, color: '#000', letterSpacing: -0.5 },
@@ -99,9 +137,21 @@ const AirtelTile = (s = 48) => (
     </Square>
 );
 /** A bank's own mark with nothing around it: the image is trimmed to the logo's edges (assets/welcome). */
-const BareLogo = ({ source, size = 48 }: { source: number; size?: number }) => <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />;
+const BareLogo = ({ source, size = 48 }: { source: number; size?: number }) => <Image source={source} style={{ width: size, height: size }} resizeMode="contain" fadeDuration={0} />;
 const ZanacoTile = (s = 48) => <BareLogo source={require('../../../assets/welcome/zanaco-logo.png')} size={s} />;
 const FnbTile = (s = 48) => <BareLogo source={require('../../../assets/welcome/fnb-logo.png')} size={s} />;
+
+/**
+ * Keeps the bank logos decoded for as long as the welcome screen is open. The slide with the stack is removed and re-added
+ * as the carousel turns, and a logo that has to be read and decoded again can show up late (or look missing) for a moment.
+ * Render this once, outside the slides.
+ */
+export const WelcomeLogoPreload = () => (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width: 2, height: 2, overflow: 'hidden', opacity: 0.002 }}>
+        <BareLogo source={require('../../../assets/welcome/zanaco-logo.png')} />
+        <BareLogo source={require('../../../assets/welcome/fnb-logo.png')} />
+    </View>
+);
 
 const Chevron = () => (
     <Svg width={10} height={16} viewBox="0 0 10 16"><Path d="M2 2l6 6-6 6" stroke="#9CA3AF" strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>
@@ -141,6 +191,7 @@ function StackCard({ i, t, def, w }: { i: number; t: SharedValue<number>; def: C
     });
     return (
         <Animated.View style={[styles.stackCard, { width: w, top: (STACK_N - 1) * PEEK }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Slab radius={24} />
             {def.tile}
             <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle} numberOfLines={1}>{def.title}</Text>
@@ -174,116 +225,186 @@ function AccountsStack({ active }: { active: boolean }) {
     );
 }
 
-// ─────────────────────────────── slide 2: capture ───────────────────────────────
-interface Msg {
-    tile: Tile; from: string; channel: string; text: string;
-    /** What MoneyWise writes about it, typed out. */
-    books: string;
-}
-const MESSAGES: Msg[] = [
-    {
-        tile: AirtelTile(40), from: 'Airtel Money', channel: 'SMS · just now',
-        text: 'Money received. Amt: ZMW 250.00 from JOHN BANDA. Bal: ZMW 1,480.00. TID: PP261121AB',
-        books: 'Money in · K250.00 from John Banda\nBooked to Sales, Airtel Money K1,480.00',
-    },
-    {
-        tile: ZanacoTile(40), from: 'Zanaco Bank', channel: 'Email · just now',
-        text: 'Debit alert: ZMW 420.00 at SHOPRITE CAIRO RD on card ****4417. Available balance ZMW 5,360.00.',
-        books: 'Money out · K420.00 at Shoprite\nBooked to Groceries, Zanaco K5,360.00',
-    },
-    {
-        tile: MtnTile(40), from: 'MTN MoMo', channel: 'SMS · just now',
-        text: 'You have paid ZMW 300.00 to ZESCO. Fee ZMW 2.50. Txn ID MP261121.0915. New balance ZMW 2,150.00.',
-        books: 'Money out · K300.00 to ZESCO\nBooked to Electricity, MTN K2,150.00',
-    },
+// ─────────────────────────────── slide 2: automatically tracked ───────────────────────────────
+interface Line { Icon: React.ComponentType<{ size?: number; color?: string }>; name: string; spent: string; of: string; pct: number; tint: string; ink: string }
+const LINES: Line[] = [
+    { Icon: ShoppingCart, name: 'Groceries', spent: 'K1,240', of: 'of K2,000', pct: 0.62, tint: '#E8F0FF', ink: '#2F6BFF' },
+    { Icon: Zap, name: 'Electricity', spent: 'K380', of: 'of K450', pct: 0.84, tint: '#F0EBFF', ink: '#7C5CFF' },
+    { Icon: Bus, name: 'Transport', spent: 'K510', of: 'of K1,200', pct: 0.42, tint: '#FFF3DC', ink: '#E08A00' },
 ];
-const CYCLE_MS = 5200;   // one message: arrive, type, post, make way
-const TYPE_START_MS = 1300;
-const TYPE_STEP_MS = 26;
+const BAR_MS = 2600;
+const BAR_STAGGER = 450;
+const TRACK_CYCLE_MS = 8000;
 
-/** One arriving message: its text, then MoneyWise typing how it books it, then the status flips from Capturing to Posted. */
-function MessageCard({ msg, still }: { msg: Msg; still: boolean }) {
-    const [n, setN] = useState(still ? msg.books.length : 0);
-    const posted = n >= msg.books.length;
-    const pop = useSharedValue(still ? 1 : 0);
+/** A bar that fills to `pct` when the cycle ticks over (staggered per row), or sits full-length when still. */
+function FillBar({ pct, delay, cycle, still, color, height = 8 }: { pct: number; delay: number; cycle: number; still: boolean; color: string; height?: number }) {
+    const v = useSharedValue(still ? pct : 0);
+    useEffect(() => {
+        if (still) { v.value = pct; return; }
+        v.value = 0;
+        v.value = withDelay(delay, withTiming(pct, { duration: BAR_MS, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
+    }, [cycle, still, pct, delay, v]);
+    const fill = useAnimatedStyle(() => ({ width: `${v.value * 100}%` }));
+    return (
+        <View style={{ height, borderRadius: height / 2, backgroundColor: '#EEF2F8', overflow: 'hidden' }}>
+            <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, fill]} />
+        </View>
+    );
+}
 
+/** Cycle counter that ticks while the slide is on screen, so animations replay. */
+function useCycle(ms: number, still: boolean) {
+    const [c, setC] = useState(0);
     useEffect(() => {
         if (still) return;
-        let iv: ReturnType<typeof setInterval> | undefined;
-        const start = setTimeout(() => {
-            iv = setInterval(() => setN((x) => { if (x + 1 >= msg.books.length && iv) clearInterval(iv); return Math.min(x + 1, msg.books.length); }), TYPE_STEP_MS);
-        }, TYPE_START_MS);
-        return () => { clearTimeout(start); if (iv) clearInterval(iv); };
-    }, [still, msg]);
+        setC((x) => x + 1);
+        const id = setInterval(() => setC((x) => x + 1), ms);
+        return () => clearInterval(id);
+    }, [ms, still]);
+    return c;
+}
 
-    useEffect(() => { if (posted && !still) pop.value = withSpring(1, { damping: 9, stiffness: 180 }); }, [posted, still, pop]);
-    const chipPop = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(pop.value, [0, 1], [0.9, 1]) }] }));
+/** One thick card of three expense categories, each with a progress bar that fills in turn. */
+function TrackedCard({ active }: { active: boolean }) {
+    const { width } = useWindowDimensions();
+    const reduced = useReducedMotion();
+    const still = reduced || !active;
+    const cycle = useCycle(TRACK_CYCLE_MS, still);
+    const w = Math.min(width * 0.8, 330);
+    return (
+        <View style={styles.root}>
+            <View style={{ width: w }} accessible accessibilityLabel={LINES.map((l) => `${l.name} ${l.spent} ${l.of}`).join('. ')}>
+                <View style={styles.trkCard}>
+                    <Slab radius={26} />
+                    <View style={styles.trkHead}>
+                        <Text style={styles.trkTitle}>This month</Text>
+                        <View style={styles.trkChip}><Text style={styles.trkChipText}>Auto-sorted</Text></View>
+                    </View>
+                    {LINES.map((l, i) => (
+                        <View key={l.name} style={[styles.trkRow, i > 0 && { marginTop: 16 }]}>
+                            <View style={[styles.trkIcon, { backgroundColor: l.tint }]}><l.Icon size={18} color={l.ink} /></View>
+                            <View style={{ flex: 1 }}>
+                                <View style={styles.trkLine}>
+                                    <Text style={styles.trkName}>{l.name}</Text>
+                                    <Text style={styles.trkAmt}>{l.spent} <Text style={styles.trkOf}>{l.of}</Text></Text>
+                                </View>
+                                <FillBar pct={l.pct} delay={i * BAR_STAGGER} cycle={cycle} still={still} color={l.ink} />
+                            </View>
+                        </View>
+                    ))}
+                </View>
+            </View>
+        </View>
+    );
+}
 
+// ─────────────────────────────── slide 3: save and invest ───────────────────────────────
+const SPARK = 'M0 38 C 18 36, 28 30, 44 28 S 74 24, 88 16 S 118 10, 140 2';
+const SPARK_W = 140;
+const SI_PEEK = 56;
+const SI_TICK_MS = 4500;
+
+/** One card of the pair. `front` turns true each time it comes forward, which replays its own animation. */
+function SaveCard({ front, still }: { front: boolean; still: boolean }) {
+    const cycle = front ? 1 : 0;
     return (
         <>
-            <View style={styles.msgHead}>
-                <View style={[styles.msgTile, msg.from === 'Zanaco Bank' && { overflow: 'visible' }]}>{msg.tile}</View>
+            <View style={styles.siHead}>
+                <View style={[styles.trkIcon, { backgroundColor: '#E8F0FF' }]}><PiggyBank size={18} color="#2F6BFF" /></View>
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.msgFrom}>{msg.from}</Text>
-                    <Text style={styles.msgMeta}>{msg.channel}</Text>
+                    <Text style={styles.trkName}>New laptop</Text>
+                    <Text style={styles.siSub}>Savings goal</Text>
                 </View>
-                {msg.channel.startsWith('Email') && <Mail size={16} color={colors.textFaint} />}
+                <Text style={styles.siPct}>68%</Text>
             </View>
-            <Text style={styles.msgText}>{msg.text}</Text>
-            <View style={styles.mwBox}>
-                <View style={styles.mwHead}>
-                    <MoneywiseMark height={9} color={colors.navy} />
-                    <Text style={styles.mwName}>MoneyWise</Text>
-                    <Animated.View style={[styles.chip, { backgroundColor: posted ? '#E8FAF1' : '#FFF4D6' }, chipPop]}>
-                        {posted ? <Check size={11} color={colors.positiveInk} strokeWidth={3} /> : null}
-                        <Text style={[styles.chipText, { color: posted ? colors.positiveInk : colors.warn }]}>{posted ? 'Posted' : 'Capturing…'}</Text>
-                    </Animated.View>
+            <View style={{ marginTop: 18 }}><FillBar pct={0.68} delay={450} cycle={cycle} still={still} color="#2F6BFF" height={10} /></View>
+            <Text style={[styles.trkOf, { marginTop: 10 }]}>K3,400 of K5,000</Text>
+        </>
+    );
+}
+
+function InvestCard({ front, still }: { front: boolean; still: boolean }) {
+    const reveal = useSharedValue(still ? 1 : 0);
+    useEffect(() => {
+        if (still) { reveal.value = 1; return; }
+        if (!front) return;
+        reveal.value = 0;
+        reveal.value = withDelay(450, withTiming(1, { duration: 1600, easing: Easing.bezier(0.4, 0, 0.2, 1) }));
+    }, [front, still, reveal]);
+    const clip = useAnimatedStyle(() => ({ width: reveal.value * SPARK_W }));
+    return (
+        <>
+            <View style={styles.siHead}>
+                <View style={[styles.trkIcon, { backgroundColor: '#F0EBFF' }]}><TrendingUp size={18} color="#7C5CFF" /></View>
+                <View style={{ flex: 1 }}>
+                    <Text style={styles.trkName}>Money market fund</Text>
+                    <Text style={styles.siSub}>Invested</Text>
                 </View>
-                <Text style={styles.mwText}>{msg.books.slice(0, n)}</Text>
+                <Text style={[styles.siPct, { color: GREY_INK }]}>+8.4%</Text>
+            </View>
+            <View style={{ marginTop: 14, height: 42 }}>
+                <Animated.View style={[{ height: 42, overflow: 'hidden' }, clip]}>
+                    <Svg width={SPARK_W} height={42} viewBox="0 0 140 42">
+                        <Path d={SPARK} stroke={GREY_INK} strokeWidth={1.75} strokeLinecap="round" fill="none" />
+                    </Svg>
+                </Animated.View>
             </View>
         </>
     );
 }
 
-/** The faint cards stacked behind the message, like the reference: pale lines and a coloured dot, stepping up and narrower. */
-const Skeletons = ({ w }: { w: number }) => (
-    <>
-        {[{ top: 0, k: 0.72, c: '#FCE9C8' }, { top: 22, k: 0.82, c: '#D4EEEE' }, { top: 44, k: 0.92, c: '#FAD7D0' }].map((s, i) => (
-            <View key={i} style={[styles.skel, { top: s.top, width: w * s.k, left: (w - w * s.k) / 2 }]}>
-                <View style={[styles.skelDot, { backgroundColor: s.c }]} />
-                <View style={[styles.skelBar, { top: 18, width: w * s.k * 0.5 }]} />
-                <View style={[styles.skelBar, { top: 34, width: w * s.k * 0.3 }]} />
-            </View>
-        ))}
-    </>
-);
+/**
+ * Two cards stacked like the accounts page: the front one drops away and fades, comes back behind, and the other moves
+ * forward. One shared number `t` drives both (its fractional part is the move). The card that is leaving reappears at the
+ * back during the second half of the move, so nothing pops.
+ */
+function SwapCard({ i, t, children }: { i: number; t: SharedValue<number>; children: React.ReactNode }) {
+    const style = useAnimatedStyle(() => {
+        const d = (((i - t.value) % 2) + 2) % 2;       // 0 = front, 1 = behind, (1,2) = leaving
+        if (d <= 1) {
+            return { zIndex: Math.round(100 - d * 10), opacity: 1, transform: [{ translateY: -d * SI_PEEK }, { scale: 1 - d * 0.065 }] };
+        }
+        const s = 2 - d;                                // 0 → 1 over the move
+        const out = interpolate(s, [0, 0.5, 0.51, 1], [0, 150, -SI_PEEK + 26, -SI_PEEK], Extrapolation.CLAMP);
+        const sc = interpolate(s, [0, 0.5, 0.51, 1], [1, 1.08, 0.9, 0.935], Extrapolation.CLAMP);
+        return {
+            zIndex: s < 0.5 ? 200 : 50,
+            opacity: interpolate(s, [0, 0.4, 0.55, 1], [1, 0, 0, 1], Extrapolation.CLAMP),
+            transform: [{ translateY: out }, { scale: sc }],
+        };
+    });
+    return <Animated.View style={[styles.siCard, { top: SI_PEEK }, style]}><Slab radius={24} />{children}</Animated.View>;
+}
 
-function CaptureStack({ active }: { active: boolean }) {
+function SaveInvestCards({ active }: { active: boolean }) {
     const { width } = useWindowDimensions();
     const reduced = useReducedMotion();
-    const [i, setI] = useState(0);
-    const w = Math.min(width * 0.86, 350);
     const still = reduced || !active;
-
+    const t = useSharedValue(0);
+    const [tick, setTick] = useState(0);
     useEffect(() => {
-        if (still) { setI(0); return; }
-        setI(0);
-        const id = setInterval(() => setI((x) => (x + 1) % MESSAGES.length), CYCLE_MS);
+        if (still) return;
+        const id = setInterval(() => {
+            setTick((x) => {
+                const n = x + 1;
+                t.value = withTiming(n, { duration: MOVE_MS, easing: Easing.bezier(0.45, 0, 0.2, 1) });
+                return n;
+            });
+        }, SI_TICK_MS);
         return () => clearInterval(id);
-    }, [still]);
-
+    }, [still, t]);
+    // a card counts as "front" once its move has finished, which is when its own animation plays
+    const [frontIdx, setFrontIdx] = useState(0);
+    useEffect(() => {
+        const id = setTimeout(() => setFrontIdx(tick % 2), tick === 0 ? 0 : MOVE_MS - 200);
+        return () => clearTimeout(id);
+    }, [tick]);
+    const w = Math.min(width * 0.8, 330);
     return (
         <View style={styles.root}>
-            <View style={{ width: w, height: 340 }} accessible accessibilityLabel={`${MESSAGES[i].from}: ${MESSAGES[i].text}. MoneyWise: ${MESSAGES[i].books.replace('\n', '. ')}. Posted.`}>
-                <Skeletons w={w} />
-                <Animated.View
-                    key={`${still}-${i}`}
-                    entering={still ? undefined : FadeInUp.delay(280).duration(600)}
-                    exiting={still ? undefined : FadeOutDown.duration(260)}
-                    style={[styles.msgCard, { top: 82 }]}
-                >
-                    <MessageCard msg={MESSAGES[i]} still={still} />
-                </Animated.View>
+            <View style={{ width: w, height: SI_H + SI_PEEK }} accessible accessibilityLabel="Save towards a goal, K3,400 of K5,000. Invest, up 8.4 percent this year.">
+                <SwapCard i={0} t={t}><SaveCard front={frontIdx === 0} still={still} /></SwapCard>
+                <SwapCard i={1} t={t}><InvestCard front={frontIdx === 1} still={still} /></SwapCard>
             </View>
         </View>
     );
@@ -303,7 +424,6 @@ const CH = 252;            // chart height: tall, so the month labels sit low, n
 const LABEL_H = 26;
 const TOP_ROOM = 80;       // room above the highest point for the callout
 const CALLOUT_W = 132, CALLOUT_H = 62, STEM = 14;
-const PAD_R = 38;          // room on the right (the pulse at the end point spreads this far)
 
 /** Smooth line through the nodes that never overshoots (monotone cubic), evaluated at any x in [0, n]. Same family as Grow's. */
 function monotone(ys: number[]) {
@@ -329,7 +449,11 @@ const planAt = monotone(TARGET);
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 function NetWorthGrowth({ active }: { active: boolean }) {
-    const { width } = useWindowDimensions();
+    const { width: winW } = useWindowDimensions();
+    const k = useContext(HeroScale);
+    const width = winW / k;      // laid out in the space before shrinking, so it lands on the real margins afterwards
+    const L = MARGIN / k;        // the chart starts on the page margin, in line with the brand
+    const R = (MARGIN + 6) / k;  // and ends on the right margin, with a little room for the pulse
     const reduced = useReducedMotion();
     const still = reduced || !active;
     const [p, setP] = useState(still ? 1 : 0);
@@ -345,7 +469,7 @@ function NetWorthGrowth({ active }: { active: boolean }) {
         return () => clearInterval(id);
     }, [still]);
 
-    const PW = width - PAD_R;
+    const PW = width - L - R;
     const colW = PW / MONTHS;
     const baseY = CH - LABEL_H;
     const plotTop = TOP_ROOM, plotBottom = baseY - 10;
@@ -363,18 +487,18 @@ function NetWorthGrowth({ active }: { active: boolean }) {
     const N = 80;
     const pts = Array.from({ length: N + 1 }, (_, k) => {
         const s = (pos * k) / N;
-        return { x: s * colW, y: yOf(actualAt(s)) };
+        return { x: L + s * colW, y: yOf(actualAt(s)) };
     });
     const line = pts.map((q, i) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' ');
     const tip = pts[pts.length - 1];
-    const area = `${line} L${tip.x.toFixed(1)} ${baseY} L0 ${baseY} Z`;
+    const area = `${line} L${tip.x.toFixed(1)} ${baseY} L${L} ${baseY} Z`;
     // the plan: dashed, grey, always there
     const planPts = Array.from({ length: N + 1 }, (_, k) => {
         const q = (MONTHS * k) / N;
-        return { x: q * colW, y: yOf(planAt(q)) };
+        return { x: L + q * colW, y: yOf(planAt(q)) };
     });
     const planLine = planPts.map((q, i) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' ');
-    const planArea = `${planLine} L${PW} ${baseY} L0 ${baseY} Z`;
+    const planArea = `${planLine} L${L + PW} ${baseY} L${L} ${baseY} Z`;
 
     // header: counts up with the pen, and turns to "reached" when the goal is
     const goal = TARGET[MONTHS];
@@ -383,7 +507,7 @@ function NetWorthGrowth({ active }: { active: boolean }) {
     // ahead of or behind the plan where the pen is
     const planNow = planAt(pos);
     const ahead = value + 0.5 >= planNow;
-    const tone = ahead ? GROW_COLORS.success : GROW_COLORS.danger;
+    const tone = GREY_INK;
 
     // the pulse around the final point
     const pulse = useSharedValue(0);
@@ -399,13 +523,13 @@ function NetWorthGrowth({ active }: { active: boolean }) {
 
     return (
         <View style={styles.gRoot} accessible accessibilityLabel={`Net worth grows from ${formatK(ACTUAL[0])} to ${formatK(ACTUAL[MONTHS])} over ${MONTHS} months, ahead of plan`}>
-            <View style={styles.gHeader}>
+            <View style={[styles.gHeader, { paddingHorizontal: L }]}>
                 <Text style={styles.gHeroLabel}>Current Net Worth</Text>
                 <Text style={styles.gHeroValue}>{formatK(value)}</Text>
                 <Text style={styles.gGoal} numberOfLines={1}>{goalText}</Text>
             </View>
 
-            <View style={{ width, height: CH, marginTop: 34 }}>
+            <View style={{ width, height: CH, marginTop: 22 }}>
                 <Svg width={width} height={CH} style={StyleSheet.absoluteFill}>
                     <Defs>
                         <LinearGradient id="gPlanFill" x1="0" y1="0" x2="0" y2="1">
@@ -413,15 +537,15 @@ function NetWorthGrowth({ active }: { active: boolean }) {
                             <Stop offset="1" stopColor={GROW_COLORS.plan} stopOpacity={0} />
                         </LinearGradient>
                         <LinearGradient id="gActualFill" x1="0" y1="0" x2="0" y2="1">
-                            <Stop offset="0" stopColor={GROW_COLORS.success} stopOpacity={0.26} />
-                            <Stop offset="0.7" stopColor={GROW_COLORS.success} stopOpacity={0.06} />
-                            <Stop offset="1" stopColor={GROW_COLORS.success} stopOpacity={0} />
+                            <Stop offset="0" stopColor="#71717A" stopOpacity={0.16} />
+                            <Stop offset="0.7" stopColor="#71717A" stopOpacity={0.05} />
+                            <Stop offset="1" stopColor="#71717A" stopOpacity={0} />
                         </LinearGradient>
                     </Defs>
                     <Path d={planArea} fill="url(#gPlanFill)" />
                     <Path d={planLine} stroke={GROW_COLORS.plan} strokeWidth={0.75} strokeDasharray="5,6" strokeLinecap="round" fill="none" />
                     {pos > 0.01 && <Path d={area} fill="url(#gActualFill)" />}
-                    {pos > 0.01 && <Path d={line} stroke={GROW_COLORS.success} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
+                    {pos > 0.01 && <Path d={line} stroke={GREY_INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
                 </Svg>
 
                 {/* the latest point: a halo, and once it has arrived, a pulse */}
@@ -429,7 +553,7 @@ function NetWorthGrowth({ active }: { active: boolean }) {
                     <View pointerEvents="none" style={[styles.gAbs, { left: tip.x - 11, top: tip.y - 11, width: 22, height: 22 }]}>
                         {done && <Animated.View style={[{ position: 'absolute', width: 22, height: 22, borderRadius: 11, backgroundColor: tone }, ring]} />}
                         <View style={{ position: 'absolute', left: 0, top: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: `${tone}26` }} />
-                        <View style={{ position: 'absolute', left: 5, top: 5, width: 12, height: 12, borderRadius: 6, backgroundColor: ahead ? GROW_COLORS.successBg : GROW_COLORS.dangerBg, borderWidth: 3, borderColor: tone }} />
+                        <View style={{ position: 'absolute', left: 5, top: 5, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: tone }} />
                     </View>
                 )}
 
@@ -440,7 +564,7 @@ function NetWorthGrowth({ active }: { active: boolean }) {
                         <View pointerEvents="none" style={[styles.gStem, { left: tip.x - 1, top: tip.y - 6 - STEM, backgroundColor: tone }]} />
                         <View style={[styles.gCallout, { left: calloutLeft, top: calloutTop }]}>
                             <View style={styles.gCalloutHead}>
-                                <View style={[styles.gDot, { backgroundColor: ahead ? GROW_COLORS.successBg : GROW_COLORS.dangerBg, borderColor: tone }]} />
+                                <View style={[styles.gDot, { backgroundColor: '#FFFFFF', borderColor: tone }]} />
                                 <Text style={styles.gCalloutMonth} numberOfLines={1}>{monthName(cardKey)}</Text>
                                 <Icon size={13} color={colors.text} />
                             </View>
@@ -451,7 +575,7 @@ function NetWorthGrowth({ active }: { active: boolean }) {
                 )}
 
                 {Array.from({ length: MONTHS }, (_, i) => (
-                    <View key={i} style={[styles.gMonth, { left: i * colW, width: colW }]}>
+                    <View key={i} style={[styles.gMonth, { left: L + i * colW, width: colW }]}>
                         <Text style={[styles.gMonthText, i === m && { fontFamily: fonts.bodyBold, color: colors.text }]}>{monthName(addMonths(startKey, i), 'short')}</Text>
                     </View>
                 ))}
@@ -461,17 +585,22 @@ function NetWorthGrowth({ active }: { active: boolean }) {
     );
 }
 
+/** How much FitHero has shrunk the picture (1 = not at all), so a slide can lay itself out in the larger space and still land on the page's margins. */
+const HeroScale = createContext(1);
+const MARGIN = 22; // the page's side margin, the same as the brand's
+
 const DESIGN_HERO_H = 380; // the height every illustration is drawn for
 
 /** Draws the illustration at its design size and shrinks it, as a whole, to fit short screens, so nothing overlaps. */
 function FitHero({ children }: { children: React.ReactNode }) {
     const [h, setH] = useState(0);
+    const [w, setW] = useState(0);
     const k = h > 0 ? Math.min(1, h / DESIGN_HERO_H) : 1;
     return (
-        <View style={{ flex: 1 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
-            {h > 0 && (
-                <View style={{ position: 'absolute', left: 0, right: 0, top: (h - DESIGN_HERO_H) / 2, height: DESIGN_HERO_H, transform: [{ scale: k }] }}>
-                    {children}
+        <View style={{ flex: 1 }} onLayout={(e) => { setH(e.nativeEvent.layout.height); setW(e.nativeEvent.layout.width); }}>
+            {h > 0 && w > 0 && (
+                <View style={{ position: 'absolute', left: (w - w / k) / 2, width: w / k, top: (h - DESIGN_HERO_H) / 2, height: DESIGN_HERO_H, transform: [{ scale: k }] }}>
+                    <HeroScale.Provider value={k}>{children}</HeroScale.Provider>
                 </View>
             )}
         </View>
@@ -481,7 +610,7 @@ function FitHero({ children }: { children: React.ReactNode }) {
 export function WelcomeHero({ slide, active = true }: { slide: WelcomeSlideKey; active?: boolean }) {
     return (
         <FitHero>
-            {slide === 'accounts' ? <AccountsStack active={active} /> : slide === 'capture' ? <CaptureStack active={active} /> : <NetWorthGrowth active={active} />}
+            {slide === 'accounts' ? <AccountsStack active={active} /> : slide === 'track' ? <TrackedCard active={active} /> : slide === 'invest' ? <SaveInvestCards active={active} /> : <NetWorthGrowth active={active} />}
         </FitHero>
     );
 }
