@@ -42,6 +42,7 @@ import adminRoutes from './routes/admin.routes';
 import onboardingRoutes from './routes/onboarding.routes';
 import webhooksRoutes from './routes/webhooks.routes';
 import accountingRoutes from './routes/accountingStatements.routes';
+import smartImportRoutes from './routes/smartImport.routes';
 import purchasingRoutes from './routes/purchasing.routes';
 import { handleCallback as handleFaceMatchCallback } from './services/faceMatch.service';
 import payrollRoutes from './routes/payroll.routes';
@@ -2058,6 +2059,8 @@ app.use('/onboarding/personal/avatar', express.json({ limit: '1mb' }));
 app.use('/engagement/share-card', express.json({ limit: '2mb' }));
 // Onboarding record imports send the parsed spreadsheet rows (up to 5,000).
 app.use('/onboarding/business/imports', express.json({ limit: '8mb' }));
+// Smart Import uploads whole spreadsheets (as cells) or a PDF / photo (base64).
+app.use('/smart-import', express.json({ limit: '30mb' }));
 
 app.use(express.json({
     verify: (req: any, res, buf) => {
@@ -2136,6 +2139,7 @@ app.use('/captures', capturesRoutes);
 app.use('/marketplace', marketplaceRoutes);
 app.use('/loans', loansRoutes);
 app.use('/accounting', accountingRoutes);
+app.use('/smart-import', smartImportRoutes);
 app.use('/purchasing', purchasingRoutes);
 // NOTE: /developer and /v1 (API-key feature) are unhooked until developer.routes.ts,
 // publicApi.routes.ts and the api_keys migration are committed — index.ts imported files

@@ -12,6 +12,7 @@ import { FinancialHighlights } from '../components/FinancialHighlights';
 import { BucketProgressBar } from '../components/BucketProgressBar';
 
 import { StaffPortfolio } from './StaffPortfolio';
+import { HistoricalFiguresPanel } from '../components/smartImport/HistoricalFigures';
 import { FinancialStatements, STATEMENT_TABS, StatementTab, PERSONAL_HIDDEN_STATEMENTS } from '../components/FinancialStatements';
 import { usePersonalAccount } from '../hooks/usePersonalAccount';
 import { useSearchParams } from 'react-router-dom';
@@ -890,6 +891,7 @@ export const Reporting: React.FC = () => {
 
                             {/* Main Chart/Reporting Area */}
                             <div className="w-full flex-1 flex flex-col gap-4 overflow-y-auto custom-scrollbar pr-1 min-h-0">
+                                <HistoricalFiguresPanel mode={reportView === 'PROFIT_LOSS' ? 'pl' : reportView === 'NET_WORTH' ? 'balance' : 'all'} />
                                 {isStatementView(reportView) ? <FinancialStatements tab={reportView} start={periodData.start} end={periodData.end} /> : isChartOpen ? (
                                     <div className="w-full flex-1 min-h-0 flex flex-col bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-gray-200 overflow-visible mb-4 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.10)]">
                                         <div className="w-full py-4 px-6 flex justify-between items-center border-b border-gray-100">

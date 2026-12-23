@@ -6,6 +6,7 @@ import type { GrowMonthActuals, GrowMonthResult, GrowMonthStatus, GrowTargetStat
 import { useGrowPlan, useGrowState, growMoved } from '../../hooks/useGrow';
 import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { GrowChart } from './GrowChart';
+import { EarlierNetWorth } from '../smartImport/HistoricalFigures';
 import { GROW_COLORS, MONTH_STATUS_META, TARGET_META, formatK } from './growUi';
 
 
@@ -153,6 +154,7 @@ export const GrowView: React.FC<{ before?: GrowMonthActuals | null }> = ({ befor
 
             {/* Analytics: the thinner third */}
             <div className="flex flex-col gap-4">
+                <div className="-mt-4 empty:hidden"><EarlierNetWorth /></div>
                 <section className="rounded-[20px] border border-[#E8EEF8] bg-white p-4">
                     <div className="mb-3 flex items-center gap-2">
                         <span className="h-3 w-3 rounded-full border-2" style={{ background: r.status === 'OFF_TRACK' ? GROW_COLORS.dangerBg : r.status === 'UPCOMING' ? GROW_COLORS.planBg : GROW_COLORS.successBg, borderColor: r.status === 'OFF_TRACK' ? GROW_COLORS.danger : r.status === 'UPCOMING' ? GROW_COLORS.planInk : GROW_COLORS.success }} />

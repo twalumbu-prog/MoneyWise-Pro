@@ -1783,6 +1783,12 @@ Status: VERIFIED`;
                                         disabled={!selectedWalletId || selectedWalletId === 'CASH'}
                                         onClick={() => setIsImportStatementOpen(true)}
                                     />
+                                    <div className="w-[1px] h-4 bg-[#E9EEF6]" />
+                                    <ToolbarAction
+                                        icon={Upload}
+                                        label="Import past records"
+                                        onClick={() => navigate(`/import?from=wallet${selectedWalletId && selectedWalletId !== 'CASH' ? `&wallet=EXT:${selectedWalletId}` : selectedWalletId === 'CASH' ? '&wallet=CASH' : ''}`)}
+                                    />
                                  </>
                             )}
                         </div>

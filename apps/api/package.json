@@ -10,6 +10,8 @@
         "test:business-metrics": "ts-node src/scripts/test_business_metrics.ts",
         "test:ledger": "tsc && node dist/scripts/test_ledger_scenarios.js",
         "test:journals": "tsc && node dist/scripts/test_journal_entries.js",
+        "test:smart-import": "tsc && node dist/scripts/test_smart_import_engine.js",
+        "test:smart-import:db": "tsc && node dist/scripts/test_smart_import_db.js",
         "audit:ledger": "tsc && node dist/scripts/ledger_audit.js --all",
         "test:ai": "tsc && node dist/scripts/sanity_ai.js",
         "oauth:create-client": "ts-node --transpile-only src/scripts/create_oauth_client.ts",

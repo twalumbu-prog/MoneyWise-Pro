@@ -35,6 +35,7 @@ import { MyProfileSettings } from '../components/settings/MyProfileSettings';
 import { SubscriptionBilling } from '../components/settings/SubscriptionBilling';
 import { Layout } from '../components/Layout';
 import { ImportPanel, VatSettingsPanel } from '../components/accounting/AccountingParts';
+import { SmartImportCard } from '../components/smartImport/SmartImportCard';
 
 /** Which integrations this organisation has connected — drives the "Connected" label on the cards. */
 interface IntegrationsOverview {
@@ -193,7 +194,7 @@ export const Settings: React.FC = () => {
                                     {activeTab === 'coa' && <ChartOfAccounts />}
 
                                     {activeTab === 'vat' && <VatSettingsPanel />}
-                                    {activeTab === 'import' && <ImportPanel />}
+                                    {activeTab === 'import' && (<><SmartImportCard from="settings" /><ImportPanel /></>)}
 
                                     {/* Integrations Tab */}
                                     {activeTab === 'integrations' && (

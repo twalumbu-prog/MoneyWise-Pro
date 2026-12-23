@@ -1,3 +1,4 @@
+import { SmartImportCard } from '../smartImport/SmartImportCard';
 import React, { useState, useEffect } from 'react';
 import { accountService, Account } from '../../services/account.service';
 import { Loader2, Plus, MoreVertical, Pencil } from 'lucide-react';
@@ -140,6 +141,7 @@ export const ChartOfAccounts: React.FC = () => {
                 <div>
                     <h3 className="text-lg font-bold text-[#1F1F1F]">Chart of Accounts</h3>
                     <p className="text-sm text-gray-500">Configure financial accounts for your organization.</p>
+                    <div className="mt-2"><SmartImportCard from="coa" compact title="Import balances or a chart from a file" /></div>
                 </div>
                 <div className="flex items-center space-x-3 w-full sm:w-auto">
                     <div className="relative flex-1 sm:w-64">

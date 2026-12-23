@@ -22,6 +22,8 @@ const MarketplacePlan = React.lazy(() => import('./pages/MarketplacePlan').then(
 const MarketplaceRequests = React.lazy(() => import('./pages/MarketplaceRequests').then(m => ({ default: m.MarketplaceRequests })));
 const MarketplacePriceDesk = React.lazy(() => import('./pages/MarketplacePriceDesk').then(m => ({ default: m.MarketplacePriceDesk })));
 const ImportsDesk = React.lazy(() => import('./pages/ImportsDesk').then(m => ({ default: m.ImportsDesk })));
+const SmartImport = React.lazy(() => import('./pages/SmartImport').then(m => ({ default: m.SmartImport })));
+const SmartImportWorkspace = React.lazy(() => import('./pages/SmartImportWorkspace').then(m => ({ default: m.SmartImportWorkspace })));
 const Loans = React.lazy(() => import('./pages/Loans').then(m => ({ default: m.Loans })));
 const LoansDemo = React.lazy(() => import('./pages/LoansDemo').then(m => ({ default: m.LoansDemo })));
 const FundPrices = React.lazy(() => import('./pages/invest/FundPrices').then(m => ({ default: m.FundPrices })));
@@ -485,6 +487,8 @@ function App() {
                                 </ProtectedRoute>
                             }
                         />
+                        <Route path="/import" element={<ProtectedRoute><SmartImport /></ProtectedRoute>} />
+                        <Route path="/import/:id" element={<ProtectedRoute><SmartImportWorkspace /></ProtectedRoute>} />
                         <Route
                             path="/settings"
                             element={
