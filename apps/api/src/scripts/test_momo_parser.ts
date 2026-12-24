@@ -147,6 +147,11 @@ const cases: { text: string; sender?: string; expect: Expect }[] = [
     // A bank's message: no transaction id (or a three-letter "Ref"), so it is read by sender, amount and direction. A bank
     // is never filed under a mobile money wallet, even when the payee is one (this FNB payment went to a Zamtel number).
     { text: 'FNB:-) ZK245.00 paid from Next Transact Acc..681243 @ Cellphone Banking. Ref.B2w; 0953110184. 9Dec 15:19', sender: 'FNB', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 245, reference: null, counterparty: null } },
+    // "paid to <own account>" is money arriving (real messages, a salary among them); "paid from" above is money leaving.
+    { text: 'FNB:-) ZK5577.50 paid to Next Transact Acc..681243 @ Rmt Osiris. Ref.:25-7238936:twalumb. 24Dec 14:39', expect: { institution: 'FNB', direction: 'IN', amount: 5577.5, counterparty: null } },
+    { text: 'FNB:-) ZK60.00 paid to Next Transact Acc..671409 @ Smartapp. Ref.Netflix. 16Dec 22:13', sender: 'FNB', expect: { institution: 'FNB', direction: 'IN', amount: 60 } },
+    { text: 'FNB:-) ZK50.00 paid to Next Transact Acc..671409 @ Cellphone Banking. Ref.Olrean. 11Dec 21:10', expect: { institution: 'FNB', direction: 'IN', amount: 50 } },
+    { text: 'FNB:-) ZK200.00 paid from Next Transact Acc..671409 @ Smartapp. Avail ZK6959. Ref.Electricity 07076763. 18Dec 22:15', expect: { institution: 'FNB', direction: 'OUT', amount: 200 } },
     { text: 'FNB:-) ZK245.00 paid from Next Transact Acc..681243 @ Cellphone Banking. Ref.B2w; 0953110184. 9Dec 15:19', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 245 } },
     { text: 'FNB:-) ZK1,200.00 received into Next Transact Acc..681243 from JOHN BANDA. Ref.Rent. 9Dec 10:02', expect: { provider: 'OTHER', institution: 'FNB', direction: 'IN', amount: 1200, counterparty: 'JOHN BANDA' } },
     { text: 'FNB:-) ZK150.00 paid from Acc..681243 to ZAMTEL airtime. 9Dec 11:00', expect: { provider: 'OTHER', institution: 'FNB', direction: 'OUT', amount: 150 } },

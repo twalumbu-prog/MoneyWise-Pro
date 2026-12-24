@@ -86,6 +86,9 @@ const BANK_NOT_A_MOVEMENT = /\b(pre-?approved|loan offer|apply now|you qualify|q
 const BANK_IN = /\bcredit(?!\s*(?:card|limit|score|facility))\b/i;
 const BANK_OUT = /\b(?:card|pos) (?:transaction|payment)\b|\b(?:spent|charged|deducted|debit(?!\s*card))\b/i;
 const BANK_REFUND = /\b(?:refund(?:ed)?|revers(?:al|ed))\b/i;
+// FNB writes the person's own account straight after the verb: "paid to Next Transact Acc..681243" is money arriving in that
+// account, "paid from Next Transact Acc..681243" is money leaving it. Read as an ordinary "paid", a salary showed as spending.
+const FNB_PAID_INTO_OWN = /\bpaid to (?:[A-Za-z&'-]+ ){0,4}acc(?:ount)?\s?\.\.\d{3,}/i;
 const FOREIGN_MONEY = /\b(?:USD|GBP|EUR|ZAR)\b|[$£€]/i;
 // The shop on a card payment: "at SHOPRITE MANDA HILL on 12 Dec". Starts with a letter, so "at 10:32" is not a shop.
 const CARD_SHOP = /\bat\s+([A-Za-z][^.;,]{1,60}?)(?=\s+(?:on|ref|card|using|with|your|avail(?:able)?|bal(?:ance)?)\b|\s*[.;,]|\s*$)/i;
@@ -244,7 +247,8 @@ export function parseMomoMessage(rawText: string, sender?: string | null): Parse
     const inAt = at(IN_WORDS, BANK_IN);
     const outAt = at(OUT_WORDS, BANK_OUT);
     let direction: 'IN' | 'OUT';
-    if (institution && BANK_REFUND.test(text) && !/\bdebited\b/i.test(text)) direction = 'IN';
+    if (institution === 'FNB' && FNB_PAID_INTO_OWN.test(text)) direction = 'IN';
+    else if (institution && BANK_REFUND.test(text) && !/\bdebited\b/i.test(text)) direction = 'IN';
     else if (!moved) direction = 'OUT';
     else if (inAt === -1 && outAt === -1) return null;
     else if (inAt === -1) direction = (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : 'OUT';
@@ -293,7 +297,7 @@ export function looseGuess(rawText: string, sender?: string | null) {
     const balance = hits.find((h) => h !== main && isBalance(h.before)) ?? null;
     const fee = hits.find((h) => h !== main && isFee(h.before)) ?? null;
     const inAt = firstMatchIndex(IN_WORDS, text), outAt = firstMatchIndex(OUT_WORDS, text);
-    const direction: 'IN' | 'OUT' | null = inAt === -1 && outAt === -1 ? null : (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : inAt === -1 ? 'OUT' : outAt === -1 ? 'IN' : inAt < outAt ? 'IN' : 'OUT';
+    const direction: 'IN' | 'OUT' | null = institutionOf(rawText || '', sender) === 'FNB' && FNB_PAID_INTO_OWN.test(text) ? 'IN' : inAt === -1 && outAt === -1 ? null : (STRONG_IN.test(text) && !YOU_DID_IT.test(text)) ? 'IN' : inAt === -1 ? 'OUT' : outAt === -1 ? 'IN' : inAt < outAt ? 'IN' : 'OUT';
     return {
         provider: detectProvider(text, sender),
         direction,
