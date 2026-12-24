@@ -68,3 +68,20 @@ export function rankPartners<T extends Leg>(side: 'OUT' | 'IN', self: Leg, other
         .sort((a, b) => a.fee! - b.fee! || a.gap - b.gap)
         .map((x) => x.o);
 }
+
+export interface MessageLeg { direction: string; amount: number | string; at: number; text: string }
+
+// A bank message that points at a mobile money wallet: "Ref.B2w; 0772530093" (bank to wallet, with the number).
+const TO_OR_FROM_A_WALLET = /\bb2w\b|\bw2b\b|\bwallet\b|\bmobile money\b|(?<!\d)(?:\+?260|0)[79]\d{8}(?!\d)/i;
+
+/**
+ * Whether a bank's message and a mobile money message are the two sides of one transfer between the person's own accounts.
+ * Each alone reads as a payment or as income. The amounts must be equal, the directions opposite and the times close, and
+ * one of the two must say so: an equal amount by itself could be a friend paying back what was just paid to someone else.
+ */
+export function isBankWalletPair(bank: MessageLeg, wallet: MessageLeg): boolean {
+    if (bank.direction === wallet.direction) return false;
+    if (!(Number(bank.amount) > 0) || round2(Number(bank.amount)) !== round2(Number(wallet.amount))) return false;
+    if (Math.abs(bank.at - wallet.at) > AUTO_WINDOW_MS) return false;
+    return TO_OR_FROM_A_WALLET.test(bank.text) || isOwnMoneyMovement(wallet.text);
+}
