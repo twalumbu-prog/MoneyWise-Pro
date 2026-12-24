@@ -1,13 +1,15 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, fonts, radius } from '../../theme/tokens';
+import { BUDGET_BAR } from '../../utils/budgetStatus';
 
+/** Time runs in order, so it is one blue getting lighter: the newest money is the darkest, the oldest the palest. */
 const BUCKET_COLORS = {
-    today: '#006AFF',
-    week: '#7657E8',
-    month: '#D85BB5',
-    quarter: '#8E8FA3',
-    year: '#D9DCE5',
+    today: '#033076',
+    week: '#006AFF',
+    month: '#71A4F9',
+    quarter: '#AECCFC',
+    year: '#D9E5F9',
 };
 
 const BUCKET_LABELS = {
@@ -137,9 +139,9 @@ const styles = StyleSheet.create({
     container: { width: '100%', gap: 6, marginVertical: 4 },
     track: {
         height: 6, width: '100%', borderRadius: radius.pill,
-        backgroundColor: colors.canvasAlt, overflow: 'hidden', flexDirection: 'row',
+        backgroundColor: BUDGET_BAR.track, overflow: 'hidden', flexDirection: 'row',
     },
-    segment: { height: '100%' },
+    segment: { height: '100%', borderRightWidth: 1, borderRightColor: '#FFFFFF' },
     fallbackBar: { height: '100%', width: '100%', backgroundColor: colors.borderStrong },
     legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },

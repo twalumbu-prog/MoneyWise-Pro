@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
     classifyBtnText: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#FFFFFF' },
     root: { flex: 1, backgroundColor: colors.canvasAlt },
     list: { paddingBottom: 120 },
-    title: { fontFamily: fonts.display, fontSize: 30, color: '#000000', paddingHorizontal: 20, marginBottom: 14 },
+    title: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000', paddingHorizontal: 20, marginBottom: 14 },
     titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 14 },
     savingsBtn: {
         height: 40, paddingLeft: 12, paddingRight: 16, borderRadius: 20, backgroundColor: colors.surface,

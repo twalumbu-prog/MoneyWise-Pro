@@ -5,6 +5,7 @@ import { PenLine, Wallet } from 'lucide-react-native';
 import { reportService, budgetService, budgetsForRange, formatKwacha } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { extractEmojiAndName } from '../../../utils/emoji';
+import { budgetBarColor } from '../../../utils/budgetStatus';
 import { AccountGlyph } from '../../AccountGlyph';
 import { colors, fonts } from '../../../theme/tokens';
 import { slideStyles, LEAD, TEXT, SUB } from './shared';
@@ -21,9 +22,6 @@ function thisMonth() {
         label: now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     };
 }
-
-/** Over budget? red from 100%, amber from 80%, blue otherwise (the same colours Reporting uses). */
-const barColor = (pct: number) => (pct >= 100 ? '#F87171' : pct >= 80 ? colors.warn : colors.blue);
 
 /**
  * Slide 1 — Financial Overview: this month's biggest spending accounts as budget bars, like the Savings slide, so it is clear
@@ -76,7 +74,7 @@ export const OverviewSlide: React.FC = () => {
             {rows.map((r) => {
                 const over = r.budget > 0 && r.spent > r.budget;
                 const pct = Math.round(r.pct);
-                const tone = barColor(r.pct);
+                const tone = budgetBarColor('EXPENSE', r.spent, r.budget);
                 return (
                     <View key={r.id} style={{ gap: 3 }}>
                         <View style={styles.top}>

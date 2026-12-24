@@ -367,7 +367,7 @@ export default function MenuScreen() {
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvasAlt },
     scroll: { paddingHorizontal: 20, paddingBottom: 120, gap: 14 },
-    title: { fontFamily: fonts.display, fontSize: 30, color: '#000000', marginBottom: 4 },
+    title: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000', marginBottom: 4 },
     profileCard: {
         flexDirection: 'row', alignItems: 'center', gap: 16,
         backgroundColor: colors.surface, borderRadius: radius.lg, padding: 20,
