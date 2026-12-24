@@ -10,7 +10,7 @@ import { clean } from './parse';
  * read from the cells by normalise.ts. Every call has a timeout and a rules-only fallback, so imports work without AI.
  */
 
-const COLUMN_ROLES: ColumnRole[] = ['date', 'description', 'reference', 'amount_in', 'amount_out', 'amount', 'debit', 'credit', 'balance', 'account', 'account_code', 'account_type', 'category', 'period_amount', 'party', 'name', 'phone', 'email', 'address', 'tax_id', 'price', 'cost', 'quantity', 'sku', 'unit', 'wallet', 'note', 'ignore'];
+const COLUMN_ROLES: ColumnRole[] = ['date', 'description', 'reference', 'amount_in', 'amount_out', 'amount', 'debit', 'credit', 'balance', 'account', 'account_code', 'account_type', 'category', 'period_amount', 'party', 'name', 'phone', 'email', 'address', 'tax_id', 'price', 'cost', 'quantity', 'sku', 'unit', 'wallet', 'direction', 'status', 'fee', 'owed', 'period', 'note', 'ignore'];
 const ROW_ROLES: RowRole[] = ['data', 'title', 'blank', 'header', 'section', 'opening', 'closing', 'subtotal', 'total', 'note', 'ignore'];
 const KINDS: SheetKind[] = ['money_movements', 'balances', 'period_totals', 'journals', 'parties', 'products', 'ignore'];
 const letter = (c: number) => (c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26)) + String.fromCharCode(65 + (c % 26)));
@@ -55,7 +55,7 @@ Check it and return the corrected reading as JSON with the same keys:
 - year: the year the dates belong to when they lack one (from the title), else null.
 - dateOrder: dmy, mdy or ymd.
 - headerRow: the row number of the column names, or null.
-- columns: for every used column letter, {"role": one of ${COLUMN_ROLES.join(', ')}}. For money columns (amount_in, amount_out, amount) add "wallet": the money place the column is about when its heading says so (e.g. "Cash", "Airtel", "Zanaco"), else omit. A column that says which wallet each row used ("Paid by: Cash/Airtel") is role "wallet". For balances / P&L with one column per year or month use "period_amount" and add "period": {"start":"YYYY-MM-DD" or null,"end":"YYYY-MM-DD"}.
+- columns: for every used column letter, {"role": one of ${COLUMN_ROLES.join(', ')}}. For money columns (amount_in, amount_out, amount) add "wallet": the money place the column is about when its heading says so (e.g. "Cash", "Airtel", "Zanaco"), else omit. A column that says which wallet each row used ("Paid by: Cash/Airtel") is role "wallet". direction = a column that says In/Out or Income/Expense for each row; status = Paid/Failed/Pending; fee = a charge on top of the amount; owed = still unpaid; period = the month or year each ROW is about. A total across the row that repeats the other columns is "ignore", and so are budget and variance columns. For balances / P&L with one column per year or month use "period_amount" and add "period": {"start":"YYYY-MM-DD" or null,"end":"YYYY-MM-DD"}.
 - rows: only rows that are NOT ordinary data rows, as {"row number": role}, role one of ${ROW_ROLES.join(', ')}. section = a heading such as a month name or "Current assets"; opening = opening balance / b/f; closing = closing balance / c/f; subtotal = a total of the block above; total = grand total.
 - partyKind: customers, suppliers or employees when kind is parties.
 - confidence: 0 to 1, how sure you are of the whole reading.`;
@@ -168,7 +168,7 @@ Allowed ops:
 {"op":"label_row","sheet":s,"row":n,"role":${JSON.stringify(ROW_ROLES)}}
 {"op":"label_column","sheet":s,"col":n,"role":${JSON.stringify(COLUMN_ROLES)},"wallet":walletKey?}
 {"op":"edit_cell","sheet":s,"row":n,"col":n,"value":"text"}
-{"op":"set_sheet","sheet":s,"patch":{"kind"?,"year"?,"dateOrder"?,"asOf"?,"use"?}}
+{"op":"set_sheet","sheet":s,"patch":{"kind"?,"year"?,"dateOrder"?,"asOf"?,"use"?,"direction"?:"in"|"out","scale"?:number (exchange rate, or 1000 for K'000),"rebase"?:bool (pre-2013 kwacha ÷ 1000)}}
 {"op":"add_rule","match":"words in the description","accountId":id,"direction":"in"|"out"|null}
 {"op":"map_wallet","label":"name used in the file","wallet":walletKey}
 {"op":"map_account","name":"name used in the file","accountId":id}

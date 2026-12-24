@@ -8,6 +8,8 @@ import { loadContext } from './context';
 import { aiLabelSheet, aiSuggestCategories, aiAssistant, readDocument, aiAvailable } from './ai';
 import { createChosenAccounts, createChosenWallets, newBatchId, postSome, undoBatchWrites, BatchRow } from './post';
 import { clean, r2 } from './parse';
+import { prepareGrid } from './prepare';
+import { readLocally } from './readDocument';
 import { balances as ledgerBalances } from '../accounting.service';
 
 /**
@@ -18,7 +20,7 @@ import { balances as ledgerBalances } from '../accounting.service';
 export class SmartImportError extends Error { constructor(m: string, public status = 400) { super(m); } }
 
 const MAX_CELLS = 400_000, MAX_COLS = 80, MAX_ROWS = 25_000;
-const KINDS_OF_FILE = ['xlsx', 'xls', 'csv', 'pdf', 'image'] as const;
+const KINDS_OF_FILE = ['xlsx', 'xls', 'csv', 'pdf', 'image', 'docx'] as const;
 
 interface LogEntry { id: string; at: string; by: 'you' | 'assistant' | 'ai'; label: string; ops: Op[]; prev: SessionState }
 interface ChatEntry { id: string; role: 'user' | 'assistant'; text: string; at: string; ops?: Op[]; label?: string | null; status?: 'proposed' | 'applied' | 'dismissed' }
@@ -29,17 +31,22 @@ interface SessionRow {
 }
 
 function cleanGrid(g: any): Grid {
-    const sheets: GridSheet[] = (Array.isArray(g?.sheets) ? g.sheets : []).slice(0, 20).map((s: any, i: number) => {
+    const given: any[] = Array.isArray(g?.sheets) ? g.sheets : [];
+    // Never drop part of a file without a word: too much is refused, with what to do.
+    if (given.length > 40) throw new SmartImportError(`That workbook has ${given.length} sheets. Import up to 40 at a time.`);
+    for (const s of given) if (Array.isArray(s?.rows) && s.rows.length > MAX_ROWS) throw new SmartImportError(`“${clean(s.name)}” has ${s.rows.length.toLocaleString('en-US')} rows. Split it (by year, for example) and import up to ${MAX_ROWS.toLocaleString('en-US')} at a time.`);
+    for (const s of given) if (Array.isArray(s?.rows) && s.rows.some((r: any) => Array.isArray(r) && r.slice(MAX_COLS).some((c: any) => String(c ?? '').trim()))) throw new SmartImportError(`“${clean(s.name)}” has more than ${MAX_COLS} columns. Remove the ones you don't need and try again.`);
+    const sheets: GridSheet[] = given.map((s: any, i: number) => {
         let rows: string[][] = (Array.isArray(s?.rows) ? s.rows : []).slice(0, MAX_ROWS).map((r: any) => (Array.isArray(r) ? r.slice(0, MAX_COLS).map((c: any) => String(c ?? '').slice(0, 500)) : []));
         // Trailing empty rows and columns are noise from spreadsheet formatting.
         while (rows.length && !rows[rows.length - 1].some((c) => c.trim())) rows.pop();
         const width = Math.max(0, ...rows.map((r) => { let w = r.length; while (w && !String(r[w - 1]).trim()) w--; return w; }));
         rows = rows.map((r) => { const x = r.slice(0, width); while (x.length < width) x.push(''); return x; });
-        return { name: clean(s?.name).slice(0, 60) || `Sheet ${i + 1}`, rows };
+        return { name: clean(s?.name).slice(0, 60) || `Sheet ${i + 1}`, rows, ...(s?.hidden ? { hidden: true } : {}) };
     }).filter((s: GridSheet) => s.rows.length);
     const cells = sheets.reduce((n, s) => n + s.rows.length * (s.rows[0]?.length ?? 0), 0);
     if (cells > MAX_CELLS) throw new SmartImportError('That file is too big to review in one go. Split it (by year, for example) and import each part.');
-    return { sheets };
+    return prepareGrid({ sheets });
 }
 
 async function load(orgId: string, id: string): Promise<SessionRow> {
@@ -101,9 +108,12 @@ export async function createSession(orgId: string, userId: string, input: Create
     let grid: Grid;
     if (input.base64) {
         const mime = String(input.mime || (fileType === 'pdf' ? 'application/pdf' : 'image/jpeg'));
-        if (!/^(application\/pdf|image\/(png|jpe?g|webp|heic|heif))$/.test(mime)) throw new SmartImportError('Use a PDF or a photo (JPG or PNG), or an Excel / CSV file.');
+        const word = fileType === 'docx' || /wordprocessingml/.test(mime);
+        if (!word && !/^(application\/pdf|image\/(png|jpe?g|webp|heic|heif))$/.test(mime)) throw new SmartImportError('Use a PDF or a photo (JPG or PNG), or an Excel, CSV or Word (.docx) file.');
         if (input.base64.length > 20_000_000) throw new SmartImportError('That document is too large. Try a smaller PDF or one page at a time.');
-        grid = cleanGrid(await readDocument(input.base64, mime).catch((e) => { throw new SmartImportError(e.message); }));
+        // Word files and digital PDFs carry their own text: exact, free and quick. Only scans and photos need the AI reader.
+        const local = word || mime === 'application/pdf' ? await readLocally(Buffer.from(input.base64, 'base64'), word ? 'docx' : 'pdf').catch((e) => { throw new SmartImportError(e.message); }) : null;
+        grid = cleanGrid(local ?? await readDocument(input.base64, mime).catch((e) => { throw new SmartImportError(e.message); }));
     } else grid = cleanGrid({ sheets: input.sheets });
     if (!grid.sheets.length) throw new SmartImportError('The file looks empty.');
 
@@ -114,7 +124,7 @@ export async function createSession(orgId: string, userId: string, input: Create
     state.map.sheets = await Promise.all(state.map.sheets.map((m, i) => aiLabelSheet(grid.sheets[i], m, hint)));
     // Opened from a wallet: money columns that don't name a wallet are that wallet.
     if (input.defaultWallet && /^(CASH|BANK|AIRTEL_MONEY|EXT:[0-9a-f-]{36}|MW:[0-9a-f-]{36})$/i.test(input.defaultWallet)) {
-        for (const s of grid.sheets) state.wallets[s.name.toLowerCase()] = input.defaultWallet;
+        for (const m of state.map.sheets) { state.wallets[m.sheet.toLowerCase()] = input.defaultWallet; if (m.walletLabel) state.wallets[m.walletLabel.toLowerCase()] = input.defaultWallet; }
     }
 
     const { data: earlier } = await supabase.from('import_sessions').select('id, created_at, status').eq('organization_id', orgId).eq('file_hash', hash).in('status', ['IMPORTED', 'PARTIAL']).order('created_at', { ascending: false }).limit(1);

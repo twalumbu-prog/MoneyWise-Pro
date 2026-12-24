@@ -1,15 +1,16 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
 import { FileSpreadsheet, FileText, Image as ImageIcon, Loader2, Undo2, UploadCloud } from 'lucide-react';
 import { PagePanel } from '../components/ui/PagePanel';
 import { ErrorNote, TonalButton, Dialog, PrimaryButton, fieldClass, labelClass } from '../components/ui/Dialog';
+import { readWorkbook } from '../components/smartImport/readWorkbook';
+import { shrinkPhoto } from '../components/smartImport/shrinkPhoto';
 import { smartImportService, kwacha } from '../components/smartImport/api';
 
 /**
- * Smart Import, step 1: drop any file (Excel, CSV, PDF or a photo). Spreadsheets are read into cells here in the browser;
- * PDFs and photos are sent as they are and read on the server. The file then opens in the review workspace.
+ * Smart Import, step 1: drop any file (Excel, CSV, Word, PDF or a photo). Spreadsheets are read into cells here in the browser;
+ * Word files, PDFs and photos are sent and read on the server (photos are made smaller first). The file then opens in the review workspace.
  */
 
 const ENTRY_HINT: Record<string, string> = {
@@ -20,16 +21,10 @@ const ENTRY_HINT: Record<string, string> = {
     onboarding: 'Anything from your old books',
 };
 
-async function readSpreadsheet(file: File): Promise<{ name: string; rows: string[][] }[]> {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array', cellDates: true, raw: false });
-    return wb.SheetNames.map((name) => {
-        const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, raw: false, defval: '', dateNF: 'yyyy-mm-dd', blankrows: true });
-        return { name, rows: rows.map((r) => (r as any[]).map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? '')))) };
-    }).filter((s) => s.rows.some((r) => r.some((c) => c.trim())));
-}
+const readSpreadsheet = async (file: File, ext: string) => readWorkbook(await file.arrayBuffer(), ext);
 
-const toBase64 = (file: File) => new Promise<string>((res, rej) => {
+const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const toBase64 = (file: Blob) => new Promise<string>((res, rej) => {
     const r = new FileReader();
     r.onload = () => res(String(r.result).split(',')[1] || '');
     r.onerror = () => rej(new Error('Could not read the file'));
@@ -55,20 +50,23 @@ export const SmartImport: React.FC = () => {
         setError(null);
         const ext = (file.name.split('.').pop() || '').toLowerCase();
         try {
-            if (['xlsx', 'xls', 'xlsm', 'csv', 'ods', 'txt'].includes(ext)) {
+            if (['xlsx', 'xls', 'xlsm', 'xlsb', 'csv', 'tsv', 'ods', 'txt'].includes(ext)) {
                 setBusy(`Reading ${file.name}…`);
-                const sheets = await readSpreadsheet(file);
+                const sheets = await readSpreadsheet(file, ext);
                 if (!sheets.length) throw new Error('That file has no data in it.');
                 setBusy('Labelling rows and columns…');
-                const v = await smartImportService.create({ fileName: file.name, fileType: ext === 'csv' || ext === 'txt' ? 'csv' : 'xlsx', sheets, hint: hint || null, entryPoint: from, defaultWallet });
+                const v = await smartImportService.create({ fileName: file.name, fileType: ['csv', 'tsv', 'txt'].includes(ext) ? 'csv' : 'xlsx', sheets, hint: hint || null, entryPoint: from, defaultWallet });
                 navigate(`/import/${v.session.id}`);
-            } else if (ext === 'pdf' || /^image\//.test(file.type)) {
-                if (file.size > 14 * 1024 * 1024) throw new Error('That file is over 14 MB. Try fewer pages or a smaller photo.');
-                setBusy(`Reading ${file.name}… this can take a minute for long PDFs`);
-                const base64 = await toBase64(file);
-                const v = await smartImportService.create({ fileName: file.name, fileType: ext === 'pdf' ? 'pdf' : 'image', base64, mime: file.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg'), hint: hint || null, entryPoint: from, defaultWallet });
+            } else if (ext === 'pdf' || ext === 'docx' || /^image\//.test(file.type)) {
+                const photo = ext !== 'pdf' && ext !== 'docx';
+                setBusy(`Reading ${file.name}…${photo || ext === 'pdf' ? ' scans and photos can take a minute' : ''}`);
+                const send = photo ? await shrinkPhoto(file) : file;
+                if (send.size > 4.2 * 1024 * 1024) throw new Error(photo ? 'That photo is too large. Take it again at a lower quality, or crop it to the page.' : 'That file is over 4 MB. Split it into fewer pages, or download the statement as Excel or CSV instead.');
+                const base64 = await toBase64(send);
+                const v = await smartImportService.create({ fileName: file.name, fileType: photo ? 'image' : ext, base64, mime: ext === 'pdf' ? 'application/pdf' : ext === 'docx' ? WORD : send.type || 'image/jpeg', hint: hint || null, entryPoint: from, defaultWallet });
                 navigate(`/import/${v.session.id}`);
-            } else throw new Error('Use an Excel, CSV or PDF file, or a photo of the page.');
+            } else if (ext === 'doc') throw new Error('That is an old Word file. Open it in Word, choose Save As and pick .docx, then try again.');
+            else throw new Error('Use an Excel, CSV, Word or PDF file, or a photo of the page.');
         } catch (e: any) {
             setError(e?.message || 'Could not read that file.');
         } finally { setBusy(null); }
@@ -105,13 +103,13 @@ export const SmartImport: React.FC = () => {
                         <p className="mt-1 max-w-md text-sm text-[#5F6368]">{from && ENTRY_HINT[from] ? ENTRY_HINT[from] : 'A cash book, bank or mobile money statement, balance sheet, profit and loss, journal, customer or product list'} — in any layout.</p>
                         <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-[#5F6368]">
                             <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1"><FileSpreadsheet size={14} /> Excel / CSV</span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1"><FileText size={14} /> PDF</span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1"><FileText size={14} /> PDF / Word</span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1"><ImageIcon size={14} /> Photo of a page</span>
                         </div>
                         <PrimaryButton className="mt-6" onClick={() => inputRef.current?.click()}>Choose a file</PrimaryButton>
                     </>
                 )}
-                <input ref={inputRef} type="file" className="hidden" accept=".xlsx,.xls,.xlsm,.csv,.ods,.txt,.pdf,image/*"
+                <input ref={inputRef} type="file" className="hidden" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,.ods,.txt,.docx,.doc,.pdf,image/*"
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void start(f); }} />
             </div>
             <div className="mt-4">

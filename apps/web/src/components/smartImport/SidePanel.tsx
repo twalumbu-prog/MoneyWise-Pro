@@ -8,6 +8,21 @@ export type SideTab = 'check' | 'assistant' | 'changes';
 const SEV_ICON = { block: AlertTriangle, check: AlertTriangle, info: Info };
 const SEV_TONE = { block: 'text-[#B31412]', check: 'text-[#B06000]', info: 'text-[#5F6368]' };
 
+/** An answer that is a figure, such as an exchange rate. */
+const NumberAnswer: React.FC<{ label: string; busy: boolean; onSave: (n: number) => void }> = ({ label, busy, onSave }) => {
+    const [v, setV] = useState('');
+    const n = Number(v.replace(/,/g, ''));
+    const ok = v.trim() !== '' && Number.isFinite(n) && n > 0;
+    return (
+        <form className="mt-2 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSave(n); }}>
+            <label className="flex items-center gap-2 text-xs text-[#444746]">{label}
+                <input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. 27.50" className="h-8 w-24 rounded-lg border border-[#747775] bg-white px-2 text-sm text-[#1F1F1F] focus:border-[#0B57D0] focus:outline-none" />
+            </label>
+            <button type="submit" disabled={!ok || busy} className="h-8 rounded-full bg-[#0B57D0] px-3 text-xs font-semibold text-white disabled:opacity-40">Use</button>
+        </form>
+    );
+};
+
 export const SidePanel: React.FC<{
     view: SessionView;
     tab: SideTab;
@@ -43,6 +58,7 @@ export const SidePanel: React.FC<{
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-sm font-semibold text-[#1F1F1F]">{i.title}</p>
                                                 {i.detail && <p className="mt-0.5 text-xs text-[#5F6368]">{i.detail}</p>}
+                                                {!readOnly && i.input && <NumberAnswer label={i.input.label} busy={busy} onSave={(n) => onOps([{ op: 'set_sheet', sheet: i.input!.sheet, patch: { [i.input!.field]: n } }], { label: `${i.title} → ${n}` })} />}
                                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                                     {!readOnly && i.suggestions.map((s, k) => (
                                                         <button key={k} type="button" disabled={busy} onClick={() => onOps(s.ops, { label: `${i.title} → ${s.label}` })}

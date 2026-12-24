@@ -1,0 +1,6 @@
+Date,Time,Details,Amount,Status
+2025-06-01,08:10,From 0966000002,400,Completed
+2025-06-01,09:20,To 0977000003,-150,Completed
+2025-06-01,09:22,Reversal To 0977000003,150,Completed
+2025-06-02,11:00,To Shop,-60,Pending
+2025-06-02,12:00,To Shop,-60,Completed

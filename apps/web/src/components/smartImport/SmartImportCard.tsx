@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 
 /** The way into Smart Import from Settings, the Chart of Accounts, CRM, Products and the wallet. Every plan. */
-export const SmartImportCard: React.FC<{ from?: string; title?: string; text?: string; compact?: boolean }> = ({ from, title = 'Import from any file', text = 'A cash book, statement, balance sheet, profit and loss, journal, customer or product list — Excel, CSV, PDF or a photo. We read it, you check it, then it goes in.', compact }) => {
+export const SmartImportCard: React.FC<{ from?: string; title?: string; text?: string; compact?: boolean }> = ({ from, title = 'Import from any file', text = 'A cash book, statement, balance sheet, profit and loss, journal, customer or product list — Excel, CSV, Word, PDF or a photo. We read it, you check it, then it goes in.', compact }) => {
     const navigate = useNavigate();
     const go = () => navigate(`/import${from ? `?from=${from}` : ''}`);
     if (compact) return (

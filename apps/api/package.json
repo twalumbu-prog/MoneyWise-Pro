@@ -11,6 +11,7 @@
         "test:ledger": "tsc && node dist/scripts/test_ledger_scenarios.js",
         "test:journals": "tsc && node dist/scripts/test_journal_entries.js",
         "test:smart-import": "tsc && node dist/scripts/test_smart_import_engine.js",
+        "test:smart-import:files": "ts-node --transpile-only test-data/smart-import/run.ts",
         "test:smart-import:db": "tsc && node dist/scripts/test_smart_import_db.js",
         "audit:ledger": "tsc && node dist/scripts/ledger_audit.js --all",
         "test:ai": "tsc && node dist/scripts/sanity_ai.js",
@@ -43,6 +44,7 @@
         "date-fns": "^4.4.0",
         "dotenv": "^16.6.1",
         "express": "^4.19.2",
+        "fflate": "^0.8.2",
         "heic-convert": "^2.1.0",
         "helmet": "^8.1.0",
         "https-proxy-agent": "^7.0.6",
@@ -53,6 +55,7 @@
         "posthog-node": "^5.39.2",
         "resend": "^6.9.1",
         "shared": "workspace:*",
+        "unpdf": "^3.1.0",
         "xlsx": "^0.18.5"
     },
     "devDependencies": {

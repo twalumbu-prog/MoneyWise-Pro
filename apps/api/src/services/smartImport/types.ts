@@ -9,7 +9,13 @@
 
 export type DateOrder = 'dmy' | 'mdy' | 'ymd';
 
-export interface GridSheet { name: string; rows: string[][] }
+export interface GridSheet {
+    name: string; rows: string[][];
+    /** The workbook sheet this table came from, when one sheet held several tables. */
+    origin?: string;
+    /** Hidden in the workbook: left out until the person asks for it. */
+    hidden?: boolean;
+}
 export interface Grid { sheets: GridSheet[] }
 
 /** What a whole sheet holds, which decides what its data rows become. */
@@ -34,6 +40,11 @@ export type ColumnRole =
     | 'party' | 'name' | 'phone' | 'email' | 'address' | 'tax_id'
     | 'price' | 'cost' | 'quantity' | 'sku' | 'unit'
     | 'wallet'                                        // per-row wallet name ("Paid by: Cash / Airtel")
+    | 'direction'                                     // says In/Out or Income/Expense for the row's amount
+    | 'status'                                        // Paid / Failed / Pending: rows that never happened are left out
+    | 'fee'                                           // a charge on top of the row's amount: its own money out
+    | 'owed'                                          // still to be paid: pointed out, never recorded as money
+    | 'period'                                        // the month or year this ROW is about (months down the page)
     | 'note' | 'ignore';
 
 export interface ColumnMap {
@@ -61,10 +72,30 @@ export interface SheetMap {
     partyKind?: 'customers' | 'suppliers' | 'employees';
     /** Balances with a single amount column: the date they are as at. */
     asOf?: string | null;
+    /** Period totals with a single amount column: the day the period starts. */
+    asFrom?: string | null;
+    /** Statement period from the title, to give yearless dates the right year. */
+    range?: { from: string; to: string } | null;
+    /** Which way an unsigned "Amount" column goes, from the title ("Expenses") or the person. */
+    direction?: 'in' | 'out' | 'signed' | null;
+    /** Every amount is multiplied by this: 1000 for "K'000", an exchange rate for a dollar account. */
+    scale?: number;
+    /** Amounts before January 2013 are in old kwacha (÷ 1,000). Undefined = not asked yet. */
+    rebase?: boolean;
+    /** Real date cells whose day and month Excel swapped (typed day-first on an American-style computer). */
+    swapDates?: boolean;
+    /** Ledger by account: only this account's section is read (as a cash book). */
+    onlySection?: string | null;
+    /** Things about the sheet the person should confirm; each becomes a question until dismissed. */
+    flags?: SheetFlag[];
+    /** The name the money place goes by when the file names none. */
+    walletLabel?: string;
     /** Where the labels came from, for the "how we read this" note. */
     by: 'rules' | 'ai' | 'you';
     confidence: number;
 }
+
+export type SheetFlag = 'payroll' | 'register' | 'agentfloat' | 'ledger' | 'currency' | 'thousands' | 'swapped' | 'hidden';
 
 export interface FileMap { sheets: SheetMap[] }
 
@@ -151,6 +182,8 @@ export interface Issue {
     where?: SourceRef;
     keys?: string[];
     suggestions: Suggestion[];
+    /** A figure the person types (an exchange rate), applied as set_sheet { [field]: number }. */
+    input?: { label: string; sheet: string; field: 'scale' };
 }
 
 export interface Check {
@@ -166,7 +199,7 @@ export type Op =
     | { op: 'label_row'; sheet: string; row: number; role: RowRole }
     | { op: 'label_column'; sheet: string; col: number; role: ColumnRole; wallet?: string | null; account?: string | null }
     | { op: 'edit_cell'; sheet: string; row: number; col: number; value: string }
-    | { op: 'set_sheet'; sheet: string; patch: Partial<Pick<SheetMap, 'use' | 'kind' | 'year' | 'dateOrder' | 'asOf' | 'partyKind' | 'headerRow'>> }
+    | { op: 'set_sheet'; sheet: string; patch: Partial<Pick<SheetMap, 'use' | 'kind' | 'year' | 'dateOrder' | 'asOf' | 'partyKind' | 'headerRow' | 'direction' | 'scale' | 'rebase' | 'swapDates' | 'onlySection'>> & { dismiss?: SheetFlag } }
     | { op: 'set_record'; keys: string[]; patch: { accountId?: string | null; wallet?: string | null; include?: boolean; description?: string; date?: string; amount?: number } }
     | { op: 'add_rule'; match: string; accountId: string; direction?: 'in' | 'out' | null }
     | { op: 'remove_rule'; match: string }

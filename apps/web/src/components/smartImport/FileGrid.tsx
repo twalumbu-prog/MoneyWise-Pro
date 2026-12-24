@@ -13,7 +13,7 @@ const ROW_TINT: Partial<Record<RowRole, string>> = {
 };
 const DOT: Record<RecordStatus, string> = { ready: 'bg-[#137333]', check: 'bg-[#B06000]', left_out: 'bg-[#9AA0A6]', duplicate: 'bg-[#B31412]', already_recorded: 'bg-[#9AA0A6]', imported: 'bg-[#0B57D0]' };
 const ROW_ORDER: RowRole[] = ['data', 'opening', 'closing', 'subtotal', 'total', 'section', 'header', 'title', 'note', 'blank', 'ignore'];
-const COL_ORDER: ColumnRole[] = ['date', 'description', 'reference', 'amount_in', 'amount_out', 'amount', 'debit', 'credit', 'balance', 'wallet', 'category', 'account', 'account_code', 'account_type', 'period_amount', 'party', 'name', 'phone', 'email', 'address', 'tax_id', 'price', 'cost', 'quantity', 'sku', 'unit', 'note', 'ignore'];
+const COL_ORDER: ColumnRole[] = ['date', 'description', 'reference', 'amount_in', 'amount_out', 'amount', 'debit', 'credit', 'balance', 'fee', 'direction', 'status', 'owed', 'wallet', 'category', 'account', 'account_code', 'account_type', 'period_amount', 'period', 'party', 'name', 'phone', 'email', 'address', 'tax_id', 'price', 'cost', 'quantity', 'sku', 'unit', 'note', 'ignore'];
 const PAGE = 400;
 
 export const FileGrid: React.FC<{

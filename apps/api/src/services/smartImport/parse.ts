@@ -6,15 +6,37 @@ export const r2 = (n: number) => Math.round(n * 100) / 100;
 export const norm = (s: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const clean = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
-/** "1,234.50", "(1 234,50)", "K 1,234", "-50", "50 CR", "1.2k"? (no: k is ambiguous) → number; blank/"-"/text → null. */
+const CURRENCY = 'zmw|zmk|zk|kwacha|usd|us\\$|gbp|eur|zar|k|\\$|£|€';
+const PREFIX = new RegExp(`^(?:${CURRENCY})\\.?\\s*(?=[-(\\d.])`, 'i'), SUFFIX = new RegExp(`(?<=[\\d)])\\s*(?:${CURRENCY.replace('|k|', '|')}|/=|/-)$`, 'i');
+
+/** A "Cr" or "Dr" written after a figure, as bank statements and trial balances do. */
+export const crdr = (raw: unknown): 'cr' | 'dr' | null => { const m = clean(raw).match(/\d\)?\s*(cr|dr)\.?$/i); return m ? (m[1].toLowerCase() as 'cr' | 'dr') : null; };
+
+/** Cells that say "nothing here" rather than an amount we failed to read. */
+export const isNil = (raw: unknown) => /^([-–—.]+|nil|none|n\/?a|null|zero|free)?$/i.test(clean(raw));
+
+/**
+ * "1,234.50", "(1 234,50)", "K1,234", "ZMW300", "350/=", "-50", "50 Cr", "1.5k" → number; blank, "-", or text → null.
+ * A Cr/Dr mark does not change the sign (what it means depends on the file): see crdr(). "250k" is null: it may be K250 or K250,000.
+ */
 export function money(raw: unknown): number | null {
     let s = clean(raw);
-    if (!s || s === '-' || s === '–' || s === '—') return null;
-    // Letters other than a currency or Dr/Cr marker mean this is text ("FY 2023", "Invoice 14"), not an amount.
-    if (/[a-z]/i.test(s.replace(/\b(zmw|usd|kwacha|cr|dr|k|zk)\b|^k(?=[\d\s])/gi, ''))) return null;
-    const neg = /^\(.*\)$/.test(s) || /^-/.test(s) || /-$/.test(s) || /\bcr$/i.test(s);
-    s = s.replace(/[^0-9.,]/g, '');
-    if (!/\d/.test(s)) return null;
+    if (!s || !/\d/.test(s)) return null;
+    let neg = false;
+    s = s.replace(/\s*(cr|dr)\.?$/i, '');
+    // Signs, brackets and the currency can come in any order: "-K250", "K(250)", "(K 250)".
+    for (let i = 0; i < 3; i++) {
+        if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
+        if (/^[-−]\s*/.test(s)) { neg = true; s = s.replace(/^[-−]\s*/, ''); }
+        if (/\d\s*[-−]$/.test(s)) { neg = true; s = s.replace(/\s*[-−]$/, ''); }
+        s = s.replace(/^\+\s*/, '').replace(PREFIX, '').replace(SUFFIX, '').trim();
+    }
+    const k = s.match(/^(\d{1,3}\.\d{1,2})\s*k$/i);
+    if (k) return r2((neg ? -1 : 1) * Number(k[1]) * 1000);
+    if (!/^[\d.,' ]+$/.test(s)) return null;
+    if (/[ ']/.test(s)) { if (!/^\d{1,3}([ ']\d{3})+([.,]\d{1,2})?$/.test(s)) return null; s = s.replace(/[ ']/g, ''); }
+    // Phone, account and till numbers are not money.
+    if (/^0\d{4,}$/.test(s) || /^\d{11,}$/.test(s)) return null;
     if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
     else if (s.includes(',') && /,\d{1,2}$/.test(s)) s = s.replace(',', '.');
     else s = s.replace(/,/g, '');
@@ -44,7 +66,8 @@ export interface DateContext { order: DateOrder; year?: number | null; month?: n
  * or only a day ("12") under a month heading. Returns null when it can't be sure of the year.
  */
 export function parseDate(raw: unknown, ctx: DateContext): string | null {
-    const s = clean(raw);
+    // "Mon 6 Jan 2025", "Tuesday 07/01/2025": the day name adds nothing.
+    const s = clean(raw).replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+/i, '');
     if (!s) return null;
     let m: RegExpMatchArray | null;
     if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/))) return validDay(+m[1], +m[2], +m[3]) ? iso(+m[1], +m[2], +m[3]) : null;
@@ -87,10 +110,10 @@ export function parseDate(raw: unknown, ctx: DateContext): string | null {
 
 /** Does this text look like a date at all (so a column can be called a date column even before the year is known)? */
 export function looksLikeDate(raw: unknown): boolean {
-    const s = clean(raw);
+    const s = clean(raw).replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+/i, '');
     if (!s) return false;
     return /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(s)
-        || /^\d{1,2}[-/.]\d{1,2}([-/.]\d{2,4})?$/.test(s)
+        || /^\d{1,2}[/-]\d{1,2}$/.test(s) || /^\d{1,2}([-/.])\d{1,2}\1\d{2,4}(\s+\d{1,2}:\d{2}.*)?$/.test(s)
         || /^\d{1,2}(st|nd|rd|th)?[\s\-/.]+[a-z]{3,9}\.?([\s\-/.,]+\d{2,4})?$/i.test(s) && !!monthOf(s.replace(/^[\d\s\-/.]+(st|nd|rd|th)?/i, ''))
         || /^[a-z]{3,9}\.?\s+\d{1,2}(st|nd|rd|th)?(,?\s+\d{2,4})?$/i.test(s) && !!monthOf(s);
 }
@@ -131,8 +154,8 @@ export function guessAccountType(name: string, section?: string | null): string 
     if (/liabilit|payable|creditor/.test(s)) return 'LIABILITY';
     if (/equity|capital|reserve/.test(s)) return 'EQUITY';
     if (/asset/.test(s)) return 'ASSET';
-    if (/income|revenue|sales|turnover/.test(s)) return 'INCOME';
-    if (/expense|expenditure|overhead|cost/.test(s)) return 'EXPENSE';
+    if (/income|revenue|sales|turnover|receipts/.test(s)) return 'INCOME';
+    if (/expense|expenditure|overhead|cost|payment/.test(s)) return 'EXPENSE';
     if (/receivable|debtor|prepay|deposit paid/.test(t)) return 'ASSET';
     if (/payable|creditor|accrual|overdraft|loan|borrowing|vat|tax due|paye|napsa|nhima|liabilit/.test(t)) return 'LIABILITY';
     if (/capital|equity|retained|reserve|drawing|share/.test(t)) return 'EQUITY';
@@ -142,5 +165,16 @@ export function guessAccountType(name: string, section?: string | null): string 
     if (/expense|rent|salar|wage|fuel|transport|electric|water|airtime|internet|repair|maint|stationery|depreciation|insurance|advert|bank charge|fees|allowance|food|travel|license|licence|subscription|security|cleaning|utilities/.test(t)) return 'EXPENSE';
     return null;
 }
+
+/** On a profit and loss every line is income or an expense: opening stock and tax are costs there, not assets and liabilities. */
+export function guessResultType(name: string, section?: string | null): string | null {
+    const t = guessAccountType(name, section);
+    if (t === 'INCOME' || t === 'EXPENSE') return t;
+    if (/stock|inventory|\btax\b|taxes|\bpaye\b|napsa|nhima|loan interest|wages|labour|material/i.test(name)) return 'EXPENSE';
+    return null;
+}
+
+/** Ditto marks and "do": the same as the line above. */
+export const isDitto = (raw: unknown) => /^(["”“″〃]+|'{2}|-?\s*(do|ditto)\.?\s*-?|-\s*["”]\s*-)$/i.test(clean(raw));
 
 export const DEBIT_NORMAL = (t: string | null) => t === 'ASSET' || t === 'EXPENSE';

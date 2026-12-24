@@ -37,7 +37,12 @@ export function applyOp(prev: SessionState, op: Op): SessionState {
         case 'edit_cell': s.cellEdits[cellKey(op.sheet, op.row, op.col)] = String(op.value ?? ''); break;
         case 'set_sheet': {
             const m = sheetOf(op.sheet);
-            Object.assign(m, op.patch);
+            const { dismiss, ...patch } = op.patch;
+            if (patch.scale !== undefined && !(Number(patch.scale) > 0 && Number(patch.scale) < 1e7)) throw new OpError('Type a rate above zero.');
+            Object.assign(m, patch);
+            if (dismiss) m.flags = (m.flags ?? []).filter((f) => f !== dismiss);
+            // A typed rate answers the currency question.
+            if (patch.scale !== undefined) m.flags = (m.flags ?? []).filter((f) => f !== 'currency');
             if (op.patch.kind && op.patch.kind !== 'ignore' && op.patch.use === undefined) m.use = true;
             m.by = 'you';
             break;
@@ -79,7 +84,7 @@ export function describeOp(op: Op, names: { account: (id: string) => string; wal
         case 'label_row': return `Row ${op.row + 1} of ${op.sheet} is now “${op.role}”`;
         case 'label_column': return `Column ${String.fromCharCode(65 + (op.col % 26))} of ${op.sheet} is now “${op.role.replace('_', ' ')}”${op.wallet ? ` (${names.wallet(op.wallet)})` : ''}`;
         case 'edit_cell': return `${op.sheet} ${String.fromCharCode(65 + (op.col % 26))}${op.row + 1} changed to “${op.value}”`;
-        case 'set_sheet': return `${op.sheet}: ${Object.entries(op.patch).map(([k, v]) => `${k} ${v}`).join(', ')}`;
+        case 'set_sheet': return `${op.sheet}: ${Object.entries(op.patch).filter(([k]) => k !== 'dismiss').map(([k, v]) => SETTING[k]?.(v) ?? `${k} ${v}`).join(', ') || 'question answered'}`;
         case 'set_record': {
             const n = op.keys.length, p = op.patch, what = n === 1 ? '1 row' : `${n} rows`;
             if (p.include === false) return `Left out ${what}`;
@@ -99,3 +104,8 @@ export function describeOp(op: Op, names: { account: (id: string) => string; wal
             return 'Changed an option';
     }
 }
+
+const SETTING: Record<string, (v: any) => string> = {
+    use: (v) => (v ? 'included' : 'left out'), direction: (v) => `amounts are money ${v}`, scale: (v) => `amounts × ${v}`,
+    rebase: (v) => (v ? 'old kwacha ÷ 1,000' : 'already new kwacha'), swapDates: (v) => (v ? 'day and month swapped back' : 'dates as they are'), onlySection: (v) => `only “${v}” is read`,
+};

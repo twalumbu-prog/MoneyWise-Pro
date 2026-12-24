@@ -6,7 +6,7 @@ export type RowRole = 'data' | 'title' | 'blank' | 'header' | 'section' | 'openi
 export type ColumnRole =
     | 'date' | 'description' | 'reference' | 'amount_in' | 'amount_out' | 'amount' | 'debit' | 'credit' | 'balance'
     | 'account' | 'account_code' | 'account_type' | 'category' | 'period_amount' | 'party' | 'name' | 'phone' | 'email' | 'address'
-    | 'tax_id' | 'price' | 'cost' | 'quantity' | 'sku' | 'unit' | 'wallet' | 'note' | 'ignore';
+    | 'tax_id' | 'price' | 'cost' | 'quantity' | 'sku' | 'unit' | 'wallet' | 'direction' | 'status' | 'fee' | 'owed' | 'period' | 'note' | 'ignore';
 export type SheetKind = 'money_movements' | 'balances' | 'period_totals' | 'journals' | 'parties' | 'products' | 'ignore';
 export type RecordStatus = 'ready' | 'check' | 'left_out' | 'duplicate' | 'already_recorded' | 'imported';
 
@@ -35,7 +35,7 @@ export interface PartyRecord extends Base { type: 'party'; partyKind: string; fi
 export interface ProductRecord extends Base { type: 'product'; fields: Record<string, string> }
 export type ImportRecord = MovementRecord | BalanceRecord | PeriodTotalRecord | JournalRecord | PartyRecord | ProductRecord;
 
-export interface Issue { id: string; severity: 'block' | 'check' | 'info'; title: string; detail: string; where?: SourceRef; keys?: string[]; suggestions: { label: string; ops: Op[] }[] }
+export interface Issue { id: string; severity: 'block' | 'check' | 'info'; title: string; detail: string; where?: SourceRef; keys?: string[]; suggestions: { label: string; ops: Op[] }[]; input?: { label: string; sheet: string; field: 'scale' } }
 export interface Check { id: string; label: string; ok: boolean; detail: string; where?: SourceRef }
 export interface Summary {
     total: number; ready: number; check: number; leftOut: number; duplicates: number; alreadyRecorded: number; imported: number; byType: Record<string, number>;
@@ -69,9 +69,20 @@ export interface HistoricalFigure { id: string; account_id: string | null; sourc
 
 const post = <T,>(path: string, body: unknown) => apiJson<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 
+/** The server takes at most 4.5 MB a request. Big files are squeezed first; what is still too big is refused with what to do. */
+const MAX_SEND = 4_300_000;
+async function postLarge<T>(path: string, body: unknown): Promise<T> {
+    const text = JSON.stringify(body ?? {});
+    if (text.length < 800_000) return post<T>(path, body);
+    const blob = new Blob([text]);
+    const packed = typeof CompressionStream === 'undefined' ? null : await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    if ((packed ?? blob).size > MAX_SEND) throw new Error('That file is too large to read in one go. Split it (by month or by year, or fewer PDF pages) and import each part.');
+    return packed ? apiJson<T>(path, { method: 'POST', body: packed, headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } }) : post<T>(path, body);
+}
+
 export const smartImportService = {
     list: () => apiJson<PastImports>('/smart-import'),
-    create: (input: { fileName: string; fileType: string; sheets?: { name: string; rows: string[][] }[]; base64?: string; mime?: string; hint?: string | null; entryPoint?: string | null; defaultWallet?: string | null }) => post<SessionView>('/smart-import', input),
+    create: (input: { fileName: string; fileType: string; sheets?: { name: string; rows: string[][]; hidden?: boolean }[]; base64?: string; mime?: string; hint?: string | null; entryPoint?: string | null; defaultWallet?: string | null }) => postLarge<SessionView>('/smart-import', input),
     get: (id: string) => apiJson<SessionView>(`/smart-import/${id}`),
     change: (id: string, ops: Op[], opts: { label?: string; chatId?: string } = {}) => post<SessionView>(`/smart-import/${id}/changes`, { ops, ...opts }),
     undo: (id: string, logId: string) => post<SessionView>(`/smart-import/${id}/undo`, { logId }),
@@ -97,7 +108,7 @@ export const COLUMN_LABEL: Record<ColumnRole, string> = {
     debit: 'Debit', credit: 'Credit', balance: 'Balance', account: 'Account', account_code: 'Account code', account_type: 'Account type',
     category: 'Category', period_amount: 'Amount for a period', party: 'Customer / supplier', name: 'Name', phone: 'Phone', email: 'Email',
     address: 'Address', tax_id: 'TPIN / NRC', price: 'Price', cost: 'Cost', quantity: 'Quantity', sku: 'Code / SKU', unit: 'Unit',
-    wallet: 'Wallet used (per row)', note: 'Note', ignore: 'Ignore',
+    wallet: 'Wallet used (per row)', direction: 'In or out (per row)', status: 'Status (paid, failed…)', fee: 'Fee on top', owed: 'Still owed', period: 'Month or year (per row)', note: 'Note', ignore: 'Ignore',
 };
 export const MONEY_ROLES: ColumnRole[] = ['amount_in', 'amount_out', 'amount'];
 export const STATUS_LABEL: Record<RecordStatus, string> = {

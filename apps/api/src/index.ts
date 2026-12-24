@@ -2029,7 +2029,7 @@ app.use(cors({
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Api-Key', 'x-custom-header', 'x-organization-id']
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Api-Key', 'x-custom-header', 'x-organization-id', 'Content-Encoding']
 }));
 
 // Mounted BEFORE express.json() so the exact bytes Vercel signed are what we

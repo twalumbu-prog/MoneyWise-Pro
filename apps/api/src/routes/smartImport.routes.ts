@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { gzipSync } from 'zlib';
 import { requireAuth } from '../middleware/auth';
 import * as svc from '../services/smartImport/session.service';
 
@@ -13,7 +14,10 @@ const handle = (fn: (req: any) => Promise<any>) => async (req: any, res: any) =>
     try {
         const orgId = req.user?.organization_id;
         if (!orgId) return res.status(400).json({ error: 'Choose a workspace first.' });
-        res.json(await fn(req));
+        const body = JSON.stringify(await fn(req)) ?? 'null';
+        // A year of statements is several MB of rows; the host refuses answers over 4.5 MB, so large ones go out compressed.
+        if (body.length < 200_000 || !/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return res.type('application/json').send(body);
+        res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }).end(gzipSync(body, { level: 5 }));
     } catch (e: any) {
         const status = e instanceof svc.SmartImportError ? e.status : 500;
         if (status === 500) console.error('[SmartImport]', e);
