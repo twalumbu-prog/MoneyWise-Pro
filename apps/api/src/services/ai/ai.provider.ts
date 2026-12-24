@@ -316,10 +316,20 @@ function openRouterMediaPart(mimeType: string, base64: string) {
 /** Read before a retired model is noticed: OpenRouter drops models, and one retired id stopped every receipt being read. */
 const OCR_FALLBACK_MODELS = ['google/gemini-3.1-flash-lite', 'openai/gpt-5-mini'];
 
+/** Models OpenRouter has withdrawn. Skipped even when ai_model_settings still names one, so no reading wastes a call on it. */
+const RETIRED_OCR_MODELS = new Set(['google/gemini-2.5-flash']);
+
+/**
+ * Longest answer asked for. Without it OpenRouter holds credit for the model's full 65,536 tokens and refuses the reading (402)
+ * when the balance is low, though a receipt needs a small part of that.
+ */
+export const OCR_MAX_TOKENS = 8000;
+
 /** The configured model first, then OPENROUTER_OCR_FALLBACK_MODELS (comma-separated) or the defaults, without repeats. */
 export function ocrModelChain(primary: string): string[] {
     const extra = (process.env.OPENROUTER_OCR_FALLBACK_MODELS || '').split(',').map(m => m.trim()).filter(Boolean);
-    return Array.from(new Set([primary, ...(extra.length ? extra : OCR_FALLBACK_MODELS)]));
+    const chain = [primary, ...(extra.length ? extra : OCR_FALLBACK_MODELS)].filter(m => !RETIRED_OCR_MODELS.has(m));
+    return Array.from(new Set(chain.length ? chain : OCR_FALLBACK_MODELS));
 }
 
 /** A model OpenRouter no longer serves (or never knew): worth trying the next one. Other failures are not retried here. */
@@ -337,6 +347,7 @@ async function openRouterVision(orKey: string, models: string[], prompt: string,
                 model,
                 messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, openRouterMediaPart(mimeType, imageBase64)] }],
                 temperature: 0.1,
+                max_tokens: OCR_MAX_TOKENS,
                 response_format: { type: 'json_object' },
             }),
             signal: AbortSignal.timeout(120_000),
@@ -411,6 +422,7 @@ export async function callAllOcrProviders(
                         ],
                     }],
                     temperature: 0.1,
+                    max_tokens: OCR_MAX_TOKENS,
                     response_format: { type: 'json_object' },
                 }),
                 signal: AbortSignal.timeout(120_000),
