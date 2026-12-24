@@ -1,4 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
+import { AppState } from 'react-native';
+import { QueryClient, focusManager } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { cacheStoreSync } from '../platform/storage';
 import { isOnline } from './offline/connectivity';
@@ -10,6 +11,13 @@ import { isOnline } from './offline/connectivity';
  */
 export const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
 
+// React Native has no window focus, so React Query has to be told when the app comes back to the front. Without this a
+// screen left open kept showing what it loaded before, while messages captured in the meantime never appeared.
+focusManager.setEventListener((setFocused) => {
+    const sub = AppState.addEventListener('change', (state) => setFocused(state === 'active'));
+    return () => sub.remove();
+});
+
 export const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
@@ -17,7 +25,6 @@ export const queryClient = new QueryClient({
             gcTime: MAX_CACHE_AGE_MS,
             // Once the app knows it is offline, retrying only keeps the spinner up. useOfflineSync reloads the page on reconnect.
             retry: (failures) => isOnline() && failures < 2,
-            // No window to focus; React Query's RN focus manager handles AppState.
             refetchOnReconnect: true,
         },
     },

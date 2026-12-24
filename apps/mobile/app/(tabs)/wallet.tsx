@@ -72,7 +72,8 @@ export default function WalletScreen() {
         setSyncing(true);
         try {
             await cashbookService.settlePending().catch(() => undefined);
-            await refetch();
+            // Waiting messages are part of each account's list, so a pull reloads them too.
+            await Promise.all([refetch(), qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY })]);
         } finally {
             setSyncing(false);
         }
