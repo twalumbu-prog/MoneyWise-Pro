@@ -202,18 +202,16 @@ export default function MenuScreen() {
                         </View>
                     </Pressable>
                 )}
-                {!isPersonal && (
-                    <Pressable
-                        onPress={() => router.push('/settings/momo-capture')}
-                        style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
-                    >
-                        <MessageSquareText size={18} color={colors.blue} />
-                        <View style={styles.rowMain}>
-                            <Text style={styles.rowLabel}>Mobile money capture</Text>
-                            <Text style={styles.rowSub}>Book MoMo & Airtel SMS automatically</Text>
-                        </View>
-                    </Pressable>
-                )}
+                <Pressable
+                    onPress={() => router.push('/settings/momo-capture')}
+                    style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
+                >
+                    <MessageSquareText size={18} color={colors.blue} />
+                    <View style={styles.rowMain}>
+                        <Text style={styles.rowLabel}>Mobile money and bank messages</Text>
+                        <Text style={styles.rowSub}>Record transactions from messages on this phone</Text>
+                    </View>
+                </Pressable>
                 {!isPersonal && ['ADMIN', 'ACCOUNTANT', 'CASHIER'].includes(userRole ?? '') && (
                     <Pressable
                         onPress={() => router.push('/settings/customer-rewards')}
@@ -286,7 +284,7 @@ export default function MenuScreen() {
                         <Plug size={18} color={colors.blue} />
                         <View style={styles.rowMain}>
                             <Text style={styles.rowLabel}>Integrations</Text>
-                            <Text style={styles.rowSub}>QuickBooks connection</Text>
+                            <Text style={styles.rowSub}>WhatsApp, QuickBooks and more</Text>
                         </View>
                     </Pressable>
                 )}

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, Unplug, CreditCard, ChevronRight, Wallet } from 'lucide-react-native';
 import { integrationService, lipilaService } from 'core';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { BrandLogo } from '../../src/components/onboarding/business/BrandLogo';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 
 /**
@@ -69,13 +70,24 @@ export default function IntegrationsScreen() {
             <ScrollView contentContainerStyle={styles.scroll} refreshControl={undefined}>
                 <Text style={styles.sectionSub}>Manage connections to external services.</Text>
 
+                <Pressable style={styles.card} onPress={() => router.push('/settings/whatsapp' as any)} accessibilityRole="button">
+                    <View style={styles.cardTop}>
+                        <BrandLogo name="whatsapp" size={44} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.cardTitle}>WhatsApp Business</Text>
+                            <Text style={styles.cardSub}>Spot orders and payments in customer messages</Text>
+                        </View>
+                        <ChevronRight size={18} color={colors.textFaint} />
+                    </View>
+                </Pressable>
+
                 <Pressable onPress={() => router.push('/captures')} style={styles.card}>
                     <Text style={styles.cardTitle}>Transaction capture</Text>
                     <Text style={styles.cardSub}>Receipts and messages become entries you approve</Text>
                 </Pressable>
                 <Pressable onPress={() => router.push('/settings/momo-capture')} style={styles.card}>
-                    <Text style={styles.cardTitle}>Mobile money capture</Text>
-                    <Text style={styles.cardSub}>Pick up MTN, Airtel and Zamtel messages on this phone</Text>
+                    <Text style={styles.cardTitle}>Mobile money and bank messages</Text>
+                    <Text style={styles.cardSub}>Record transactions from the messages on this phone</Text>
                 </Pressable>
 
                 {isLoading ? (

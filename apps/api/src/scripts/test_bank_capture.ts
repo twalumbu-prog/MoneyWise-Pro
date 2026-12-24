@@ -68,8 +68,11 @@ for (const person of ['Zuba', 'Absalom', 'Izbel', 'Grace Banda', 'Felicity', 'Mu
 check('switch on: a bank name from a personal number stays on the phone', !passes(on, '+260971234567', `FNB: ${debit} Ref 123`));
 
 // ── Waiting, not booked ──
+// Dummy values: every request goes to the stub below.
+process.env.SUPABASE_URL = 'http://localhost:1'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'x'; process.env.RESEND_API_KEY = 're_test';
 const writes: string[] = [];
 let saved: any = null;
+let personal = false;
 globalThis.fetch = (async (input: any, init: any) => {
     const req = input instanceof Request ? input : null;
     const url = new URL(String(req?.url ?? input)), method = (init?.method ?? req?.method ?? 'GET').toUpperCase();
@@ -79,6 +82,7 @@ globalThis.fetch = (async (input: any, init: any) => {
     let out: any = [];
     if (table === 'momo_captures' && method === 'POST') out = saved = { id: 'cap', ...JSON.parse(init.body) };
     else if (table === 'momo_capture_settings' && method === 'GET') out = [{ user_id: 'u', organization_id: 'o', auto_post: true, destination: 'PROVIDER', default_provider: 'AIRTEL' }];
+    else if (table === 'organizations' && method === 'GET') out = [{ id: 'o', name: personal ? 'Grace Workspace' : 'Grace Traders', is_personal: personal }];
     if (single && Array.isArray(out)) out = out[0] ?? null;
     return new Response(JSON.stringify(out), { status: single && out === null ? 406 : 200, headers: { 'content-type': 'application/json' } });
 }) as any;
@@ -93,6 +97,10 @@ globalThis.fetch = (async (input: any, init: any) => {
     const bank = await send('FNB', cases[0][2]);
     check('a bank message is saved as waiting and never booked on arrival, even with automatic booking on', bank.status === 'PENDING' && !bank.triedToBook, JSON.stringify(bank));
     check('…and is not filed under the phone’s mobile money line', bank.provider === 'OTHER', String(bank.provider));
+    personal = true;
+    const own = await send('ZANACO', cases[1][2]);
+    check('a personal account gets its bank messages too, waiting in the same way', own.status === 'PENDING' && own.provider === 'OTHER' && !own.triedToBook, JSON.stringify(own));
+    personal = false;
     const airtel = await send('AirtelMoney', 'You have received ZMW 5.00 from 970000001 JOHN BANDA. TID: PP261113.0858.J46616.');
     check('mobile money still goes to booking on arrival', airtel.triedToBook, JSON.stringify(airtel));
     console.log(failed ? `${failed} FAILED` : 'All passed');

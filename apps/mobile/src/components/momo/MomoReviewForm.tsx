@@ -14,7 +14,7 @@ import { CategorySheet, type TransferTarget } from './CategorySheet';
 import { ReceiptAttach, useReceipt } from './Receipt';
 import { ASK_NAME, KIND_EMOJI, NOTHING_PICKED, cashMissing, friendlyDay, plainName, toNumber, type FormKind, type Picked, type ReviewDraft } from './reviewDraft';
 
-const PROVIDER_LABEL: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' };
+const PROVIDER_LABEL: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Bank or mobile money' };
 
 export interface MomoReviewChoice {
     accountId: string | null;
@@ -275,7 +275,7 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
                     <WalletCards size={12} color="#3A3A3A" />
                     <Text style={styles.detailsHead}>Txn Details</Text>
                 </View>
-                <Row label="Payment Method" value={needsWallet && !walletId ? 'Mobile money' : walletName} />
+                <Row label="Payment Method" value={needsWallet && !walletId ? PROVIDER_LABEL[capture.provider] : walletName} />
                 {!!accountNumber && <Row label="Account Number" value={accountNumber} />}
                 {!!accountName && <Row label="Account Name" value={accountName} />}
                 <Row label="Txn Date & Time" value={dateTime(capture.occurred_at)} />

@@ -8,9 +8,10 @@ import type { StepContext } from './stepContext';
 import { AndroidCaptureGuide, type AndroidGuideKind } from './AndroidCaptureGuide';
 import {
     androidCaptureAvailable, iosIntentAvailable, iosCaptureAvailable, getAndroidStatus, getIosStatus, setAndroidSources,
-    connectIphone, isIosShortcutSetUp,
+    connectIphone, isIosShortcutSetUp, bankMessagesOn, setBankMessages,
     importFirstTime, smsReadingInBuild, FIRST_IMPORT_COUNT, type OpeningBalance,
 } from '../../../lib/momoCapture';
+import { askToReadBankMessages } from '../../../lib/bankConsent';
 import { colors, fonts, radius } from '../../../theme/tokens';
 
 
@@ -33,6 +34,7 @@ export function useCaptureSetup(preview: boolean) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState<string | null>(null);
     const [guideOpened, setGuideOpened] = useState(false);
+    const [banks, setBanks] = useState(false);
     const [autoPost, setAutoPost] = useState(false);
     const [imported, setImported] = useState<number | null>(null);
     const [balances, setBalances] = useState<OpeningBalance[]>([]);
@@ -43,6 +45,7 @@ export function useCaptureSetup(preview: boolean) {
         if (preview) return;
         setAndroid(getAndroidStatus());
         setIos(getIosStatus());
+        if (Platform.OS === 'android') void bankMessagesOn().then(setBanks);
         if (Platform.OS === 'ios') void isIosShortcutSetUp().then((done) => { if (done) setGuideOpened(true); });
     }, [preview]);
 
@@ -75,6 +78,7 @@ export function useCaptureSetup(preview: boolean) {
     const androidSms = () => { if (preview) { setPreviewOn(true); return; } setGuide('sms'); };
     // Past messages: only offered once both notification access and SMS access are on (the button stays disabled until then).
     const bothOn = !!android?.notificationAccess && !!android?.smsPermission;
+    const readBanks = () => askToReadBankMessages(() => void act(() => setBankMessages(true)));
     const importPast = () => act(async () => {
         if (preview) { setImported(3); setBalances([{ provider: 'MTN', name: 'MTN MoMo', found: true, balance: 245.5 }]); return; }
         if (!bothOn) return;
@@ -97,7 +101,7 @@ export function useCaptureSetup(preview: boolean) {
         <>
             <View style={styles.privacy}>
                 <ShieldCheck size={20} color={colors.textMuted} />
-                <Text style={styles.privacyText}>{Platform.OS === 'ios' ? 'Only mobile money and bank messages are kept. Nothing else leaves your phone.' : 'Only messages from MTN, Airtel and Zamtel are kept. Nothing else leaves your phone.'}</Text>
+                <Text style={styles.privacyText}>{Platform.OS === 'ios' ? 'Only mobile money and bank messages are kept. Nothing else leaves your phone.' : banks ? 'Only mobile money and bank messages are kept. Nothing else leaves your phone.' : 'Only messages from MTN, Airtel and Zamtel are kept. Nothing else leaves your phone.'}</Text>
             </View>
 
             {!supported ? (
@@ -106,6 +110,7 @@ export function useCaptureSetup(preview: boolean) {
                 <View style={{ gap: 12, marginTop: 20 }}>
                     <Item done={!!android?.notificationAccess} title="Read money notifications" body="Works with any SMS app. We’ll show you where to switch it on in Android settings." action="Show me" onPress={androidNotifications} busy={busy} />
                     <Item done={!!android?.smsPermission} title="Read money SMS" body="Also catches messages that arrive while notifications are muted." action="Allow" onPress={androidSms} busy={busy} />
+                    <Item done={banks} disabled={!androidOn} title="Read bank messages (optional)" body={androidOn ? 'Also picks up alerts from banks like FNB and Zanaco. You confirm each one.' : 'Turn on one of the steps above first.'} action="Turn on" onPress={readBanks} busy={busy} />
                     {smsReadingInBuild && (
                         <Item
                             done={imported !== null}

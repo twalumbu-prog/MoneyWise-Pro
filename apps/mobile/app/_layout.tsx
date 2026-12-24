@@ -191,6 +191,7 @@ export default function RootLayout() {
                         <Stack.Screen name="settings/general" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="settings/team" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="settings/integrations" options={{ animation: 'slide_from_right' }} />
+                        <Stack.Screen name="settings/whatsapp" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="settings/investor-payouts" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="apps/index" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="apps/payroll/index" options={{ animation: 'slide_from_right' }} />

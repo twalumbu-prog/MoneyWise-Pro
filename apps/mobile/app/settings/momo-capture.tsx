@@ -7,6 +7,7 @@ import { captureService, momoCaptureService } from 'core';
 import type { MomoCaptureSettings } from 'core';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../../src/theme/tokens';
+import { askToReadBankMessages } from '../../src/lib/bankConsent';
 import {
     androidCaptureAvailable, iosCaptureAvailable, iosIntentAvailable, getIosStatus, getAndroidStatus, setAndroidSources, isIosShortcutSetUp, disconnectCapture, bankMessagesOn, setBankMessages,
     importRecentMessages, importFirstTime, firstImportDone, requestSmsPermission, RECENT_IMPORT_COUNT, FIRST_IMPORT_COUNT, MOMO_SETTINGS_KEY, MOMO_CAPTURES_KEY,
@@ -108,12 +109,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
             refreshDevice();
         };
         if (!on) { void apply(); return; }
-        // Said before anything is read: capture was agreed to as mobile money only.
-        Alert.alert(
-            'Read bank messages too?',
-            'MoneyWise will also read texts and notifications that name a bank, such as FNB, Zanaco, Absa or Stanbic, and mention an amount. They are sent to MoneyWise and may include your balance and part of your account number.\n\nNothing is added to your accounts until you confirm it. Other messages stay on your phone. You can switch this off any time.',
-            [{ text: 'Not now', style: 'cancel' }, { text: 'Turn on', onPress: () => void apply() }],
-        );
+        askToReadBankMessages(() => void apply());
     };
 
     const reimport = useMutation({
@@ -158,7 +154,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
     return (
         <View style={styles.root}>
             <Stack.Screen options={{ headerShown: false }} />
-            <ScreenHeader title="Mobile money capture" />
+            <ScreenHeader title="Mobile money and banks" />
             <ScrollView contentContainerStyle={styles.scroll}>
                 <Text style={styles.intro}>
                     Book MTN MoMo, Airtel Money and Zamtel Kwacha transactions automatically from the confirmation messages

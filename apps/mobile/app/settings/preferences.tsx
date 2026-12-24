@@ -132,13 +132,13 @@ export default function PreferencesScreen() {
                         {pushOff ? 'You chose email only, so no push notifications are sent. Choose "App only" or "App and email" to use these.' : 'You can also mute each of these from your phone’s notification settings.'}
                     </Text>
 
-                    <Text style={[styles.sectionLabel, { marginTop: 24 }]}>MOBILE MONEY CAPTURE</Text>
+                    <Text style={[styles.sectionLabel, { marginTop: 24 }]}>MOBILE MONEY AND BANK MESSAGES</Text>
                     <View style={styles.card}>
                         <Pressable onPress={() => router.push('/settings/momo-capture')} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
                             <MessageSquareText size={18} color={colors.blue} />
                             <View style={styles.rowMain}>
-                                <Text style={styles.rowLabel}>Capture MoMo & Airtel messages</Text>
-                                <Text style={styles.rowSub}>Book mobile money transactions from the SMS on this phone</Text>
+                                <Text style={styles.rowLabel}>Record from messages</Text>
+                                <Text style={styles.rowSub}>Mobile money and bank transactions from this phone’s messages</Text>
                             </View>
                             <ChevronRight size={18} color={colors.textFaint} />
                         </Pressable>

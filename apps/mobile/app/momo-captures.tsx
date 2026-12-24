@@ -18,7 +18,7 @@ const TABS: { id: MomoCaptureStatus; label: string }[] = [
     { id: 'POSTED', label: 'Booked' },
     { id: 'MATCHED', label: 'Already in MoneyWise' },
 ];
-const PROVIDER: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Mobile money' };
+const PROVIDER: Record<MomoCapture['provider'], string> = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', ZAMTEL: 'Zamtel Kwacha', OTHER: 'Bank or mobile money' };
 
 /**
  * Review captured: mobile money messages the phone picked up, waiting to be booked (or already booked / matched to a
