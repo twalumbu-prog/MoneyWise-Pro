@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import axios from 'axios';
 import { HttpsProxyAgent } from 'https-proxy-agent';
+import { relayOn, relayAdapter } from './fixedIpRelay';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -74,7 +75,8 @@ async function lookUp(nrc: string): Promise<{ found: boolean; reference?: string
     agent?.on('proxyConnect', (c: { statusCode: number }) => { if (c.statusCode !== 200) refused = c.statusCode; });
     const res = await axios.post(`${baseUrl()}/api/v1/nrc/verify`, { nrc_number: nrc, country: 'ZM' }, {
         headers: { 'X-API-Key': apiKey(), accept: 'application/json' }, timeout: 12_000, validateStatus: () => true, maxRedirects: 0,
-        ...(agent ? { httpsAgent: agent, proxy: false as const } : {}),
+        // On Cloudflare there is no proxy to tunnel through: the Supabase relay makes the call from the fixed addresses.
+        ...(relayOn() ? { adapter: relayAdapter } : agent ? { httpsAgent: agent, proxy: false as const } : {}),
     }).catch((e: any) => { throw new Error(refused ? `fixed-address service refused the connection (${refused})` : e?.code || e?.message || 'no answer'); });
     // The proxy's own refusal arrives looking like an answer: it must never be read as one.
     if (refused) throw new Error(`fixed-address service refused the connection (${refused})`);

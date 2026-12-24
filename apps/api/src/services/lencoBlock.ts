@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { supabase } from '../lib/supabase';
+import { relayOn, relayAdapter } from './fixedIpRelay';
 
 /**
  * Backing off when Lenco's protection (Cloudflare) is turning our server away.
@@ -21,7 +22,7 @@ const KEY = 'lenco_block';
 export function syncEveryMin(env: NodeJS.ProcessEnv = process.env): number | null {
     const set = env.LENCO_SYNC_EVERY_MIN?.trim();
     if (set && Number(set) >= 0) return Number(set);
-    return env.FIXIE_URL && !env.LENCO_RELAY_URL ? 240 : null;
+    return (env.FIXIE_URL || relayOn(env)) && !env.LENCO_RELAY_URL ? 240 : null;
 }
 
 /** True when Lenco requests are being counted (or rationed), so the heavier safety passes are spread out. */
@@ -96,7 +97,10 @@ export function viaRelay<T extends { url?: string; headers: any; lenco?: boolean
     if (!toLenco(config.url)) return config;
     config.lenco = true;
     const relay = process.env.LENCO_RELAY_URL, secret = process.env.LENCO_RELAY_SECRET;
-    if (relay && secret) {
+    if (relayOn()) {
+        // On Cloudflare there is no proxy to tunnel through: the Supabase relay makes the call from Fixie's addresses.
+        (config as any).adapter = relayAdapter;
+    } else if (relay && secret) {
         config.url = String(config.url).replace(`https://${HOST}`, relay.replace(/\/$/, ''));
         config.headers['x-relay-secret'] = secret;
     } else if (process.env.FIXIE_URL) {
