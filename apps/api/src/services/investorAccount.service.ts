@@ -17,6 +17,7 @@
  *     automation in step with the company's saved bank details.
  */
 import { supabase } from '../lib/supabase';
+import { checkNrc, nrcStatus } from './nrcRegistry.service';
 import { ensureOrgLencoCredentials } from './lencoAccountLink.service';
 import { emailService } from './email.service';
 import { LencoService } from './lenco.service';
@@ -436,6 +437,9 @@ async function apply(params: { investorOrgId: string; userId: string; targetId: 
         id = data.id;
     }
 
+    // The live NRC check, so the company sees the answer with the application. Already-answered details aren't looked up again.
+    await checkNrc(params.userId, applicant, idType);
+
     // PDF + email are best-effort: the application is already safely saved and visible in
     // the company's CRM, so a Resend/storage hiccup must never lose or fail the submission.
     const delivery = await deliverApplication(id, target, applicant, documents, now).catch((e: any) => ({ ok: false, error: e.message as string }));
@@ -636,6 +640,7 @@ async function getApplication(id: string, targetOrgId: string) {
         status: data.status,
         accountNumber: data.account_number,
         applicant: data.applicant,
+        identityCheck: await nrcStatus(data.user_id, data.applicant as any, (data.applicant as any)?.id_type),
         documents: docs,
         pdfUrl: data.pdf_path ? await signed(data.pdf_path) : null,
         declarationAcceptedAt: data.declaration_accepted_at,

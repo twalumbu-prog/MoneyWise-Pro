@@ -8,6 +8,7 @@ import {
     listInvestorApplications, getInvestorApplication, reviewInvestorApplication,
     getPayoutSettings, savePayoutSettings, applyWithKycProfile, getMyKycProfile, saveMyKycProfile,
     getMyPortfolio, setHoldingValue, getPortalView, postPortalTotals, postPortalOrderBook, listFunds, fundSeries, myFunds, saveFund, addFundPrices, deleteFundPrice, checkKycDocument, faceMatchStatusHandler, startFaceMatchHandler,
+    nrcStatusHandler, checkNrcHandler,
 } from '../controllers/invest.controller';
 
 const router = Router();
@@ -56,6 +57,8 @@ router.put('/kyc-profile', saveMyKycProfile);
 router.post('/kyc-profile/check-document', checkKycDocument);
 router.get('/kyc-profile/face-match', faceMatchStatusHandler);
 router.post('/kyc-profile/face-match', startFaceMatchHandler);
+router.get('/kyc-profile/nrc-check', nrcStatusHandler);
+router.post('/kyc-profile/nrc-check', checkNrcHandler);
 
 // Company side: only an organization that IS an investment target has applications to show.
 router.get('/applications', requireRole(['ACCOUNTANT', 'ADMIN']), listInvestorApplications);
