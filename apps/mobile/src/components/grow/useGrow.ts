@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     growService, reportService, sanitizeGrowPlan, projectGrowPlan, gradeMonth, summariseGrowMonth,
-    addMonths, monthKeyOf, monthRange, monthsBetween, growChangeSince,
+    addMonths, monthKeyOf, monthRange, monthsBetween, growChangeSince, growStartMonthKey, growNeedsStart,
 } from 'core';
 import type { GrowPlan, GrowMonthActuals, GrowMonthResult, GrowProjection, GrowLedgerRow } from 'core';
 import { useAuth } from '../../context/AuthContext';
@@ -141,6 +141,8 @@ export interface GrowState {
     /** Planned net worth for today. */
     plannedToday: number;
     finished: boolean;
+    /** This calendar month's figures, also when the plan only begins later. */
+    monthToDate: GrowMonthActuals | null;
 }
 
 /**
@@ -157,11 +159,12 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
 
     const elapsed = useMemo(() => {
         if (!plan) return [] as string[];
-        const last = monthsBetween(plan.startMonth, thisMonth) < 0
-            ? addMonths(plan.startMonth, -1)
-            : (monthsBetween(plan.goalMonth, thisMonth) > 0 ? plan.goalMonth : thisMonth);
+        // A plan that begins later still reads this month (and the one before it), to know what has been put away so far.
+        const waiting = monthsBetween(plan.startMonth, thisMonth) < 0;
+        const first = addMonths(waiting ? thisMonth : plan.startMonth, -1);
+        const last = waiting || monthsBetween(plan.goalMonth, thisMonth) <= 0 ? thisMonth : plan.goalMonth;
         const out: string[] = [];
-        for (let k = addMonths(plan.startMonth, -1); monthsBetween(k, last) >= 0; k = addMonths(k, 1)) out.push(k);
+        for (let k = first; monthsBetween(k, last) >= 0; k = addMonths(k, 1)) out.push(k);
         return out;
     }, [plan, thisMonth]);
 
@@ -231,6 +234,7 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
         return {
             projection, results, currentIndex, currentNetWorth, baseline,
             plannedToday, aheadBy: currentNetWorth - plannedToday, finished: idx >= results.length,
+            monthToDate: actuals[monthKeyOf(new Date())] ?? null,
         };
     }, [plan, query.data]);
 
@@ -240,5 +244,34 @@ export function useGrowState(plan: GrowPlan | null, source?: GrowSource) {
         isError: query.isError && !query.data,
         isFetching: query.isFetching,
         refetch: query.refetch,
+    };
+}
+
+/**
+ * Which of the savings and investing rows should offer "Start": the ones nothing has gone into this month.
+ * `monthKey` is the card they belong on.
+ */
+export function useGrowStart(plan: GrowPlan | null, monthToDate: GrowMonthActuals | null, enabled: boolean) {
+    const { organizationId } = useAuth();
+    const thisMonth = monthKeyOf(new Date());
+    const monthKey = enabled && plan ? growStartMonthKey(plan) : null;
+    // Price movements only matter where the investment accounts moved at all, so most people make no extra request.
+    const needsGains = !!monthKey && !!monthToDate?.moved && Math.round(monthToDate.moved.investment) !== 0;
+
+    const gains = useQuery({
+        queryKey: ['grow-gains', organizationId, thisMonth],
+        enabled: needsGains,
+        staleTime: 60_000,
+        networkMode: 'always',
+        retry: false,
+        queryFn: () => withTimeout(growService.marketGains(thisMonth), 8000),
+    });
+    // Until the gains are known the investing button waits; if they can't be read, the account movement stands as it is.
+    const marketGains = !needsGains ? 0 : gains.data ?? (gains.isError ? 0 : undefined);
+
+    return {
+        monthKey,
+        savings: !!monthKey && growNeedsStart('savings', monthToDate),
+        investment: !!monthKey && marketGains !== undefined && growNeedsStart('investment', monthToDate, marketGains),
     };
 }

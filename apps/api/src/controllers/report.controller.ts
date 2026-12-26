@@ -1,4 +1,5 @@
 import { healIfDue } from '../services/ledgerIntegrity.service';
+import { investmentGainsFor } from '../services/growGains.service';
 import { isPersonalOrganization } from '../lib/orgType';
 import { Response } from 'express';
 import { supabase } from '../lib/supabase';
@@ -569,6 +570,23 @@ export const getGrowActuals = async (req: any, res: any): Promise<any> => {
     } catch (error: any) {
         console.error('[GrowActuals]', error);
         res.status(500).json({ error: 'Failed to load your Grow numbers', details: error.message });
+    }
+};
+
+/** Grow: what returns added to the investment accounts in one month (month=YYYY-MM), so it isn't read as money put in. */
+export const getGrowGains = async (req: any, res: any): Promise<any> => {
+    try {
+        const organization_id = (req as any).user.organization_id;
+        if (!organization_id) return res.status(400).json({ error: 'Organization context missing' });
+        const month = String(req.query.month || '');
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month=YYYY-MM is required' });
+
+        // Only the ledger path counts journals in asset balances; the older path never sees these gains, so there is nothing to take off.
+        const gains = await isOrgFullyPosted(organization_id) ? await investmentGainsFor(organization_id, month) : 0;
+        res.json({ gains });
+    } catch (error: any) {
+        console.error('[GrowGains]', error);
+        res.status(500).json({ error: 'Failed to load investment gains', details: error.message });
     }
 };
 

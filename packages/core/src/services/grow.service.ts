@@ -19,6 +19,11 @@ export const growService = {
         const res = await apiJson<{ months: Record<string, GrowLedgerRow[]> }>(`/reports/grow-actuals?months=${encodeURIComponent(months.join(','))}`);
         return res?.months ?? {};
     },
+    /** What price movements and returns added to the investment accounts in a month: not money the person put in. */
+    async marketGains(month: string): Promise<number> {
+        const res = await apiJson<{ gains: number }>(`/reports/grow-gains?month=${month}`);
+        return Number(res?.gains) || 0;
+    },
     async remove(): Promise<void> {
         await apiJson('/users/me/grow', { method: 'DELETE' });
     },

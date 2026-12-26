@@ -1,8 +1,8 @@
 import { useMemo, useEffect, useState, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     growService, projectGrowPlan, gradeMonth, summariseGrowMonth, addMonths, monthKeyOf, monthRange, monthsBetween,
-    growHistoryKeys, trimGrowHistory,
+    growHistoryKeys, trimGrowHistory, growStartMonthKey, growNeedsStart,
 } from 'core';
 import type { GrowPlan, GrowMonthActuals, GrowMonthResult, GrowProjection, GrowLedgerRow, GrowHistoryMonth } from 'core';
 import { useAuth } from '../context/AuthContext';
@@ -33,6 +33,8 @@ export interface GrowState {
     finished: boolean;
     /** The months before Month 1, read from the books (oldest first): the lead-up to the plan. */
     history: GrowHistoryMonth[];
+    /** This calendar month's figures, also when the plan only begins later. */
+    monthToDate: GrowMonthActuals | null;
 }
 
 /** Same maths as the phone app: one request for every elapsed month (plus the lead-up), graded against the plan. */
@@ -97,10 +99,45 @@ export function useGrowState(plan: GrowPlan | null) {
             const startNw = idx === 0 ? baseline : projection.months[idx - 1].targetNetWorth;
             plannedToday = startNw + (m.targetNetWorth - startNw) * (new Date().getDate() / monthRange(m.key).days);
         }
-        return { projection, results, currentIndex, currentNetWorth, baseline, plannedToday, aheadBy: currentNetWorth - plannedToday, finished: idx >= results.length, history };
+        return { projection, results, currentIndex, currentNetWorth, baseline, plannedToday, aheadBy: currentNetWorth - plannedToday, finished: idx >= results.length, history, monthToDate: actuals[monthKeyOf(new Date())] ?? null };
     }, [plan, query.data]);
 
     return { state, isLoading: query.isPending && query.isFetching && !!plan && elapsed.length > 0, isError: query.isError && !query.data, isFetching: query.isFetching, refetch: query.refetch };
+}
+
+/**
+ * Which of the savings and investing rows should offer "Start": the ones nothing has gone into this month.
+ * `monthKey` is the card they belong on; call `leaving` when one is followed, so the figures are read again on return.
+ */
+export function useGrowStart(plan: GrowPlan | null, monthToDate: GrowMonthActuals | null) {
+    const { organizationId } = useAuth();
+    const queryClient = useQueryClient();
+    const thisMonth = monthKeyOf(new Date());
+    const monthKey = plan ? growStartMonthKey(plan) : null;
+    // Price movements only matter where the investment accounts moved at all, so most people make no extra request.
+    const needsGains = !!monthKey && !!monthToDate?.moved && Math.round(monthToDate.moved.investment) !== 0;
+
+    const gains = useQuery({
+        queryKey: ['grow-gains', organizationId, thisMonth],
+        enabled: needsGains,
+        staleTime: 60_000,
+        retry: false,
+        queryFn: () => growService.marketGains(thisMonth),
+    });
+    // Until the gains are known the investing button waits; if they can't be read, the account movement stands as it is.
+    const marketGains = !needsGains ? 0 : gains.data ?? (gains.isError ? 0 : undefined);
+
+    const leaving = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: ['grow-actuals'], refetchType: 'none' });
+        void queryClient.invalidateQueries({ queryKey: ['grow-gains'], refetchType: 'none' });
+    }, [queryClient]);
+
+    return {
+        monthKey,
+        savings: !!monthKey && growNeedsStart('savings', monthToDate),
+        investment: !!monthKey && marketGains !== undefined && growNeedsStart('investment', monthToDate, marketGains),
+        leaving,
+    };
 }
 
 // ── "Something new": the blue dot on the Grow tab ──────────────────────────

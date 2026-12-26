@@ -364,10 +364,11 @@ export {
     GROW_FREQUENCIES, GROW_FREQUENCY_LABEL, GROW_FREQUENCY_UNIT, GROW_TARGET_KEYS,
     monthKeyOf, parseMonthKey, addMonths, monthsBetween, monthRange, monthName, monthLabelWithYear,
     amountForMonth, monthlyEquivalent, planLength, GROW_HISTORY_MONTHS, growHistoryKeys, trimGrowHistory, projectGrowPlan, gradeMonth, summariseGrowMonth, growChangeSince, sanitizeGrowPlan,
+    isGrowStartKey, growStartMonthKey, growNeedsStart,
 } from './grow';
 export type {
     GrowFrequency, GrowTargetKey, GrowTarget, GrowPlan, GrowMonthPlan, GrowProjection,
-    GrowMonthActuals, GrowTargetStatus, GrowMonthStatus, GrowMonthResult, GrowLedgerRow, GrowHistoryMonth,
+    GrowMonthActuals, GrowTargetStatus, GrowMonthStatus, GrowMonthResult, GrowLedgerRow, GrowHistoryMonth, GrowStartKey,
 } from './grow';
 
 // Starter listings by type of business (onboarding and Products & Services).

@@ -217,6 +217,11 @@ export interface GrowMonthActuals {
     investment: number;
     /** Net worth at the end of the month (or today, for the current month). */
     netWorth: number;
+    /**
+     * How much the savings and investment accounts moved in the month, before clamping at zero. Only present when the
+     * month before was read too, so "nothing put in" is never guessed from missing figures.
+     */
+    moved?: { savings: number; investment: number };
 }
 
 export type GrowTargetStatus = 'met' | 'pending' | 'missed';
@@ -314,14 +319,42 @@ export function summariseGrowMonth(rows: GrowLedgerRow[], previousRows: GrowLedg
 
     const assets = sum(rows, (r) => r.type === 'ASSET');
     const liabilities = sum(rows, (r) => r.type === 'LIABILITY');
+    const saved = savingsExp + assetDelta(isSavings);
+    const invested = investExp + assetDelta(isInvestment);
 
     return {
         income,
         expense: Math.max(0, expense),
-        savings: Math.max(0, savingsExp + assetDelta(isSavings)),
-        investment: Math.max(0, investExp + assetDelta(isInvestment)),
+        savings: Math.max(0, saved),
+        investment: Math.max(0, invested),
         netWorth: assets - liabilities,
+        ...(previousRows ? { moved: { savings: saved, investment: invested } } : {}),
     };
+}
+
+// ── "Start" on the savings and investing rows ───────────────────────────────
+
+export type GrowStartKey = 'savings' | 'investment';
+export const isGrowStartKey = (k: GrowTargetKey): k is GrowStartKey => k === 'savings' || k === 'investment';
+
+/**
+ * The month card that carries the Start buttons: this month while the plan is running, or the first month of a plan
+ * that begins later (saving can start today either way). Null once the plan is over.
+ */
+export function growStartMonthKey(plan: Pick<GrowPlan, 'startMonth' | 'goalMonth'>, today: Date = new Date()): string | null {
+    const thisMonth = monthKeyOf(today);
+    if (monthsBetween(thisMonth, plan.goalMonth) < 0) return null;
+    return monthsBetween(plan.startMonth, thisMonth) < 0 ? plan.startMonth : thisMonth;
+}
+
+/**
+ * Has nothing been put into savings (or investing) this calendar month? `marketGains` is what price movements and returns
+ * added to the investment accounts, which is not money the person put in. Unknown figures answer false.
+ */
+export function growNeedsStart(key: GrowStartKey, thisMonth: GrowMonthActuals | null | undefined, marketGains = 0): boolean {
+    if (!thisMonth?.moved) return false;
+    const putIn = thisMonth.moved[key] - (key === 'investment' ? marketGains : 0);
+    return Math.round(putIn) <= 0;
 }
 
 // ── What moved ──────────────────────────────────────────────────────────────
@@ -336,7 +369,7 @@ export function growChangeSince(now: GrowMonthActuals, thenRows: GrowLedgerRow[]
     const then = thenRows
         ? summariseGrowMonth(thenRows, previousRows)
         : { income: 0, expense: 0, savings: 0, investment: 0, netWorth: summariseGrowMonth(previousRows, null).netWorth };
-    const diff = (k: keyof GrowMonthActuals) => Math.round((now[k] - then[k]) * 100) / 100;
+    const diff = (k: Exclude<keyof GrowMonthActuals, 'moved'>) => Math.round((now[k] - then[k]) * 100) / 100;
     return { income: diff('income'), expense: diff('expense'), savings: diff('savings'), investment: diff('investment'), netWorth: diff('netWorth') };
 }
 

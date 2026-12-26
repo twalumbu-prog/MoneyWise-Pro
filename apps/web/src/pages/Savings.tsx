@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Gift, PiggyBank, Plus, Share2, Users, ArrowUpFromLine } from 'lucide-react';
 import { formatKwacha, savingsService } from 'core';
@@ -22,7 +22,9 @@ const TABS: { id: Tab; label: string; card: string; section: string; empty: stri
  */
 export const Savings: React.FC = () => {
     const navigate = useNavigate();
-    const [tab, setTab] = useState<Tab>('WISHLIST');
+    // `/savings?tab=GOAL` (or GROUP) opens on that tab, as the phone app does.
+    const [searchParams] = useSearchParams();
+    const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === searchParams.get('tab')?.toUpperCase())?.id ?? 'WISHLIST');
     const [createOpen, setCreateOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);
     const [addFor, setAddFor] = useState<SavingsItem | null>(null);

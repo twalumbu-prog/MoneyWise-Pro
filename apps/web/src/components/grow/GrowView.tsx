@@ -1,13 +1,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { animate } from 'framer-motion';
 import { Check, ChevronLeft, ChevronRight, Clock3, Smartphone, TrendingDown, TrendingUp, X, CalendarClock } from 'lucide-react';
-import { GROW_TARGET_KEYS, monthKeyOf, monthLabelWithYear, monthName, monthsBetween } from 'core';
-import type { GrowMonthActuals, GrowMonthResult, GrowMonthStatus, GrowTargetStatus } from 'core';
-import { useGrowPlan, useGrowState, growMoved } from '../../hooks/useGrow';
+import { GROW_TARGET_KEYS, isGrowStartKey, monthKeyOf, monthLabelWithYear, monthName, monthsBetween } from 'core';
+import type { GrowMonthActuals, GrowMonthResult, GrowMonthStatus, GrowStartKey, GrowTargetStatus } from 'core';
+import { useGrowPlan, useGrowState, useGrowStart, growMoved } from '../../hooks/useGrow';
 import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { GrowChart } from './GrowChart';
 import { GROW_COLORS, MONTH_STATUS_META, TARGET_META, formatK } from './growUi';
 
+
+/** Where the Start buttons lead. */
+const START_ROUTES: Record<GrowStartKey, string> = { savings: '/savings?tab=GOAL', investment: '/invest' };
 
 /** A figure that counts up from where it stood on the last visit (and is plain text if it hasn't moved). */
 const Amount: React.FC<{ value: number; from?: number; className?: string }> = ({ value, from, className }) => {
@@ -46,6 +50,8 @@ export const GrowView: React.FC<{ before?: GrowMonthActuals | null }> = ({ befor
     const { isPersonal } = usePersonalAccount();
     const { plan, isLoading: planLoading } = useGrowPlan();
     const { state, isLoading, isError, isFetching, refetch } = useGrowState(plan);
+    const start = useGrowStart(plan, state?.monthToDate ?? null);
+    const navigate = useNavigate();
     const [selected, setSelected] = useState<number | null>(null);
     const sel = selected ?? state?.currentIndex ?? 0;
 
@@ -172,11 +178,19 @@ export const GrowView: React.FC<{ before?: GrowMonthActuals | null }> = ({ befor
                         {GROW_TARGET_KEYS.map((k, i) => {
                             const actual = r.actuals?.[k];
                             const status = r.targetStatus[k];
+                            const canStart = r.plan.key === start.monthKey && isGrowStartKey(k) && start[k];
                             return (
                                 <div key={k} className={`flex h-[34px] items-center gap-2 ${i > 0 ? 'border-t border-[#F1F1F3]' : ''}`}>
                                     <span className="w-6 text-center text-[18px]">{labels[k].emoji}</span>
                                     <span className="flex-1 text-[12.5px] text-gray-900">{isPersonal || k !== 'income' ? labels[k].short : 'Sales'}</span>
-                                    <span className={`flex items-center rounded-full px-1.5 py-0.5 ${status === 'missed' ? 'bg-[#FEF2F2]' : ''}`}>
+                                    {canStart && isGrowStartKey(k) && (
+                                        <button type="button" aria-label={k === 'savings' ? 'Start saving' : 'Start investing'}
+                                            onClick={() => { start.leaving(); navigate(START_ROUTES[k]); }}
+                                            className="inline-flex h-[22px] items-center gap-0.5 rounded-full bg-[#18181B] pl-2.5 pr-1.5 text-[11px] font-bold text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006AFF]">
+                                            Start<ChevronRight size={11} strokeWidth={3} />
+                                        </button>
+                                    )}
+                                    <span className={`flex items-center whitespace-nowrap rounded-full px-1.5 py-0.5 ${status === 'missed' ? 'bg-[#FEF2F2]' : ''}`}>
                                         <span className="text-xs font-bold text-gray-900">{actual == null ? '—' : <Amount value={actual} from={monthFrom?.[k]} />}</span>
                                         <span className="text-[10px] text-gray-500"> / {formatK(r.plan.targets[k])}</span>
                                     </span>
