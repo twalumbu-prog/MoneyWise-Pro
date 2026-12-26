@@ -59,6 +59,8 @@ export async function listProducts(category?: string) {
         try { const x = await axios.get(`${BASE}/bills/products/${id}`, { headers: headers(), timeout: 15000, validateStatus: () => true }); return x.status === 200 ? x.data?.data : null; } catch { return null; }
     }));
     for (const e of extras) if (e?.id) all.push(e);
+    // ZESCO electricity is not a listed product: Lenco takes it as type "electricity" with no product id (seen in the dashboard's own call).
+    if (!all.some((p) => p.category === 'electricity')) all.push({ id: 'electricity', name: 'ZESCO Electricity', category: 'electricity', provider: 'ZESCO', type: 'electricity', amount: { type: 'variable', value: null }, requiresResolution: true });
     return all.filter((p) => !category || p.category === category).map((p) => ({ id: String(p.id), name: p.name, category: p.category, provider: p.provider, type: p.type, amountType: p.amount?.type, amount: p.amount?.value ? Number(p.amount.value) : null, needsLookup: !!p.requiresResolution }));
 }
 
@@ -66,14 +68,19 @@ export async function listProducts(category?: string) {
  * Account lookup for products with needsLookup (data bundles, water). The request shape is accepted by Lenco (a wrong number gets "Select a valid
  * account", not "Invalid Params"), but it has only been tried with made-up numbers, so the success response is UNVERIFIED and returned as Lenco sent it.
  */
-export async function lookup(p: { productId: string; accountNumber: string }) {
+export async function lookup(p: { productId: string; accountNumber: string; amount?: number }) {
     assertReady();
     const product = (await listProducts()).find((x) => x.id === String(p.productId));
     if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
     const acct = String(p.accountNumber ?? '').trim();
     if (!acct) throw new BillError('Enter the account or phone number.');
     // The debit account id has to be sent too: without it Lenco answers "Select a valid account" for every number (found Dec 2026 by comparing with the dashboard's own call).
-    const body = { productId: product.id, accountId: accountId(), accountNumber: acct, type: product.type, provider: product.provider };
+    let body: any = { productId: product.id, accountId: accountId(), accountNumber: acct, type: product.type, provider: product.provider };
+    if (product.category === 'electricity') {
+        const amt = Number(p.amount);
+        if (!Number.isFinite(amt) || amt < 1) throw new BillError('Enter the amount first. ZESCO checks the meter against it.');
+        body = { type: 'electricity', accountId: accountId(), accountNumber: acct, amount: amt };
+    }
     const r = await axios.post(`${BASE}/bills/resolve`, body, { headers: headers(), timeout: 25000, validateStatus: () => true });
     if (r.status >= 200 && r.status < 300) return r.data?.data ?? r.data;
     throw new BillError(r.data?.message || 'Lenco couldn’t find that account.', r.status >= 500 ? 502 : 400, 'LOOKUP');
@@ -90,16 +97,22 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
 
     const product = (await listProducts()).find((x) => x.id === String(p.productId));
     if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
-    if (!['airtime', 'data', 'water', 'tv'].includes(product.category)) throw new BillError('That kind of bill can’t be bought here yet.', 400, 'UNSUPPORTED');
+    if (!['airtime', 'data', 'water', 'tv', 'electricity'].includes(product.category)) throw new BillError('That kind of bill can’t be bought here yet.', 400, 'UNSUPPORTED');
     const amount = product.amountType === 'fixed' ? Number(product.amount) : Number(p.amount);
     if (!Number.isFinite(amount) || amount < 1) throw new BillError('Enter an amount of at least K1.');
     if (amount > MAX_AMOUNT()) throw new BillError(`The limit per purchase is K${MAX_AMOUNT()}.`, 400, 'LIMIT');
     // Airtime and data go to a phone number; water and TV go to the customer's account / smartcard number.
     const rawAccount = String(p.accountNumber ?? p.phone ?? '').trim();
-    const phone = ['water', 'tv'].includes(product.category) ? rawAccount.replace(/\s+/g, '') : toLocalPhone(rawAccount);
+    const phone = ['water', 'tv', 'electricity'].includes(product.category) ? rawAccount.replace(/\s+/g, '') : toLocalPhone(rawAccount);
     if (!phone) throw new BillError('Enter the account number.');
     // Products that need a lookup are checked first, here on the server, so nothing is charged for an account Lenco can't find.
-    if (product.needsLookup) await lookup({ productId: product.id, accountNumber: phone });
+    // Electricity: the meter check gives a one-time resolution that the payment has to quote. It is made here, right before paying.
+    let resolutionId: string | undefined;
+    if (product.category === 'electricity') {
+        const rz = await lookup({ productId: product.id, accountNumber: phone, amount });
+        if (!rz?.id || rz.status !== 'ready-for-payment') throw new BillError('Lenco couldn’t prepare that purchase for this meter.', 400, 'LOOKUP');
+        resolutionId = rz.id;
+    } else if (product.needsLookup) await lookup({ productId: product.id, accountNumber: phone });
 
     const id = randomUUID();
     const reference = `mw-bill-${id.slice(0, 18)}`;
@@ -110,7 +123,7 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
         throw new BillError('Couldn’t record the request. Nothing was sent.', 500, 'DB');
     }
     try {
-        const body = { productId: product.id, accountId: accountId(), amount, type: product.type, provider: product.provider, reference, accountNumber: phone };
+        const body: any = resolutionId ? { type: 'electricity', accountId: accountId(), amount, reference, accountNumber: phone, resolutionId } : { productId: product.id, accountId: accountId(), amount, type: product.type, provider: product.provider, reference, accountNumber: phone };
         const r = await axios.post(`${BASE}/bills`, body, { headers: headers(), timeout: 45000, validateStatus: () => true });
         if (r.status >= 200 && r.status < 300 && r.data?.data) {
             const d = r.data.data;

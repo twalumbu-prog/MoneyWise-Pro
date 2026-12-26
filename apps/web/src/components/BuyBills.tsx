@@ -3,15 +3,17 @@ import { AlertCircle, CheckCircle, Loader2, Smartphone } from 'lucide-react';
 import { billsService } from 'core';
 import type { BillPayment, BillProduct, BillsStatus } from 'core';
 
+const tokenText = (r: any): string => { const t = r?.last_response?.providerData?.tokens?.[0]; return t?.code ? ` Token: ${String(t.code).replace(/(\d{4})(?=\d)/g, '$1 ')} (${t.units} units)` : ''; };
 const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-type Category = 'airtime' | 'data' | 'water' | 'tv';
+type Category = 'airtime' | 'data' | 'water' | 'tv' | 'electricity';
 const CATEGORIES: { value: Category; label: string; account: string; hint: string }[] = [
     { value: 'airtime', label: 'Airtime', account: 'Phone number', hint: '097XXXXXXX' },
     { value: 'data', label: 'Data', account: 'Phone number', hint: '096XXXXXXX' },
     { value: 'water', label: 'Water', account: 'Account number', hint: 'Water account number' },
+    { value: 'electricity', label: 'Electricity', account: 'Meter number', hint: 'ZESCO meter number' },
     { value: 'tv', label: 'TV', account: 'Smartcard number', hint: 'Smartcard / account number' },
 ];
-const describe = (a: any): string => (typeof a === 'string' ? a : a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
+const describe = (a: any): string => (typeof a === 'string' ? a : a?.providerData?.customerName || a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
 const COMING_SOON = (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-[rgba(116,119,117,0.22)] py-16 text-center">
         <AlertCircle size={28} className="text-[#9AA0A6]" />
@@ -59,7 +61,7 @@ const BuyBills: React.FC = () => {
     const total = fixed ? product?.amount ?? 0 : Number(amount);
     const max = status && status !== 'none' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
-    const validAccount = (category === 'water' || category === 'tv') ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
+    const validAccount = category !== 'airtime' && category !== 'data' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canReview = !!product && validAccount && total >= 1 && total <= max && (!needsCheck || looked !== null);
     const cat = CATEGORIES.find((c) => c.value === category)!;
 
@@ -69,7 +71,7 @@ const BuyBills: React.FC = () => {
     const check = async () => {
         if (!product) return;
         setChecking(true); setError(null); setLooked(null);
-        try { setLooked(describe(await billsService.lookup({ productId: product.id, accountNumber: phone }))); }
+        try { setLooked(describe(await billsService.lookup({ productId: product.id, accountNumber: phone, amount: total > 0 ? total : undefined }))); }
         catch (e: any) { setError(e?.message ?? 'Couldn’t find that account.'); }
         finally { setChecking(false); }
     };
@@ -101,7 +103,7 @@ const BuyBills: React.FC = () => {
                             <button key={c.value} type="button" onClick={() => setCategory(c.value)} className={`flex-1 rounded-full border py-2 text-sm ${category === c.value ? 'border-[#0B57D0] bg-[#D3E3FD] font-bold text-[#041E49]' : 'border-[#C4C7C5] text-[#5F6368]'}`}>{c.label}</button>
                         ))}
                     </div>
-                    <label className="block text-sm font-medium text-[#3C4043]">{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : 'Network'}
+                    <label className="block text-sm font-medium text-[#3C4043]">{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : category === 'electricity' ? 'Utility' : 'Network'}
                         <select className={field} value={provider} onChange={(e) => { setProvider(e.target.value); setProductId(''); setLooked(null); setConfirming(false); setResult(null); }}>
                             <option value="">Choose…</option>{providers.map((p) => <option key={p}>{p}</option>)}
                         </select>
@@ -119,13 +121,13 @@ const BuyBills: React.FC = () => {
                     </label>
                     {needsCheck && (
                         <div className="space-y-2">
-                            <button type="button" disabled={!validAccount || checking} onClick={check} className="w-full rounded-full border border-[#0B57D0] py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-40">{checking ? 'Checking…' : 'Check account'}</button>
+                            <button type="button" disabled={!validAccount || checking || (category === 'electricity' && !(total >= 1))} onClick={check} className="w-full rounded-full border border-[#0B57D0] py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-40">{checking ? 'Checking…' : 'Check account'}</button>
                             {looked !== null && <p className="flex items-center gap-2 text-sm text-[#146C2E]"><CheckCircle size={16} />{looked}</p>}
                         </div>
                     )}
                     {product && !fixed && (
                         <label className="block text-sm font-medium text-[#3C4043]">Amount (K)
-                            <input className={field} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirming(false); }} />
+                            <input className={field} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); if (category === 'electricity') setLooked(null); setConfirming(false); }} />
                         </label>
                     )}
                     {!confirming ? (
@@ -143,7 +145,7 @@ const BuyBills: React.FC = () => {
                     {result && (
                         <p className={`flex items-center gap-2 text-sm ${result.status === 'SUCCESSFUL' ? 'text-[#146C2E]' : 'text-[#B06000]'}`}>
                             {result.status === 'SUCCESSFUL' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-                            {result.status === 'SUCCESSFUL' ? `Sent K${result.amount} to ${result.account_number}.` : `${result.status}${result.failed_reason ? `: ${result.failed_reason}` : ''}`}
+                            {result.status === 'SUCCESSFUL' ? `Sent K${result.amount} to ${result.account_number}.${tokenText(result)}` : `${result.status}${result.failed_reason ? `: ${result.failed_reason}` : ''}`}
                         </p>
                     )}
                 </div>

@@ -5,14 +5,16 @@ import { billsService } from 'core';
 import type { BillPayment, BillProduct, BillsStatus } from 'core';
 import { colors, fonts, radius } from '../../theme/tokens';
 
-type Category = 'airtime' | 'data' | 'water' | 'tv';
+type Category = 'airtime' | 'data' | 'water' | 'tv' | 'electricity';
 const CATEGORIES: { value: Category; label: string; account: string; hint: string }[] = [
     { value: 'airtime', label: 'Airtime', account: 'Phone number', hint: '097XXXXXXX' },
     { value: 'data', label: 'Data', account: 'Phone number', hint: '096XXXXXXX' },
     { value: 'water', label: 'Water', account: 'Account number', hint: 'Water account number' },
+    { value: 'electricity', label: 'Electricity', account: 'Meter number', hint: 'ZESCO meter number' },
     { value: 'tv', label: 'TV', account: 'Smartcard number', hint: 'Smartcard / account number' },
 ];
-const describe = (a: any): string => (typeof a === 'string' ? a : a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
+const describe = (a: any): string => (typeof a === 'string' ? a : a?.providerData?.customerName || a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
+const tokenText = (r: any): string => { const t = r?.last_response?.providerData?.tokens?.[0]; return t?.code ? ` Token: ${String(t.code).replace(/(\d{4})(?=\d)/g, '$1 ')} (${t.units} units)` : ''; };
 const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 /** The Buy tab: bill payments (airtime for now). Shows "coming soon" unless the API says this workspace has it. */
@@ -54,7 +56,7 @@ export function BuyBills() {
     const total = fixed ? product?.amount ?? 0 : Number(amount);
     const max = status && status !== 'none' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
-    const validAccount = (category === 'water' || category === 'tv') ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
+    const validAccount = category !== 'airtime' && category !== 'data' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canReview = !!product && validAccount && total >= 1 && total <= max && (!needsCheck || looked !== null);
     const cat = CATEGORIES.find((c) => c.value === category)!;
 
@@ -72,7 +74,7 @@ export function BuyBills() {
     const check = async () => {
         if (!product) return;
         setChecking(true); setError(null); setLooked(null);
-        try { setLooked(describe(await billsService.lookup({ productId: product.id, accountNumber: phone }))); }
+        try { setLooked(describe(await billsService.lookup({ productId: product.id, accountNumber: phone, amount: total > 0 ? total : undefined }))); }
         catch (e: any) { setError(e?.message ?? 'Couldn’t find that account.'); }
         finally { setChecking(false); }
     };
@@ -106,7 +108,7 @@ export function BuyBills() {
             {status.canBuy && (
                 <View style={{ gap: 14 }}>
                     <View style={s.chips}>{CATEGORIES.map((c) => chip(c.label, c.value === category, () => setCategory(c.value)))}</View>
-                    <Text style={s.label}>{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : 'Network'}</Text>
+                    <Text style={s.label}>{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : category === 'electricity' ? 'Utility' : 'Network'}</Text>
                     <View style={s.chips}>{providers.map((p) => chip(p, p === provider, () => { setProvider(p); setProductId(''); setLooked(null); setResult(null); }))}</View>
                     {!!provider && <>
                         <Text style={s.label}>Product</Text>
@@ -115,14 +117,14 @@ export function BuyBills() {
                     <Text style={s.label}>{cat.account}</Text>
                     <TextInput style={s.input} keyboardType={category === 'airtime' || category === 'data' ? 'phone-pad' : 'default'} placeholder={cat.hint} placeholderTextColor={colors.borderStrong} value={phone} onChangeText={(t) => { setPhone(t); setLooked(null); }} />
                     {needsCheck && <>
-                        <Pressable disabled={!validAccount || checking} onPress={check} style={[s.outline, (!validAccount || checking) && { opacity: 0.4 }]}>
+                        <Pressable disabled={!validAccount || checking || (category === 'electricity' && !(total >= 1))} onPress={check} style={[s.outline, (!validAccount || checking || (category === 'electricity' && !(total >= 1))) && { opacity: 0.4 }]}>
                             {checking ? <ActivityIndicator color="#0B57D0" /> : <Text style={s.outlineText}>Check account</Text>}
                         </Pressable>
                         {looked !== null && <View style={s.row}><CheckCircle size={16} color="#146C2E" /><Text style={{ fontFamily: fonts.bodyMedium, fontSize: 13, color: '#146C2E', flex: 1 }}>{looked}</Text></View>}
                     </>}
                     {!!product && !fixed && <>
                         <Text style={s.label}>Amount (K)</Text>
-                        <TextInput style={s.input} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+                        <TextInput style={s.input} keyboardType="decimal-pad" value={amount} onChangeText={(t) => { setAmount(t); if (category === 'electricity') setLooked(null); }} />
                     </>}
                     <Pressable disabled={!canReview || busy} onPress={review} style={[s.cta, (!canReview || busy) && { opacity: 0.4 }]}>
                         {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.ctaText}>Review</Text>}
@@ -132,7 +134,7 @@ export function BuyBills() {
                         <View style={s.row}>
                             {result.status === 'SUCCESSFUL' ? <CheckCircle size={16} color="#146C2E" /> : <AlertCircle size={16} color="#B06000" />}
                             <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 13, color: result.status === 'SUCCESSFUL' ? '#146C2E' : '#B06000', flex: 1 }}>
-                                {result.status === 'SUCCESSFUL' ? `Sent K${result.amount} to ${result.account_number}.` : `${result.status}${result.failed_reason ? `: ${result.failed_reason}` : ''}`}
+                                {result.status === 'SUCCESSFUL' ? `Sent K${result.amount} to ${result.account_number}.${tokenText(result)}` : `${result.status}${result.failed_reason ? `: ${result.failed_reason}` : ''}`}
                             </Text>
                         </View>
                     )}
