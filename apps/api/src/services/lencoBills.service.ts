@@ -71,7 +71,7 @@ export async function lookup(p: { productId: string; accountNumber: string }) {
 
 const mapStatus = (s?: string) => (s === 'successful' ? 'SUCCESSFUL' : s === 'failed' ? 'FAILED' : 'PENDING');
 
-export async function buy(p: { adminId: string; organizationId?: string | null; productId: string; phone: string; amount?: number; idempotencyKey: string }) {
+export async function buy(p: { adminId: string; organizationId?: string | null; productId: string; phone?: string; accountNumber?: string; amount?: number; idempotencyKey: string }) {
     assertReady();
     const idem = String(p.idempotencyKey || '').trim();
     if (idem.length < 8) throw new BillError('This needs an idempotency key (at least 8 characters) so a retry can’t pay twice.');
@@ -80,12 +80,16 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
 
     const product = (await listProducts()).find((x) => x.id === String(p.productId));
     if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
-    if (product.category !== 'airtime') throw new BillError('Only airtime can be bought here so far.', 400, 'UNSUPPORTED');
-    if (product.needsLookup) throw new BillError('That product needs an account lookup first, which isn’t built yet.', 400, 'UNSUPPORTED');
+    if (!['airtime', 'data', 'water'].includes(product.category)) throw new BillError('That kind of bill can’t be bought here yet.', 400, 'UNSUPPORTED');
     const amount = product.amountType === 'fixed' ? Number(product.amount) : Number(p.amount);
     if (!Number.isFinite(amount) || amount < 1) throw new BillError('Enter an amount of at least K1.');
     if (amount > MAX_AMOUNT()) throw new BillError(`The limit per purchase is K${MAX_AMOUNT()}.`, 400, 'LIMIT');
-    const phone = toLocalPhone(p.phone);
+    // Airtime and data go to a phone number; water goes to the customer's water account number.
+    const rawAccount = String(p.accountNumber ?? p.phone ?? '').trim();
+    const phone = product.category === 'water' ? rawAccount.replace(/\s+/g, '') : toLocalPhone(rawAccount);
+    if (!phone) throw new BillError('Enter the account number.');
+    // Products that need a lookup are checked first, here on the server, so nothing is charged for an account Lenco can't find.
+    if (product.needsLookup) await lookup({ productId: product.id, accountNumber: phone });
 
     const id = randomUUID();
     const reference = `mw-bill-${id.slice(0, 18)}`;

@@ -25,10 +25,14 @@ const wrap = (what: string, fn: (req: any) => Promise<unknown>, status = 200) =>
 
 // Cheap check the app uses to decide whether to show the form or "coming soon". Never errors for an ordinary workspace.
 router.get('/status', (req: any, res) => res.json({ available: bills.billsEnabled() && bills.orgAllowed(req.user?.organization_id) && bills.setup().ready, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount }));
-router.get('/products', guard(false), wrap('load the products', async () => ({ products: await bills.listProducts('airtime') })));
+router.get('/products', guard(false), wrap('load the products', async (req) => {
+    const c = String(req.query.category || 'airtime');
+    return { products: await bills.listProducts(['airtime', 'data', 'water'].includes(c) ? c : 'airtime') };
+}));
+router.post('/lookup', guard(false), wrap('look up the account', async (req) => ({ account: await bills.lookup({ productId: String(req.body?.productId ?? ''), accountNumber: req.body?.accountNumber }) })));
 router.get('/history', guard(false), wrap('load the history', async (req) => ({ payments: await bills.list(30, req.user.organization_id) })));
-router.post('/pay', guard(true), wrap('buy the airtime', async (req) => ({
-    payment: await bills.buy({ adminId: String(req.user.id), organizationId: req.user.organization_id, productId: String(req.body?.productId ?? ''), phone: req.body?.phone, amount: req.body?.amount === undefined ? undefined : Number(req.body.amount), idempotencyKey: req.body?.idempotencyKey }),
+router.post('/pay', guard(true), wrap('make the payment', async (req) => ({
+    payment: await bills.buy({ adminId: String(req.user.id), organizationId: req.user.organization_id, productId: String(req.body?.productId ?? ''), phone: req.body?.phone, accountNumber: req.body?.accountNumber, amount: req.body?.amount === undefined ? undefined : Number(req.body.amount), idempotencyKey: req.body?.idempotencyKey }),
 }), 201));
 
 export default router;

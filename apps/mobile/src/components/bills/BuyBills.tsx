@@ -5,6 +5,13 @@ import { billsService } from 'core';
 import type { BillPayment, BillProduct, BillsStatus } from 'core';
 import { colors, fonts, radius } from '../../theme/tokens';
 
+type Category = 'airtime' | 'data' | 'water';
+const CATEGORIES: { value: Category; label: string; account: string; hint: string }[] = [
+    { value: 'airtime', label: 'Airtime', account: 'Phone number', hint: '097XXXXXXX' },
+    { value: 'data', label: 'Data', account: 'Phone number', hint: '096XXXXXXX' },
+    { value: 'water', label: 'Water', account: 'Account number', hint: 'Water account number' },
+];
+const describe = (a: any): string => (typeof a === 'string' ? a : a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
 const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 /** The Buy tab: bill payments (airtime for now). Shows "coming soon" unless the API says this workspace has it. */
@@ -12,6 +19,9 @@ export function BuyBills() {
     const [status, setStatus] = useState<BillsStatus | null | 'none'>(null);
     const [products, setProducts] = useState<BillProduct[]>([]);
     const [history, setHistory] = useState<BillPayment[]>([]);
+    const [category, setCategory] = useState<Category>('airtime');
+    const [looked, setLooked] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
     const [provider, setProvider] = useState('');
     const [productId, setProductId] = useState('');
     const [phone, setPhone] = useState('');
@@ -26,10 +36,15 @@ export function BuyBills() {
         billsService.status().then(async (s) => {
             if (!s.available) return setStatus('none');
             setStatus(s);
-            setProducts(await billsService.products());
             loadHistory();
         }).catch(() => setStatus('none'));
     }, []);
+    const ready = status !== null && status !== 'none';
+    useEffect(() => {
+        if (!ready) return;
+        setProducts([]); setProvider(''); setProductId(''); setLooked(null); setResult(null); setError(null);
+        billsService.products(category).then(setProducts).catch((e: any) => setError(e?.message ?? 'Could not load the products.'));
+    }, [category, ready]);
 
     const providers = useMemo(() => [...new Set(products.map((p) => p.provider))].sort(), [products]);
     const choices = useMemo(() => products.filter((p) => p.provider === provider), [products, provider]);
@@ -37,7 +52,10 @@ export function BuyBills() {
     const fixed = product?.amountType === 'fixed';
     const total = fixed ? product?.amount ?? 0 : Number(amount);
     const max = status && status !== 'none' ? status.maxAmount : 0;
-    const canReview = !!product && /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, '')) && total >= 1 && total <= max;
+    const needsCheck = !!product?.needsLookup;
+    const validAccount = category === 'water' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
+    const canReview = !!product && validAccount && total >= 1 && total <= max && (!needsCheck || looked !== null);
+    const cat = CATEGORIES.find((c) => c.value === category)!;
 
     if (status === null) return <ActivityIndicator style={{ marginTop: 60 }} color={colors.textFaint} />;
     if (status === 'none') {
@@ -50,11 +68,18 @@ export function BuyBills() {
         );
     }
 
+    const check = async () => {
+        if (!product) return;
+        setChecking(true); setError(null); setLooked(null);
+        try { setLooked(describe(await billsService.lookup({ productId: product.id, accountNumber: phone }))); }
+        catch (e: any) { setError(e?.message ?? 'Couldn’t find that account.'); }
+        finally { setChecking(false); }
+    };
     const pay = async () => {
         if (!product) return;
         setBusy(true); setError(null);
         try {
-            const p = await billsService.pay({ productId: product.id, phone, amount: fixed ? undefined : total, idempotencyKey: idemKey });
+            const p = await billsService.pay({ productId: product.id, accountNumber: phone, amount: fixed ? undefined : total, idempotencyKey: idemKey });
             setResult(p); setIdemKey(newKey()); loadHistory();
         } catch (e: any) {
             // A timeout isn't a failure: the same key is kept so trying again can never pay twice, but look at the list first.
@@ -64,7 +89,7 @@ export function BuyBills() {
     };
     const review = () => {
         setError(null); setResult(null);
-        Alert.alert('Confirm', `Pay K${total} of ${product?.name} to ${phone}?`, [{ text: 'Cancel', style: 'cancel' }, { text: `Pay K${total}`, onPress: pay }]);
+        Alert.alert('Confirm', `Pay K${total} of ${product?.name} for ${phone}${looked ? ` (${looked})` : ''}?`, [{ text: 'Cancel', style: 'cancel' }, { text: `Pay K${total}`, onPress: pay }]);
     };
 
     const chip = (label: string, on: boolean, onPress: () => void) => (
@@ -74,19 +99,26 @@ export function BuyBills() {
         <View style={{ gap: 18 }}>
             <View>
                 <Text style={s.h}>Bill payments</Text>
-                <Text style={s.sub}>Buy airtime. Limit K{max} per purchase.</Text>
+                <Text style={s.sub}>Airtime, data and water. Limit K{max} per purchase.</Text>
             </View>
             {!status.canBuy && <Text style={s.note}>Only a workspace admin can buy bills. You can see the history.</Text>}
             {status.canBuy && (
                 <View style={{ gap: 14 }}>
-                    <Text style={s.label}>Network</Text>
-                    <View style={s.chips}>{providers.map((p) => chip(p, p === provider, () => { setProvider(p); setProductId(''); setResult(null); }))}</View>
+                    <View style={s.chips}>{CATEGORIES.map((c) => chip(c.label, c.value === category, () => setCategory(c.value)))}</View>
+                    <Text style={s.label}>{category === 'water' ? 'Water company' : 'Network'}</Text>
+                    <View style={s.chips}>{providers.map((p) => chip(p, p === provider, () => { setProvider(p); setProductId(''); setLooked(null); setResult(null); }))}</View>
                     {!!provider && <>
                         <Text style={s.label}>Product</Text>
-                        <View style={s.chips}>{choices.map((p) => chip(`${p.name.replace(p.provider, '').trim() || p.name}${p.amountType === 'fixed' ? ` · K${p.amount}` : ''}`, p.id === productId, () => setProductId(p.id)))}</View>
+                        <View style={s.chips}>{choices.map((p) => chip(`${p.name.replace(p.provider, '').trim() || p.name}${p.amountType === 'fixed' ? ` · K${p.amount}` : ''}`, p.id === productId, () => { setProductId(p.id); setLooked(null); }))}</View>
                     </>}
-                    <Text style={s.label}>Phone number</Text>
-                    <TextInput style={s.input} keyboardType="phone-pad" placeholder="097XXXXXXX" placeholderTextColor={colors.borderStrong} value={phone} onChangeText={setPhone} />
+                    <Text style={s.label}>{cat.account}</Text>
+                    <TextInput style={s.input} keyboardType={category === 'water' ? 'default' : 'phone-pad'} placeholder={cat.hint} placeholderTextColor={colors.borderStrong} value={phone} onChangeText={(t) => { setPhone(t); setLooked(null); }} />
+                    {needsCheck && <>
+                        <Pressable disabled={!validAccount || checking} onPress={check} style={[s.outline, (!validAccount || checking) && { opacity: 0.4 }]}>
+                            {checking ? <ActivityIndicator color="#0B57D0" /> : <Text style={s.outlineText}>Check account</Text>}
+                        </Pressable>
+                        {looked !== null && <View style={s.row}><CheckCircle size={16} color="#146C2E" /><Text style={{ fontFamily: fonts.bodyMedium, fontSize: 13, color: '#146C2E', flex: 1 }}>{looked}</Text></View>}
+                    </>}
                     {!!product && !fixed && <>
                         <Text style={s.label}>Amount (K)</Text>
                         <TextInput style={s.input} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
@@ -141,6 +173,8 @@ const s = StyleSheet.create({
     chipText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text },
     chipTextOn: { fontFamily: fonts.bodyBold, color: '#041E49' },
     input: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.bodyMedium, fontSize: 15, color: colors.text },
+    outline: { borderWidth: 1, borderColor: '#0B57D0', borderRadius: 999, paddingVertical: 12, alignItems: 'center' },
+    outlineText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#0B57D0' },
     cta: { backgroundColor: '#0B57D0', borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
     ctaText: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#fff' },
     err: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#B3261E' },

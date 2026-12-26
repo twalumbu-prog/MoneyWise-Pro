@@ -20,7 +20,7 @@ router.get('/products', wrap('load the products', async (req) => ({ products: aw
 router.post('/lookup', wrap('look up the account', async (req) => ({ account: await bills.lookup({ productId: String(req.body?.productId ?? ''), accountNumber: req.body?.accountNumber }) })));
 router.get('/payments', wrap('load the payments', async () => ({ payments: await bills.list() })));
 router.post('/payments', wrap('buy the airtime', async (req) => ({
-    payment: await bills.buy({ adminId: String(req.user?.id), organizationId: req.body?.organizationId, productId: String(req.body?.productId ?? ''), phone: req.body?.phone, amount: req.body?.amount === undefined ? undefined : Number(req.body.amount), idempotencyKey: req.body?.idempotencyKey }),
+    payment: await bills.buy({ adminId: String(req.user?.id), organizationId: req.body?.organizationId, productId: String(req.body?.productId ?? ''), phone: req.body?.phone, accountNumber: req.body?.accountNumber, amount: req.body?.amount === undefined ? undefined : Number(req.body.amount), idempotencyKey: req.body?.idempotencyKey }),
 }), 201));
 router.post('/payments/:id/refresh', wrap('check the payment', async (req) => ({ payment: await bills.refresh(req.params.id) })));
 
