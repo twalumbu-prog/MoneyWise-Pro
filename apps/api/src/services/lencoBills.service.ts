@@ -130,7 +130,12 @@ export async function refresh(id: string) {
     return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
 }
 
-export async function list(limit = 50) {
-    const { data } = await supabase.from('lenco_bill_payments').select('*').order('created_at', { ascending: false }).limit(limit);
+/** Workspaces allowed to buy bills from the app (LENCO_BILLS_ORGS, comma-separated ids). Empty means nobody; super admins use their own screen. */
+export const orgAllowed = (orgId?: string | null) => !!orgId && String(process.env.LENCO_BILLS_ORGS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(orgId);
+
+export async function list(limit = 50, organizationId?: string) {
+    let q = supabase.from('lenco_bill_payments').select('*').order('created_at', { ascending: false }).limit(limit);
+    if (organizationId) q = q.eq('organization_id', organizationId);
+    const { data } = await q;
     return data ?? [];
 }

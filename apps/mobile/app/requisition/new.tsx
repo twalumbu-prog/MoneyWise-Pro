@@ -23,6 +23,7 @@ import type { PaymentInfo, MoneyWiseRecipient, SavedRecipient, RecipientInput } 
 import { useAuth } from '../../src/context/AuthContext';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
 import { BankAvatar } from '../../src/components/BankAvatar';
+import { BuyBills } from '../../src/components/bills/BuyBills';
 import { cacheStoreSync } from '../../src/platform/storage';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useGoBack } from '../../src/hooks/useGoBack';
@@ -713,10 +714,12 @@ export default function NewRequisitionScreen() {
                 scrollEventThrottle={16}
             >
                 <AnimatedTabContent tabKey={activeTab} index={TABS.findIndex((t) => t.value === activeTab)}>
-                {activeTab !== 'basic' ? (
+                {activeTab === 'buy' ? (
+                    <BuyBills />
+                ) : activeTab !== 'basic' ? (
                     <View style={styles.comingSoon}>
                         <View style={styles.comingSoonIcon}><AlertCircle size={28} color={colors.borderStrong} /></View>
-                        <Text style={styles.comingSoonTitle}>{activeTab === 'buy' ? 'Buy' : 'Order'} Feature Loading</Text>
+                        <Text style={styles.comingSoonTitle}>Order Feature Loading</Text>
                         <Text style={styles.comingSoonSub}>This feature is coming soon. Stay tuned!</Text>
                     </View>
                 ) : (

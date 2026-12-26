@@ -169,6 +169,8 @@ export type {
 } from './services/integration.service';
 
 export { lencoService } from './services/lenco.service';
+export { billsService } from './services/bills.service';
+export type { BillProduct, BillPayment, BillsStatus } from './services/bills.service';
 export { investmentService } from './services/investment.service';
 export type { Portfolio, PortfolioHolding } from './services/investment.service';
 export { savingsService } from './services/savings.service';
