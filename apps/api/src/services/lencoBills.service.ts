@@ -1,0 +1,120 @@
+import axios from 'axios';
+import { randomUUID } from 'crypto';
+import { supabase } from '../lib/supabase';
+
+/**
+ * Bill payments through Lenco's v2 bills API (airtime for now). Off unless LENCO_BILLS_ENABLED=1.
+ *
+ * Verified against a live account (K5 airtime, Dec 2026):
+ *   GET  /v2/bills/products            -> { data: { products: [...] } }
+ *   POST /v2/bills                     -> { productId, accountId, amount, type, provider, reference, accountNumber }
+ * The phone number goes in `accountNumber` ("phone", "phoneNumber", "customerId" are all refused).
+ * Products with requiresResolution (data bundles, water) need POST /v2/bills/resolve first; its fields are not known yet, so they are refused here.
+ *
+ * Safety: every payment needs an idempotency key; a clear 4xx is FAILED (nothing charged), anything unclear (timeout, 5xx) is UNKNOWN and is
+ * never re-sent. Re-check it by reference with refresh().
+ */
+const BASE = 'https://api.lenco.co/access/v2';
+const MAX_AMOUNT = () => Number(process.env.LENCO_BILLS_MAX) || 200;
+
+export class BillError extends Error {
+    constructor(message: string, public httpStatus = 400, public code = 'BAD_REQUEST') { super(message); }
+}
+
+export const billsEnabled = () => process.env.LENCO_BILLS_ENABLED === '1';
+
+// The bills key is a separate Lenco API key with the "Bill Payment" channel switched on, so it has its own setting.
+const key = () => process.env.LENCO_BILLS_SECRET_KEY || '';
+const accountId = () => process.env.LENCO_BILLS_ACCOUNT_ID || '';
+const headers = () => ({ Authorization: `Bearer ${key()}`, Accept: 'application/json', 'Content-Type': 'application/json' });
+
+export function setup() {
+    const missing = [!billsEnabled() && 'LENCO_BILLS_ENABLED=1', !key() && 'LENCO_BILLS_SECRET_KEY', !accountId() && 'LENCO_BILLS_ACCOUNT_ID'].filter(Boolean);
+    return { ready: missing.length === 0, missing, maxAmount: MAX_AMOUNT() };
+}
+function assertReady() {
+    const s = setup();
+    if (!s.ready) throw new BillError(`Bill payments aren’t switched on. Missing: ${s.missing.join(', ')}`, 503, 'NOT_READY');
+}
+
+export const toLocalPhone = (raw: string) => {
+    const d = String(raw ?? '').replace(/\D/g, '');
+    if (/^260\d{9}$/.test(d)) return `0${d.slice(3)}`;
+    if (/^0\d{9}$/.test(d)) return d;
+    if (/^\d{9}$/.test(d)) return `0${d}`;
+    throw new BillError('That doesn’t look like a Zambian mobile number.');
+};
+
+export async function listProducts(category?: string) {
+    assertReady();
+    const r = await axios.get(`${BASE}/bills/products`, { headers: headers(), timeout: 25000, validateStatus: () => true });
+    if (r.status !== 200) throw new BillError(r.data?.message || 'Lenco refused the product list.', 502, 'UPSTREAM');
+    const all: any[] = r.data?.data?.products ?? [];
+    return all.filter((p) => !category || p.category === category).map((p) => ({ id: String(p.id), name: p.name, category: p.category, provider: p.provider, type: p.type, amountType: p.amount?.type, amount: p.amount?.value ? Number(p.amount.value) : null, needsLookup: !!p.requiresResolution }));
+}
+
+const mapStatus = (s?: string) => (s === 'successful' ? 'SUCCESSFUL' : s === 'failed' ? 'FAILED' : 'PENDING');
+
+export async function buy(p: { adminId: string; organizationId?: string | null; productId: string; phone: string; amount?: number; idempotencyKey: string }) {
+    assertReady();
+    const idem = String(p.idempotencyKey || '').trim();
+    if (idem.length < 8) throw new BillError('This needs an idempotency key (at least 8 characters) so a retry can’t pay twice.');
+    const { data: existing } = await supabase.from('lenco_bill_payments').select('*').eq('idempotency_key', idem).maybeSingle();
+    if (existing) return existing;
+
+    const product = (await listProducts()).find((x) => x.id === String(p.productId));
+    if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
+    if (product.category !== 'airtime') throw new BillError('Only airtime can be bought here so far.', 400, 'UNSUPPORTED');
+    if (product.needsLookup) throw new BillError('That product needs an account lookup first, which isn’t built yet.', 400, 'UNSUPPORTED');
+    const amount = product.amountType === 'fixed' ? Number(product.amount) : Number(p.amount);
+    if (!Number.isFinite(amount) || amount < 1) throw new BillError('Enter an amount of at least K1.');
+    if (amount > MAX_AMOUNT()) throw new BillError(`The limit per purchase is K${MAX_AMOUNT()}.`, 400, 'LIMIT');
+    const phone = toLocalPhone(p.phone);
+
+    const id = randomUUID();
+    const reference = `mw-bill-${id.slice(0, 18)}`;
+    const { error } = await supabase.from('lenco_bill_payments').insert({ id, idempotency_key: idem, organization_id: p.organizationId ?? null, created_by: p.adminId, product_id: product.id, product_name: product.name, category: product.category, account_number: phone, amount, reference, status: 'CREATED' });
+    if (error) {
+        const { data: again } = await supabase.from('lenco_bill_payments').select('*').eq('idempotency_key', idem).maybeSingle();
+        if (again) return again;
+        throw new BillError('Couldn’t record the request. Nothing was sent.', 500, 'DB');
+    }
+    try {
+        const body = { productId: product.id, accountId: accountId(), amount, type: product.type, provider: product.provider, reference, accountNumber: phone };
+        const r = await axios.post(`${BASE}/bills`, body, { headers: headers(), timeout: 45000, validateStatus: () => true });
+        if (r.status >= 200 && r.status < 300 && r.data?.data) {
+            const d = r.data.data;
+            await supabase.from('lenco_bill_payments').update({ status: mapStatus(d.status), lenco_id: d.id ?? null, lenco_reference: d.lencoReference ?? null, failed_reason: d.failedReason ?? null, last_response: d, updated_at: new Date().toISOString() }).eq('id', id);
+        } else if (r.status >= 400 && r.status < 500) {
+            await supabase.from('lenco_bill_payments').update({ status: 'FAILED', failed_reason: String(r.data?.message ?? 'Refused').slice(0, 300), last_response: r.data, updated_at: new Date().toISOString() }).eq('id', id);
+        } else {
+            await supabase.from('lenco_bill_payments').update({ status: 'UNKNOWN', failed_reason: `Lenco answered ${r.status}`, updated_at: new Date().toISOString() }).eq('id', id);
+        }
+    } catch (e: any) {
+        await supabase.from('lenco_bill_payments').update({ status: 'UNKNOWN', failed_reason: String(e?.message ?? 'No answer from Lenco').slice(0, 300), updated_at: new Date().toISOString() }).eq('id', id);
+    }
+    return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
+}
+
+/** Ask Lenco what happened to a payment that is PENDING or UNKNOWN. Never sends anything new. */
+export async function refresh(id: string) {
+    assertReady();
+    const { data: row } = await supabase.from('lenco_bill_payments').select('*').eq('id', id).maybeSingle();
+    if (!row) throw new BillError('Payment not found.', 404, 'NOT_FOUND');
+    if (!['PENDING', 'UNKNOWN', 'CREATED'].includes(row.status)) return row;
+    // The by-reference route is not confirmed on v2; try the likely shapes, and leave the row as is if none answers.
+    for (const path of [`/bills/by-reference/${encodeURIComponent(row.reference)}`, `/bills?reference=${encodeURIComponent(row.reference)}`]) {
+        const r = await axios.get(`${BASE}${path}`, { headers: headers(), timeout: 20000, validateStatus: () => true }).catch(() => null);
+        const d = r?.status === 200 ? (Array.isArray(r.data?.data) ? r.data.data[0] : r.data?.data?.bills?.[0] ?? r.data?.data) : null;
+        if (d?.status) {
+            await supabase.from('lenco_bill_payments').update({ status: mapStatus(d.status), lenco_id: d.id ?? row.lenco_id, lenco_reference: d.lencoReference ?? row.lenco_reference, failed_reason: d.failedReason ?? null, last_response: d, updated_at: new Date().toISOString() }).eq('id', id);
+            break;
+        }
+    }
+    return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
+}
+
+export async function list(limit = 50) {
+    const { data } = await supabase.from('lenco_bill_payments').select('*').order('created_at', { ascending: false }).limit(limit);
+    return data ?? [];
+}
