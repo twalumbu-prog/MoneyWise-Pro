@@ -2,8 +2,8 @@ import { supabase } from '../lib/supabase';
 import { coupleService } from './couple.service';
 import { firstNameOf } from './emailPersonal';
 import { CATALOGUE, lusakaDay } from './progress.service';
-import { accountsOf } from './linkedAccounts.service';
-import { LeaderboardError, facesOf, friendIdsOf, loadPeople, tell, type Person, type Visibility } from './leaderboard.service';
+import { accountsOf, allLinks } from './linkedAccounts.service';
+import { LeaderboardError, facesOf, friendIdsOf, loadPeople, tell, toPeople, type Person, type ProgressRow, type Visibility } from './leaderboard.service';
 import { recordsFrom, type DayRow } from './records.service';
 import { LEAGUES } from './leagues';
 
@@ -72,6 +72,38 @@ const friendsOfAll = async (ids: string[]) => (await Promise.all(ids.map(friendI
 const notFound = () => new LeaderboardError('That profile isn’t available.', 404);
 
 export const friendsService = {
+    /**
+     * Find people by name, to send a friend request without waiting for an invite code. Only people who chose to be seen by everyone turn up, with
+     * the same details the leaderboard shows (first name and last initial, picture, level, league). Nobody can be found by email or phone.
+     */
+    async search(viewerId: string, query: unknown) {
+        const q = String(query ?? '').trim().replace(/[%_,()*\\]/g, ' ').replace(/\s+/g, ' ').slice(0, 40);
+        if (q.length < 2) return { people: [] };
+        const today = lusakaDay();
+        const mine = await accountsOf(viewerId);
+        const { data: found } = await supabase.from('users').select('id').or(`name.ilike.%${q}%,first_name.ilike.%${q}%,last_name.ilike.%${q}%`).limit(60);
+        const ids = (found ?? []).map((u: any) => u.id as string).filter((id) => !mine.includes(id));
+        if (!ids.length) return { people: [] };
+        const links = await allLinks();
+        const { data: prog } = await supabase.from('user_progress').select('user_id, streak, best_streak, last_active, freezes, leaderboard_visibility, leaderboard_choice_at, league, best_league, league_rolled_week').in('user_id', ids);
+        const have = new Set((prog ?? []).map((r: any) => r.user_id));
+        const rows = [...((prog ?? []) as ProgressRow[]), ...ids.filter((id) => !have.has(id)).map((id) => ({ user_id: id, streak: 0, best_streak: 0, last_active: null, freezes: 0, leaderboard_visibility: 'EVERYONE' as Visibility, leaderboard_choice_at: null, league: 0, best_league: 0, league_rolled_week: null }))];
+        const people = [...toPeople(rows, links, [], today).values()].filter((p) => p.visibility === 'EVERYONE' && !p.accounts.some((a) => mine.includes(a)));
+        const faces = await facesOf(people);
+        const shown = people.filter((p) => { const f = faces.get(p.id); return f?.active && !f.test; }).slice(0, 10);
+        const theirs = shown.flatMap((p) => p.accounts);
+        const [friendIds, asks] = await Promise.all([friendsOfAll(mine), theirs.length ? between(mine, theirs) : Promise.resolve({ sent: [] as RequestRow[], received: [] as RequestRow[] })]);
+        return {
+            people: shown.map((p) => {
+                const f = faces.get(p.id)!;
+                const friend = p.accounts.some((a) => friendIds.includes(a));
+                const incoming = asks.received.some((r) => r.status === 'PENDING' && p.accounts.includes(r.from_user));
+                const sent = asks.sent.some((r) => r.status === 'PENDING' && p.accounts.includes(r.to_user));
+                return { userId: p.accounts[0], name: f.name, avatarUrl: f.avatarUrl, level: f.level, league: LEAGUES[p.league], friend, request: friend ? null : incoming ? ('RECEIVED' as const) : sent ? ('SENT' as const) : null };
+            }),
+        };
+    },
+
     async profile(viewerId: string, targetId: unknown) {
         const id = String(targetId ?? '');
         if (!UUID.test(id)) throw notFound();

@@ -51,7 +51,8 @@ const board = (fn: (req: any) => Promise<unknown>) => async (req: any, res: any)
         res.status(500).json({ error: 'Something went wrong with the leaderboard' });
     }
 };
-router.get('/leaderboard', board((req) => leaderboardService.board(req.user.id, req.query.scope === 'friends' ? 'friends' : 'everyone')));
+router.get('/leaderboard', board((req) => leaderboardService.board(req.user.id, req.query.scope === 'friends' ? 'friends' : 'everyone', req.query.league === undefined ? undefined : Number(req.query.league))));
+router.get('/friends/search', board((req) => friendsService.search(req.user.id, req.query.q)));
 router.put('/leaderboard/visibility', board((req) => leaderboardService.setVisibility(req.user.id, req.body?.visibility)));
 router.post('/leaderboard/nudge', board((req) => leaderboardService.nudge(req.user.id, req.body?.userId)));
 

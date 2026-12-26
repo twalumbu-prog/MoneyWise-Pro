@@ -13,7 +13,7 @@ import { advancePath, ensureQuest } from './path.service';
  *   - the 18:00 streak reminder
  * Days are Lusaka days. A freeze covers one missed day; you start with one, earn another every 7 days, hold at most two.
  */
-export const ACTIVITY_KINDS = ['LOG', 'CONFIRM', 'SAVE', 'CHECKIN'] as const;
+export const ACTIVITY_KINDS = ['LOG', 'CONFIRM', 'SAVE', 'CHECKIN', 'BUDGET', 'PLAN', 'DEBT'] as const;
 export type ActivityKind = typeof ACTIVITY_KINDS[number];
 /** Streak lengths that get a celebration card of their own. (3, 7, 30 and 100 days already come with a badge.) */
 export const EXTRA_MILESTONES = [14, 50, 200, 365];
