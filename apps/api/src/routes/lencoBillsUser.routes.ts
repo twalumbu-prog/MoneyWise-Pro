@@ -31,7 +31,8 @@ router.get('/status', async (req: any, res) => {
     const fromWallet = available && !bills.orgSelfFunded(org);
     const walletAvailable = fromWallet ? await bills.walletFunding(org).then((f) => f.available).catch(() => null) : null;
     if (fromWallet) bills.collectDue(org).catch(() => undefined);
-    res.json({ available, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount, fromWallet, walletAvailable });
+    const needsWallet = !available && bills.billsEnabled() && bills.setup().ready && (await bills.needsWallet(org).catch(() => false));
+    res.json({ available, needsWallet, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount, fromWallet, walletAvailable });
 });
 router.get('/products', guard(false), wrap('load the products', async (req) => {
     const c = String(req.query.category || 'airtime');

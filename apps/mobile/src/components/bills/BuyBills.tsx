@@ -28,7 +28,7 @@ const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(3
 
 /** The Buy tab: airtime, data, electricity, water and TV. Shows "coming soon" unless the API says this workspace has it. */
 export function BuyBills() {
-    const [status, setStatus] = useState<BillsStatus | null | 'none'>(null);
+    const [status, setStatus] = useState<BillsStatus | null | 'none' | 'wallet'>(null);
     const [products, setProducts] = useState<BillProduct[]>([]);
     const [history, setHistory] = useState<BillPayment[]>([]);
     const [category, setCategory] = useState<Category>('airtime');
@@ -46,10 +46,11 @@ export function BuyBills() {
     const [pending, setPending] = useState<BillPayment | null>(null);
     const [idemKey, setIdemKey] = useState(newKey);
 
-    const ready = status !== null && status !== 'none';
+    const ready = status !== null && status !== 'none' && status !== 'wallet';
     const loadHistory = () => billsService.history().then(setHistory).catch(() => undefined);
     useEffect(() => {
         billsService.status().then((s) => {
+            if (s.needsWallet) return setStatus('wallet');
             if (!s.available) return setStatus('none');
             setStatus(s);
             loadHistory();
@@ -96,7 +97,7 @@ export function BuyBills() {
     const product = products.find((p) => p.id === productId) ?? null;
     const fixed = product?.amountType === 'fixed';
     const total = fixed ? product?.amount ?? 0 : Number(amount);
-    const max = status && status !== 'none' ? status.maxAmount : 0;
+    const max = status && status !== 'none' && status !== 'wallet' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
     const validAccount = category !== 'airtime' && category !== 'data' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canCheck = validAccount && !checking && (category !== 'electricity' || total >= 1);
@@ -104,6 +105,15 @@ export function BuyBills() {
     const cat = catOf(category)!;
 
     if (status === null) return <ActivityIndicator style={{ marginTop: 60 }} color={colors.textFaint} />;
+    if (status === 'wallet') {
+        return (
+            <View style={s.soon}>
+                <View style={[s.soonIcon, { backgroundColor: BLUE_SOFT }]}><Zap size={28} color={BLUE} /></View>
+                <Text style={[s.soonTitle, { color: colors.text }]}>Activate your wallet to pay bills</Text>
+                <Text style={s.soonSub}>Airtime, data, electricity, water and TV are paid from your MoneyWise wallet. Activate it in the Wallet tab, then come back here.</Text>
+            </View>
+        );
+    }
     if (status === 'none') {
         return (
             <View style={s.soon}>

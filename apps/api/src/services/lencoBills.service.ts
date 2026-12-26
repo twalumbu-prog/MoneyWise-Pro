@@ -177,8 +177,15 @@ export async function orgAllowed(orgId?: string | null): Promise<boolean> {
     if (!orgId) return false;
     if (orgSelfFunded(orgId)) return true;
     if (process.env.LENCO_BILLS_ALL !== '1') return false;
+    return hasWallet(orgId);
+}
+export async function hasWallet(orgId: string): Promise<boolean> {
     const { data } = await supabase.from('organizations').select('lenco_subaccount_id').eq('id', orgId).maybeSingle();
     return !!data?.lenco_subaccount_id;
+}
+/** Bills are open to all, but this workspace has no wallet yet: the app shows "Activate your wallet" instead of the form. */
+export async function needsWallet(orgId?: string | null): Promise<boolean> {
+    return !!orgId && process.env.LENCO_BILLS_ALL === '1' && !orgSelfFunded(orgId) && !(await hasWallet(orgId));
 }
 
 // ── Charging a workspace's wallet ──────────────────────────────────────────────────────────────────

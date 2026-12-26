@@ -28,6 +28,14 @@ const COMING_SOON = (
     </div>
 );
 
+const ACTIVATE = (
+    <div className="flex flex-col items-center rounded-2xl border border-[#D3E3FD] bg-[#F8FAFD] px-6 py-14 text-center">
+        <Zap size={28} className="text-[#0B57D0]" />
+        <p className="mt-3 text-sm font-bold text-[#1F1F1F]">Activate your wallet to pay bills</p>
+        <p className="mt-1 max-w-xs text-xs text-[#5F6368]">Airtime, data, electricity, water and TV are paid from your MoneyWise wallet. Activate it from the Wallet page, then come back here.</p>
+    </div>
+);
+
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <div className="space-y-2">
         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5F6368]">{title}</p>
@@ -37,7 +45,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 
 /** The Buy tab: airtime, data, electricity, water and TV. Shows "coming soon" unless the API says this workspace has it. */
 const BuyBills: React.FC = () => {
-    const [status, setStatus] = useState<BillsStatus | null | 'none'>(null);
+    const [status, setStatus] = useState<BillsStatus | null | 'none' | 'wallet'>(null);
     const [products, setProducts] = useState<BillProduct[]>([]);
     const [history, setHistory] = useState<BillPayment[]>([]);
     const [category, setCategory] = useState<Category>('airtime');
@@ -55,10 +63,11 @@ const BuyBills: React.FC = () => {
     const [pending, setPending] = useState<BillPayment | null>(null);
     const [idemKey, setIdemKey] = useState(newKey);
 
-    const ready = status !== null && status !== 'none';
+    const ready = status !== null && status !== 'none' && status !== 'wallet';
     const loadHistory = () => billsService.history().then(setHistory).catch(() => undefined);
     useEffect(() => {
         billsService.status().then((s) => {
+            if (s.needsWallet) return setStatus('wallet');
             if (!s.available) return setStatus('none');
             setStatus(s);
             loadHistory();
@@ -105,7 +114,7 @@ const BuyBills: React.FC = () => {
     const product = products.find((p) => p.id === productId) ?? null;
     const fixed = product?.amountType === 'fixed';
     const total = fixed ? product?.amount ?? 0 : Number(amount);
-    const max = status && status !== 'none' ? status.maxAmount : 0;
+    const max = status && status !== 'none' && status !== 'wallet' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
     const validAccount = category !== 'airtime' && category !== 'data' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canCheck = validAccount && !checking && (category !== 'electricity' || total >= 1);
@@ -114,6 +123,7 @@ const BuyBills: React.FC = () => {
 
     if (status === null) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-[#5F6368]" /></div>;
     if (status === 'none') return COMING_SOON;
+    if (status === 'wallet') return ACTIVATE;
 
     const pickCategory = (c: Category) => { if (c === category) return; setPhone(''); setAmount(''); setResult(null); setCategory(c); };
     const check = async () => {
