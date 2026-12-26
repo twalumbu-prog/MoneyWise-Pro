@@ -27,7 +27,7 @@ const wrap = (what: string, fn: (req: any) => Promise<unknown>, status = 200) =>
 router.get('/status', (req: any, res) => res.json({ available: bills.billsEnabled() && bills.orgAllowed(req.user?.organization_id) && bills.setup().ready, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount }));
 router.get('/products', guard(false), wrap('load the products', async (req) => {
     const c = String(req.query.category || 'airtime');
-    return { products: await bills.listProducts(['airtime', 'data', 'water'].includes(c) ? c : 'airtime') };
+    return { products: await bills.listProducts(['airtime', 'data', 'water', 'tv'].includes(c) ? c : 'airtime') };
 }));
 router.post('/lookup', guard(false), wrap('look up the account', async (req) => ({ account: await bills.lookup({ productId: String(req.body?.productId ?? ''), accountNumber: req.body?.accountNumber }) })));
 router.get('/history', guard(false), wrap('load the history', async (req) => ({ payments: await bills.list(30, req.user.organization_id) })));

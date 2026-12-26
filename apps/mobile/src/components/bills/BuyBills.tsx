@@ -5,11 +5,12 @@ import { billsService } from 'core';
 import type { BillPayment, BillProduct, BillsStatus } from 'core';
 import { colors, fonts, radius } from '../../theme/tokens';
 
-type Category = 'airtime' | 'data' | 'water';
+type Category = 'airtime' | 'data' | 'water' | 'tv';
 const CATEGORIES: { value: Category; label: string; account: string; hint: string }[] = [
     { value: 'airtime', label: 'Airtime', account: 'Phone number', hint: '097XXXXXXX' },
     { value: 'data', label: 'Data', account: 'Phone number', hint: '096XXXXXXX' },
     { value: 'water', label: 'Water', account: 'Account number', hint: 'Water account number' },
+    { value: 'tv', label: 'TV', account: 'Smartcard number', hint: 'Smartcard / account number' },
 ];
 const describe = (a: any): string => (typeof a === 'string' ? a : a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
 const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -53,7 +54,7 @@ export function BuyBills() {
     const total = fixed ? product?.amount ?? 0 : Number(amount);
     const max = status && status !== 'none' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
-    const validAccount = category === 'water' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
+    const validAccount = (category === 'water' || category === 'tv') ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canReview = !!product && validAccount && total >= 1 && total <= max && (!needsCheck || looked !== null);
     const cat = CATEGORIES.find((c) => c.value === category)!;
 
@@ -99,20 +100,20 @@ export function BuyBills() {
         <View style={{ gap: 18 }}>
             <View>
                 <Text style={s.h}>Bill payments</Text>
-                <Text style={s.sub}>Airtime, data and water. Limit K{max} per purchase.</Text>
+                <Text style={s.sub}>Airtime, data, water and TV. Limit K{max} per purchase.</Text>
             </View>
             {!status.canBuy && <Text style={s.note}>Only a workspace admin can buy bills. You can see the history.</Text>}
             {status.canBuy && (
                 <View style={{ gap: 14 }}>
                     <View style={s.chips}>{CATEGORIES.map((c) => chip(c.label, c.value === category, () => setCategory(c.value)))}</View>
-                    <Text style={s.label}>{category === 'water' ? 'Water company' : 'Network'}</Text>
+                    <Text style={s.label}>{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : 'Network'}</Text>
                     <View style={s.chips}>{providers.map((p) => chip(p, p === provider, () => { setProvider(p); setProductId(''); setLooked(null); setResult(null); }))}</View>
                     {!!provider && <>
                         <Text style={s.label}>Product</Text>
                         <View style={s.chips}>{choices.map((p) => chip(`${p.name.replace(p.provider, '').trim() || p.name}${p.amountType === 'fixed' ? ` · K${p.amount}` : ''}`, p.id === productId, () => { setProductId(p.id); setLooked(null); }))}</View>
                     </>}
                     <Text style={s.label}>{cat.account}</Text>
-                    <TextInput style={s.input} keyboardType={category === 'water' ? 'default' : 'phone-pad'} placeholder={cat.hint} placeholderTextColor={colors.borderStrong} value={phone} onChangeText={(t) => { setPhone(t); setLooked(null); }} />
+                    <TextInput style={s.input} keyboardType={category === 'airtime' || category === 'data' ? 'phone-pad' : 'default'} placeholder={cat.hint} placeholderTextColor={colors.borderStrong} value={phone} onChangeText={(t) => { setPhone(t); setLooked(null); }} />
                     {needsCheck && <>
                         <Pressable disabled={!validAccount || checking} onPress={check} style={[s.outline, (!validAccount || checking) && { opacity: 0.4 }]}>
                             {checking ? <ActivityIndicator color="#0B57D0" /> : <Text style={s.outlineText}>Check account</Text>}

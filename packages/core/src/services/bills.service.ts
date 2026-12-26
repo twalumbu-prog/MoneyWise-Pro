@@ -7,7 +7,7 @@ export interface BillsStatus { available: boolean; canBuy: boolean; maxAmount: n
 /** Bill payments (airtime, data, water) for the Buy tab. Only workspaces the API lists get `available: true`; everyone else keeps seeing "coming soon". */
 export const billsService = {
     status(): Promise<BillsStatus> { return apiJson('/bills/status'); },
-    async products(category: 'airtime' | 'data' | 'water' = 'airtime'): Promise<BillProduct[]> { return (await apiJson<{ products: BillProduct[] }>(`/bills/products?category=${category}`)).products; },
+    async products(category: 'airtime' | 'data' | 'water' | 'tv' = 'airtime'): Promise<BillProduct[]> { return (await apiJson<{ products: BillProduct[] }>(`/bills/products?category=${category}`)).products; },
     /** Checks a data or water account with Lenco before paying. Throws with Lenco's reason if the account isn't found. */
     async lookup(p: { productId: string; accountNumber: string }): Promise<any> { return (await apiJson<{ account: any }>('/bills/lookup', { method: 'POST', body: JSON.stringify(p) })).account; },
     async history(): Promise<BillPayment[]> { return (await apiJson<{ payments: BillPayment[] }>('/bills/history')).payments; },

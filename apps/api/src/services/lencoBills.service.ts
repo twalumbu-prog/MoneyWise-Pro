@@ -45,11 +45,20 @@ export const toLocalPhone = (raw: string) => {
     throw new BillError('That doesn’t look like a Zambian mobile number.');
 };
 
+const HIDDEN_PRODUCT_IDS = ['4882', '5441'];
+
 export async function listProducts(category?: string) {
     assertReady();
     const r = await axios.get(`${BASE}/bills/products`, { headers: headers(), timeout: 25000, validateStatus: () => true });
     if (r.status !== 200) throw new BillError(r.data?.message || 'Lenco refused the product list.', 502, 'UPSTREAM');
     const all: any[] = r.data?.data?.products ?? [];
+    // Lenco's list leaves out a few products that still work when asked for by id (found by scanning ids, Dec 2026):
+    // Topstar TV and Lusaka Water. They are added back here. ZESCO and DStv are not available to the API at all yet.
+    const have = new Set(all.map((p) => String(p.id)));
+    const extras = await Promise.all(HIDDEN_PRODUCT_IDS.filter((id) => !have.has(id)).map(async (id) => {
+        try { const x = await axios.get(`${BASE}/bills/products/${id}`, { headers: headers(), timeout: 15000, validateStatus: () => true }); return x.status === 200 ? x.data?.data : null; } catch { return null; }
+    }));
+    for (const e of extras) if (e?.id) all.push(e);
     return all.filter((p) => !category || p.category === category).map((p) => ({ id: String(p.id), name: p.name, category: p.category, provider: p.provider, type: p.type, amountType: p.amount?.type, amount: p.amount?.value ? Number(p.amount.value) : null, needsLookup: !!p.requiresResolution }));
 }
 
@@ -80,13 +89,13 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
 
     const product = (await listProducts()).find((x) => x.id === String(p.productId));
     if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
-    if (!['airtime', 'data', 'water'].includes(product.category)) throw new BillError('That kind of bill can’t be bought here yet.', 400, 'UNSUPPORTED');
+    if (!['airtime', 'data', 'water', 'tv'].includes(product.category)) throw new BillError('That kind of bill can’t be bought here yet.', 400, 'UNSUPPORTED');
     const amount = product.amountType === 'fixed' ? Number(product.amount) : Number(p.amount);
     if (!Number.isFinite(amount) || amount < 1) throw new BillError('Enter an amount of at least K1.');
     if (amount > MAX_AMOUNT()) throw new BillError(`The limit per purchase is K${MAX_AMOUNT()}.`, 400, 'LIMIT');
-    // Airtime and data go to a phone number; water goes to the customer's water account number.
+    // Airtime and data go to a phone number; water and TV go to the customer's account / smartcard number.
     const rawAccount = String(p.accountNumber ?? p.phone ?? '').trim();
-    const phone = product.category === 'water' ? rawAccount.replace(/\s+/g, '') : toLocalPhone(rawAccount);
+    const phone = ['water', 'tv'].includes(product.category) ? rawAccount.replace(/\s+/g, '') : toLocalPhone(rawAccount);
     if (!phone) throw new BillError('Enter the account number.');
     // Products that need a lookup are checked first, here on the server, so nothing is charged for an account Lenco can't find.
     if (product.needsLookup) await lookup({ productId: product.id, accountNumber: phone });

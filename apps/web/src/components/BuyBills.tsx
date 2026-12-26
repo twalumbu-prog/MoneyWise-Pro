@@ -4,11 +4,12 @@ import { billsService } from 'core';
 import type { BillPayment, BillProduct, BillsStatus } from 'core';
 
 const newKey = () => `bill-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-type Category = 'airtime' | 'data' | 'water';
+type Category = 'airtime' | 'data' | 'water' | 'tv';
 const CATEGORIES: { value: Category; label: string; account: string; hint: string }[] = [
     { value: 'airtime', label: 'Airtime', account: 'Phone number', hint: '097XXXXXXX' },
     { value: 'data', label: 'Data', account: 'Phone number', hint: '096XXXXXXX' },
     { value: 'water', label: 'Water', account: 'Account number', hint: 'Water account number' },
+    { value: 'tv', label: 'TV', account: 'Smartcard number', hint: 'Smartcard / account number' },
 ];
 const describe = (a: any): string => (typeof a === 'string' ? a : a?.accountName || a?.name || a?.customerName || a?.customer?.name || 'Account found');
 const COMING_SOON = (
@@ -58,7 +59,7 @@ const BuyBills: React.FC = () => {
     const total = fixed ? product?.amount ?? 0 : Number(amount);
     const max = status && status !== 'none' ? status.maxAmount : 0;
     const needsCheck = !!product?.needsLookup;
-    const validAccount = category === 'water' ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
+    const validAccount = (category === 'water' || category === 'tv') ? phone.trim().length >= 4 : /^(\+?260|0)?\d{9}$/.test(phone.replace(/\s/g, ''));
     const canReview = !!product && validAccount && total >= 1 && total <= max && (!needsCheck || looked !== null);
     const cat = CATEGORIES.find((c) => c.value === category)!;
 
@@ -90,7 +91,7 @@ const BuyBills: React.FC = () => {
         <div className="space-y-5">
             <div>
                 <h2 className="text-lg font-bold text-[#1F1F1F]">Bill payments</h2>
-                <p className="text-xs text-[#80868B]">Airtime, data and water. Limit K{max} per purchase.</p>
+                <p className="text-xs text-[#80868B]">Airtime, data, water and TV. Limit K{max} per purchase.</p>
             </div>
             {!status.canBuy && <p className="rounded-xl bg-[#FEF7E0] p-3 text-xs text-[#B06000]">Only a workspace admin can buy bills. You can see the history.</p>}
             {status.canBuy && (
@@ -100,7 +101,7 @@ const BuyBills: React.FC = () => {
                             <button key={c.value} type="button" onClick={() => setCategory(c.value)} className={`flex-1 rounded-full border py-2 text-sm ${category === c.value ? 'border-[#0B57D0] bg-[#D3E3FD] font-bold text-[#041E49]' : 'border-[#C4C7C5] text-[#5F6368]'}`}>{c.label}</button>
                         ))}
                     </div>
-                    <label className="block text-sm font-medium text-[#3C4043]">{category === 'water' ? 'Water company' : 'Network'}
+                    <label className="block text-sm font-medium text-[#3C4043]">{category === 'water' ? 'Water company' : category === 'tv' ? 'TV provider' : 'Network'}
                         <select className={field} value={provider} onChange={(e) => { setProvider(e.target.value); setProductId(''); setLooked(null); setConfirming(false); setResult(null); }}>
                             <option value="">Choose…</option>{providers.map((p) => <option key={p}>{p}</option>)}
                         </select>
@@ -114,7 +115,7 @@ const BuyBills: React.FC = () => {
                         </label>
                     )}
                     <label className="block text-sm font-medium text-[#3C4043]">{cat.account}
-                        <input className={field} inputMode={category === 'water' ? 'text' : 'tel'} placeholder={cat.hint} value={phone} onChange={(e) => { setPhone(e.target.value); setLooked(null); setConfirming(false); }} />
+                        <input className={field} inputMode={category === 'airtime' || category === 'data' ? 'tel' : 'text'} placeholder={cat.hint} value={phone} onChange={(e) => { setPhone(e.target.value); setLooked(null); setConfirming(false); }} />
                     </label>
                     {needsCheck && (
                         <div className="space-y-2">
