@@ -4,7 +4,7 @@
  *  /ingest/*  -> PostHog analytics, sent through our own domain so ad blockers don't drop it
  *  /.well-known/apple-app-site-association -> served as JSON so iPhone app links work
  */
-interface Env { ASSETS: Fetcher; API_ORIGIN: string }
+interface Env { ASSETS: Fetcher; API_ORIGIN: string; API?: Fetcher; USE_API_BINDING?: string }
 
 const POSTHOG = 'https://us.i.posthog.com';
 const POSTHOG_ASSETS = 'https://us-assets.i.posthog.com';
@@ -20,7 +20,16 @@ function forward(req: Request, target: string): Promise<Response> {
 export default {
     async fetch(req: Request, env: Env): Promise<Response> {
         const { pathname } = new URL(req.url);
-        if (pathname === '/api' || pathname.startsWith('/api/')) return forward(req, env.API_ORIGIN.replace(/\/$/, '') + (pathname.slice(4) || '/'));
+        if (pathname === '/api' || pathname.startsWith('/api/')) {
+            const rest = pathname.slice(4) || '/';
+            // Cloudflare's own API Worker is reached through a service binding (a Worker can't fetch another Worker's workers.dev address).
+            if (env.USE_API_BINDING === '1' && env.API) {
+                const u = new URL(req.url);
+                const headers = new Headers(req.headers); headers.delete('host');
+                return env.API.fetch(new Request(new URL(rest + u.search, 'https://api.internal'), { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : req.body, redirect: 'manual' }));
+            }
+            return forward(req, env.API_ORIGIN.replace(/\/$/, '') + rest);
+        }
         if (pathname.startsWith('/ingest/static/')) return forward(req, POSTHOG_ASSETS + pathname.slice('/ingest'.length));
         if (pathname.startsWith('/ingest/array/')) return forward(req, POSTHOG_ASSETS + pathname.slice('/ingest'.length));
         if (pathname.startsWith('/ingest/')) return forward(req, POSTHOG + pathname.slice('/ingest'.length));

@@ -16,6 +16,6 @@
         "process.env.NODE_ENV": "\"production\"",
         "__dirname": "'/app'",
         "__filename": "'/app/index.js'"
-    },
-    "limits": { "cpu_ms": 30000 }
+    }
+    // CPU time: the paid Workers plan already allows 30 seconds a request by default, so no "limits" setting is needed.
 }
