@@ -1,7 +1,7 @@
 import { apiJson } from '../api/apiFetch';
 
 export interface BillProduct { id: string; name: string; category: string; provider: string; type: string; amountType: 'fixed' | 'variable'; amount: number | null; needsLookup: boolean }
-export interface BillPayment { id: string; product_name: string; account_number: string; amount: number | string; status: 'CREATED' | 'PENDING' | 'SUCCESSFUL' | 'FAILED' | 'UNKNOWN'; failed_reason: string | null; created_at: string; last_response?: any }
+export interface BillPayment { id: string; product_id: string; category: string; product_name: string; account_number: string; amount: number | string; status: 'CREATED' | 'PENDING' | 'SUCCESSFUL' | 'FAILED' | 'UNKNOWN'; failed_reason: string | null; created_at: string; last_response?: any }
 export interface BillsStatus { available: boolean; canBuy: boolean; maxAmount: number }
 
 /** Bill payments (airtime, data, water) for the Buy tab. Only workspaces the API lists get `available: true`; everyone else keeps seeing "coming soon". */
