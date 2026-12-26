@@ -148,6 +148,7 @@ export function BuyBills() {
                             <View style={{ flex: 1 }}>
                                 <Text style={s.histName} numberOfLines={1}>{p.product_name}</Text>
                                 <Text style={s.histSub}>{p.account_number} · {new Date(p.created_at).toLocaleDateString()}</Text>
+                                {!!tokenText(p) && <Text selectable style={[s.histSub, { color: '#0B57D0', fontFamily: 'monospace' }]}>{tokenText(p).trim()}</Text>}
                             </View>
                             <View style={{ alignItems: 'flex-end' }}>
                                 <Text style={s.histName}>K{Number(p.amount).toFixed(2)}</Text>

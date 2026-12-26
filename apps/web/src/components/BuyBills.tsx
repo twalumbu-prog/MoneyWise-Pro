@@ -157,7 +157,7 @@ const BuyBills: React.FC = () => {
                         {history.map((p) => (
                             <li key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                                 <Smartphone size={16} className="shrink-0 text-[#5F6368]" />
-                                <span className="min-w-0 flex-1"><span className="block truncate text-[#1F1F1F]">{p.product_name}</span><span className="text-xs text-[#80868B]">{p.account_number} · {new Date(p.created_at).toLocaleDateString()}</span></span>
+                                <span className="min-w-0 flex-1"><span className="block truncate text-[#1F1F1F]">{p.product_name}</span><span className="text-xs text-[#80868B]">{p.account_number} · {new Date(p.created_at).toLocaleDateString()}</span>{tokenText(p) && <span className="block select-text font-mono text-xs text-[#0B57D0]">{tokenText(p).trim()}</span>}</span>
                                 <span className="text-right"><span className="block font-medium">K{Number(p.amount).toFixed(2)}</span><span className={`text-xs ${p.status === 'SUCCESSFUL' ? 'text-[#146C2E]' : p.status === 'FAILED' ? 'text-[#B3261E]' : 'text-[#B06000]'}`}>{p.status.toLowerCase()}</span></span>
                             </li>
                         ))}
