@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { randomUUID } from 'crypto';
 import { supabase } from '../lib/supabase';
+import { LencoService } from './lenco.service';
+import { cashbookService } from './cashbook.service';
 
 /**
  * Bill payments through Lenco's v2 bills API (airtime for now). Off unless LENCO_BILLS_ENABLED=1.
@@ -88,7 +90,7 @@ export async function lookup(p: { productId: string; accountNumber: string; amou
 
 const mapStatus = (s?: string) => (s === 'successful' ? 'SUCCESSFUL' : s === 'failed' ? 'FAILED' : 'PENDING');
 
-export async function buy(p: { adminId: string; organizationId?: string | null; productId: string; phone?: string; accountNumber?: string; amount?: number; idempotencyKey: string }) {
+export async function buy(p: { billsAccount?: boolean; adminId: string; organizationId?: string | null; productId: string; phone?: string; accountNumber?: string; amount?: number; idempotencyKey: string }) {
     assertReady();
     const idem = String(p.idempotencyKey || '').trim();
     if (idem.length < 8) throw new BillError('This needs an idempotency key (at least 8 characters) so a retry can’t pay twice.');
@@ -114,9 +116,17 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
         resolutionId = rz.id;
     } else if (product.needsLookup) await lookup({ productId: product.id, accountNumber: phone });
 
+    // Workspaces on the pilot list pay from the bills account itself. Everyone else pays from their own wallet: check it can cover this first.
+    const own = !p.billsAccount && !orgSelfFunded(p.organizationId);
+    let walletId: string | null = null;
+    if (own) {
+        const f = await funding(p.organizationId);
+        if (f.available < amount) throw new BillError(`Your wallet has K${Math.max(0, f.available).toFixed(2)} available. This needs K${amount.toFixed(2)}.`, 402, 'INSUFFICIENT');
+        walletId = f.walletId;
+    }
     const id = randomUUID();
     const reference = `mw-bill-${id.slice(0, 18)}`;
-    const { error } = await supabase.from('lenco_bill_payments').insert({ id, idempotency_key: idem, organization_id: p.organizationId ?? null, created_by: p.adminId, product_id: product.id, product_name: product.name, category: product.category, account_number: phone, amount, reference, status: 'CREATED' });
+    const { error } = await supabase.from('lenco_bill_payments').insert({ id, idempotency_key: idem, organization_id: p.organizationId ?? null, created_by: p.adminId, product_id: product.id, product_name: product.name, category: product.category, account_number: phone, amount, reference, status: 'CREATED', ...(own ? { charge_status: 'DUE', charge_reference: `MWBILL-${id.replace(/-/g, '').slice(0, 14).toUpperCase()}`, wallet_id: walletId } : {}) });
     if (error) {
         const { data: again } = await supabase.from('lenco_bill_payments').select('*').eq('idempotency_key', idem).maybeSingle();
         if (again) return again;
@@ -129,13 +139,14 @@ export async function buy(p: { adminId: string; organizationId?: string | null; 
             const d = r.data.data;
             await supabase.from('lenco_bill_payments').update({ status: mapStatus(d.status), lenco_id: d.id ?? null, lenco_reference: d.lencoReference ?? null, failed_reason: d.failedReason ?? null, last_response: d, updated_at: new Date().toISOString() }).eq('id', id);
         } else if (r.status >= 400 && r.status < 500) {
-            await supabase.from('lenco_bill_payments').update({ status: 'FAILED', failed_reason: String(r.data?.message ?? 'Refused').slice(0, 300), last_response: r.data, updated_at: new Date().toISOString() }).eq('id', id);
+            await supabase.from('lenco_bill_payments').update({ status: 'FAILED', charge_status: 'NONE', failed_reason: String(r.data?.message ?? 'Refused').slice(0, 300), last_response: r.data, updated_at: new Date().toISOString() }).eq('id', id);
         } else {
             await supabase.from('lenco_bill_payments').update({ status: 'UNKNOWN', failed_reason: `Lenco answered ${r.status}`, updated_at: new Date().toISOString() }).eq('id', id);
         }
     } catch (e: any) {
         await supabase.from('lenco_bill_payments').update({ status: 'UNKNOWN', failed_reason: String(e?.message ?? 'No answer from Lenco').slice(0, 300), updated_at: new Date().toISOString() }).eq('id', id);
     }
+    await collect(id).catch((e) => console.error('[Bills] collect:', e?.message ?? e));
     return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
 }
 
@@ -150,15 +161,85 @@ export async function refresh(id: string) {
         const r = await axios.get(`${BASE}${path}`, { headers: headers(), timeout: 20000, validateStatus: () => true }).catch(() => null);
         const d = r?.status === 200 ? (Array.isArray(r.data?.data) ? r.data.data[0] : r.data?.data?.bills?.[0] ?? r.data?.data) : null;
         if (d?.status) {
-            await supabase.from('lenco_bill_payments').update({ status: mapStatus(d.status), lenco_id: d.id ?? row.lenco_id, lenco_reference: d.lencoReference ?? row.lenco_reference, failed_reason: d.failedReason ?? null, last_response: d, updated_at: new Date().toISOString() }).eq('id', id);
+            const st = mapStatus(d.status);
+            await supabase.from('lenco_bill_payments').update({ status: st, ...(st === 'FAILED' && row.charge_status === 'DUE' ? { charge_status: 'NONE' } : {}), lenco_id: d.id ?? row.lenco_id, lenco_reference: d.lencoReference ?? row.lenco_reference, failed_reason: d.failedReason ?? null, last_response: d, updated_at: new Date().toISOString() }).eq('id', id);
             break;
         }
     }
+    await collect(id).catch((e) => console.error('[Bills] collect:', e?.message ?? e));
     return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
 }
 
-/** Workspaces allowed to buy bills from the app (LENCO_BILLS_ORGS, comma-separated ids). Empty means nobody; super admins use their own screen. */
-export const orgAllowed = (orgId?: string | null) => !!orgId && String(process.env.LENCO_BILLS_ORGS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(orgId);
+/** Workspaces on the pilot list (LENCO_BILLS_ORGS, comma-separated ids): their bills come out of the bills account itself, not a wallet. */
+export const orgSelfFunded = (orgId?: string | null) => !!orgId && String(process.env.LENCO_BILLS_ORGS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(orgId);
+/** Whether a workspace may use the Buy tab. LENCO_BILLS_ALL=1 opens it to every workspace that has a wallet; they pay from it. */
+export async function orgAllowed(orgId?: string | null): Promise<boolean> {
+    if (!orgId) return false;
+    if (orgSelfFunded(orgId)) return true;
+    if (process.env.LENCO_BILLS_ALL !== '1') return false;
+    const { data } = await supabase.from('organizations').select('lenco_subaccount_id').eq('id', orgId).maybeSingle();
+    return !!data?.lenco_subaccount_id;
+}
+
+// ── Charging a workspace's wallet ──────────────────────────────────────────────────────────────────
+// The wallet is charged AFTER Lenco confirms the bill, by the same on-us transfer subscriptions use (to the MoneyWise settlement merchant).
+// Before buying, the wallet balance minus bills already bought but not yet collected must cover the amount, so nothing is promised that the
+// wallet can't pay and no refund is ever needed: a bill that fails simply never charges.
+const SETTLEMENT_TILL_NUMBER = process.env.MONEYWISE_SETTLEMENT_TILL_NUMBER || '9838830';
+
+async function mainWalletId(orgId: string): Promise<string | null> {
+    const { data } = await supabase.from('organization_wallets').select('id').eq('organization_id', orgId).eq('is_main', true).maybeSingle();
+    return data?.id ?? null;
+}
+async function funding(orgId?: string | null) {
+    if (!orgId) throw new BillError('No workspace.', 400, 'NO_ORG');
+    const walletId = await mainWalletId(orgId);
+    const balance = Number(await cashbookService.getCurrentBalance(orgId, 'MONEYWISE_WALLET', walletId || undefined)) || 0;
+    const { data: due } = await supabase.from('lenco_bill_payments').select('amount').eq('organization_id', orgId).in('charge_status', ['DUE', 'COLLECTING', 'COLLECT_FAILED']).in('status', ['SUCCESSFUL', 'PENDING', 'UNKNOWN', 'CREATED']);
+    const owed = (due ?? []).reduce((a: number, r: any) => a + Number(r.amount || 0), 0);
+    return { walletId, balance, owed, available: Math.round((balance - owed) * 100) / 100 };
+}
+export const walletFunding = funding;
+
+/** Takes the money for one confirmed bill out of the workspace wallet. Safe to call again: the transfer reference is fixed per bill, which Lenco will not accept twice. */
+export async function collect(id: string) {
+    const { data: row } = await supabase.from('lenco_bill_payments').select('*').eq('id', id).maybeSingle();
+    if (!row || !['DUE', 'COLLECT_FAILED'].includes(row.charge_status) || row.status !== 'SUCCESSFUL' || !row.organization_id) return row;
+    const { data: claimed } = await supabase.from('lenco_bill_payments').update({ charge_status: 'COLLECTING', charge_error: null, updated_at: new Date().toISOString() }).eq('id', id).in('charge_status', ['DUE', 'COLLECT_FAILED']).select('id').maybeSingle();
+    if (!claimed) return row;
+    const ref = row.charge_reference as string;
+    const { data: org } = await supabase.from('organizations').select('lenco_subaccount_id, lenco_secret_key').eq('id', row.organization_id).maybeSingle();
+    try {
+        if (!org?.lenco_subaccount_id) throw new Error('This workspace has no wallet account.');
+        const key = org.lenco_secret_key || undefined;
+        const seen = await LencoService.getTransferStatus(ref, key).catch(() => null);
+        if (!seen) {
+            const narration = `${String(row.product_name || 'Bill').slice(0, 30)} ${ref}`.slice(0, 60);
+            await LencoService.transferToLencoMerchant({ amount: Number(row.amount), reference: ref, tillNumber: SETTLEMENT_TILL_NUMBER, narration }, org.lenco_subaccount_id, key);
+        }
+        let state = String(seen?.status || '').toLowerCase();
+        for (let i = 0; i < 6 && state !== 'successful'; i++) {
+            await new Promise((r) => setTimeout(r, 1500));
+            state = String((await LencoService.getTransferStatus(ref, key).catch(() => null))?.status || '').toLowerCase();
+            if (['failed', 'declined', 'rejected'].includes(state)) throw new Error('The wallet transfer was not completed.');
+        }
+        if (state !== 'successful') { await supabase.from('lenco_bill_payments').update({ charge_status: 'DUE', updated_at: new Date().toISOString() }).eq('id', id); return row; }
+        const { data: have } = await supabase.from('cashbook_entries').select('id').eq('organization_id', row.organization_id).eq('external_reference', ref).maybeSingle();
+        if (!have) {
+            const today = new Date().toISOString().split('T')[0];
+            await cashbookService.createEntry(row.organization_id, { description: `Bill payment: ${row.product_name} ${row.account_number} | Ref: ${ref}`, credit: Number(row.amount), debit: 0, account_type: 'MONEYWISE_WALLET', entry_type: 'EXPENSE', status: 'COMPLETED', date: today, reference_number: ref, external_reference: ref, ...(row.wallet_id ? { wallet_id: row.wallet_id } : {}) } as any);
+        }
+        await supabase.from('lenco_bill_payments').update({ charge_status: 'COLLECTED', updated_at: new Date().toISOString() }).eq('id', id);
+    } catch (e: any) {
+        await supabase.from('lenco_bill_payments').update({ charge_status: 'COLLECT_FAILED', charge_error: String(e?.message ?? 'Failed').slice(0, 300), updated_at: new Date().toISOString() }).eq('id', id);
+    }
+    return (await supabase.from('lenco_bill_payments').select('*').eq('id', id).single()).data;
+}
+/** Retries any bill of this workspace whose wallet charge is still waiting. */
+export async function collectDue(orgId: string) {
+    const { data } = await supabase.from('lenco_bill_payments').select('id').eq('organization_id', orgId).eq('status', 'SUCCESSFUL').in('charge_status', ['DUE', 'COLLECT_FAILED']).limit(5);
+    for (const r of data ?? []) await collect(r.id).catch(() => undefined);
+}
 
 export async function list(limit = 50, organizationId?: string) {
     let q = supabase.from('lenco_bill_payments').select('*').order('created_at', { ascending: false }).limit(limit);

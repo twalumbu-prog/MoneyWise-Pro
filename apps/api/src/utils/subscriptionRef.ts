@@ -13,5 +13,6 @@ export function buildSubNarration(invoiceNumber: string, reference: string): str
 }
 
 export function extractSubRef(narration: string): string {
-    return narration.match(/PG-SUB-\d+-[A-Za-z0-9]+/i)?.[0] || '';
+    // MWBILL-… is the same trick for bill purchases charged to a workspace wallet (see lencoBills.service).
+    return narration.match(/PG-SUB-\d+-[A-Za-z0-9]+|MWBILL-[A-Za-z0-9]+/i)?.[0] || '';
 }

@@ -148,7 +148,7 @@ export function BuyBills() {
         <View style={{ gap: 22 }}>
             <View>
                 <Text style={s.h}>Bill payments</Text>
-                <Text style={s.sub}>Pay for airtime, data, electricity, water and TV. Up to K{max} each time.</Text>
+                <Text style={s.sub}>Pay for airtime, data, electricity, water and TV. Up to K{max} each time.{status.fromWallet && typeof status.walletAvailable === 'number' ? ` Paid from your wallet (K${Math.max(0, status.walletAvailable).toFixed(2)} available).` : ''}</Text>
             </View>
             {!status.canBuy && <Text style={s.note}>Only a workspace admin can buy bills. You can see the history.</Text>}
 

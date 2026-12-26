@@ -145,7 +145,7 @@ const BuyBills: React.FC = () => {
         <div className="space-y-6">
             <div>
                 <h2 className="text-lg font-bold text-[#1F1F1F]">Bill payments</h2>
-                <p className="text-xs text-[#80868B]">Pay for airtime, data, electricity, water and TV. Up to K{max} each time.</p>
+                <p className="text-xs text-[#80868B]">Pay for airtime, data, electricity, water and TV. Up to K{max} each time.{status.fromWallet && typeof status.walletAvailable === 'number' ? ` Paid from your wallet (K${Math.max(0, status.walletAvailable).toFixed(2)} available).` : ''}</p>
             </div>
             {!status.canBuy && <p className="rounded-xl bg-[#FEF7E0] p-3 text-xs text-[#B06000]">Only a workspace admin can buy bills. You can see the history.</p>}
 

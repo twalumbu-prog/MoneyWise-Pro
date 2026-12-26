@@ -4,13 +4,13 @@ import * as bills from '../services/lencoBills.service';
 
 /**
  * The Buy tab's own routes, for people working in a workspace. Only workspaces listed in LENCO_BILLS_ORGS get any of it, and only their admins can spend.
- * While this is a pilot the money comes from the one bills account configured on the API, not from the member's own wallet.
+ * Pilot workspaces (LENCO_BILLS_ORGS) are paid for from the bills account configured on the API; every other workspace pays from its own wallet, charged after Lenco confirms the bill.
  */
 const router = Router();
 router.use(requireAuth);
 
-const guard = (needAdmin: boolean) => (req: any, res: Response, next: any) => {
-    if (!bills.billsEnabled() || !bills.orgAllowed(req.user?.organization_id)) return res.status(404).json({ error: 'Bill payments aren’t available for this workspace yet.', code: 'NOT_AVAILABLE' });
+const guard = (needAdmin: boolean) => async (req: any, res: Response, next: any) => {
+    if (!bills.billsEnabled() || !(await bills.orgAllowed(req.user?.organization_id).catch(() => false))) return res.status(404).json({ error: 'Bill payments aren’t available for this workspace yet.', code: 'NOT_AVAILABLE' });
     if (needAdmin && req.user?.role !== 'ADMIN') return res.status(403).json({ error: 'Only a workspace admin can buy bills.', code: 'FORBIDDEN' });
     next();
 };
@@ -24,7 +24,15 @@ const wrap = (what: string, fn: (req: any) => Promise<unknown>, status = 200) =>
 };
 
 // Cheap check the app uses to decide whether to show the form or "coming soon". Never errors for an ordinary workspace.
-router.get('/status', (req: any, res) => res.json({ available: bills.billsEnabled() && bills.orgAllowed(req.user?.organization_id) && bills.setup().ready, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount }));
+router.get('/status', async (req: any, res) => {
+    const org = req.user?.organization_id;
+    const available = bills.billsEnabled() && bills.setup().ready && (await bills.orgAllowed(org).catch(() => false));
+    // Workspaces that pay from their own wallet are shown what the wallet can cover; the pilot workspaces pay from the bills account.
+    const fromWallet = available && !bills.orgSelfFunded(org);
+    const walletAvailable = fromWallet ? await bills.walletFunding(org).then((f) => f.available).catch(() => null) : null;
+    if (fromWallet) bills.collectDue(org).catch(() => undefined);
+    res.json({ available, canBuy: req.user?.role === 'ADMIN', maxAmount: bills.setup().maxAmount, fromWallet, walletAvailable });
+});
 router.get('/products', guard(false), wrap('load the products', async (req) => {
     const c = String(req.query.category || 'airtime');
     return { products: await bills.listProducts(['airtime', 'data', 'water', 'tv', 'electricity'].includes(c) ? c : 'airtime') };
