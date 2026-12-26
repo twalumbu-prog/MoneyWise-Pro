@@ -53,6 +53,22 @@ export async function listProducts(category?: string) {
     return all.filter((p) => !category || p.category === category).map((p) => ({ id: String(p.id), name: p.name, category: p.category, provider: p.provider, type: p.type, amountType: p.amount?.type, amount: p.amount?.value ? Number(p.amount.value) : null, needsLookup: !!p.requiresResolution }));
 }
 
+/**
+ * Account lookup for products with needsLookup (data bundles, water). The request shape is accepted by Lenco (a wrong number gets "Select a valid
+ * account", not "Invalid Params"), but it has only been tried with made-up numbers, so the success response is UNVERIFIED and returned as Lenco sent it.
+ */
+export async function lookup(p: { productId: string; accountNumber: string }) {
+    assertReady();
+    const product = (await listProducts()).find((x) => x.id === String(p.productId));
+    if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
+    const acct = String(p.accountNumber ?? '').trim();
+    if (!acct) throw new BillError('Enter the account or phone number.');
+    const body = { productId: product.id, accountNumber: acct, type: product.type, provider: product.provider };
+    const r = await axios.post(`${BASE}/bills/resolve`, body, { headers: headers(), timeout: 25000, validateStatus: () => true });
+    if (r.status >= 200 && r.status < 300) return r.data?.data ?? r.data;
+    throw new BillError(r.data?.message || 'Lenco couldn’t find that account.', r.status >= 500 ? 502 : 400, 'LOOKUP');
+}
+
 const mapStatus = (s?: string) => (s === 'successful' ? 'SUCCESSFUL' : s === 'failed' ? 'FAILED' : 'PENDING');
 
 export async function buy(p: { adminId: string; organizationId?: string | null; productId: string; phone: string; amount?: number; idempotencyKey: string }) {
