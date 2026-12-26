@@ -23,13 +23,13 @@ export class BillError extends Error {
 
 export const billsEnabled = () => process.env.LENCO_BILLS_ENABLED === '1';
 
-// The bills key is a separate Lenco API key with the "Bill Payment" channel switched on, so it has its own setting.
-const key = () => process.env.LENCO_BILLS_SECRET_KEY || '';
+// Bill Payment is switched on for all of the account's Lenco keys, so the normal platform key works. LENCO_BILLS_SECRET_KEY only exists to override it.
+const key = () => process.env.LENCO_BILLS_SECRET_KEY || process.env.LENCO_SECRET_KEY || '';
 const accountId = () => process.env.LENCO_BILLS_ACCOUNT_ID || '';
 const headers = () => ({ Authorization: `Bearer ${key()}`, Accept: 'application/json', 'Content-Type': 'application/json' });
 
 export function setup() {
-    const missing = [!billsEnabled() && 'LENCO_BILLS_ENABLED=1', !key() && 'LENCO_BILLS_SECRET_KEY', !accountId() && 'LENCO_BILLS_ACCOUNT_ID'].filter(Boolean);
+    const missing = [!billsEnabled() && 'LENCO_BILLS_ENABLED=1', !key() && 'LENCO_SECRET_KEY', !accountId() && 'LENCO_BILLS_ACCOUNT_ID'].filter(Boolean);
     return { ready: missing.length === 0, missing, maxAmount: MAX_AMOUNT() };
 }
 function assertReady() {
