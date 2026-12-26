@@ -1,0 +1,21 @@
+{
+    // MoneyWise API on Cloudflare (a copy that runs beside the Vercel one). Deploy: npx wrangler deploy
+    // Secrets/settings are set on the Worker (wrangler secret put / dashboard), never in this file.
+    "name": "moneywise-api",
+    "main": "worker/index.ts",
+    "compatibility_date": "2026-06-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "placement": { "region": "aws:eu-central-1" },
+    "alias": {
+        // body-parser's iconv-lite doesn't run on Workers: use the built-in TextDecoder instead.
+        "iconv-lite": "./worker/iconv-shim.cjs",
+        // pdfkit's normal build reads font files from disk; the standalone build carries them inside.
+        "pdfkit": "../../node_modules/pdfkit/js/pdfkit.standalone.js"
+    },
+    "define": {
+        "process.env.NODE_ENV": "\"production\"",
+        "__dirname": "'/app'",
+        "__filename": "'/app/index.js'"
+    },
+    "limits": { "cpu_ms": 30000 }
+}

@@ -3,7 +3,7 @@ import { getSendSummary, SendSummaryError } from '../services/sendSummary.servic
 import { employerLoanLedger, LoanRecoveryError } from '../services/employerLoanLedger.service';
 import { maybeAutoCategorizePersonalById } from '../services/personalRequisitionClassifier.service';
 import { Response } from 'express';
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from '../lib/background';
 import { AuthRequest } from '../middleware/auth';
 import { supabase } from '../lib/supabase';
 import { getOutstandingRequisitions } from '../services/accountability.service';

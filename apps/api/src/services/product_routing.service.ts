@@ -7,7 +7,7 @@ import { withTiming } from '../utils/analytics';
 import { QuickBooksService } from './quickbooks.service';
 import { settleCreditInvoiceByReference } from './customerInvoice.service';
 import { notifyPaymentLinkPaid } from './paymentLinkCallback.service';
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from '../lib/background';
 
 /**
  * Flip a one-time payment link tied to this collection reference to PAID so it
