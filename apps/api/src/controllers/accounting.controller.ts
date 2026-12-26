@@ -35,7 +35,9 @@ export const postVoucher = async (req: AuthRequest, res: any): Promise<any> => {
                 .from('line_items')
                 .select('account_id, ai_decision_path, ai_similarity_score, description')
                 .eq('id', item.id)
-                .single();
+                .eq('requisition_id', id)
+                .maybeSingle();
+            if (!existingItem) continue; // not a line of this request
 
             const wasOverridden = existingItem && existingItem.account_id && existingItem.account_id !== item.system_account_id;
 
@@ -46,7 +48,8 @@ export const postVoucher = async (req: AuthRequest, res: any): Promise<any> => {
                     qb_account_id: item.qb_account_id,
                     qb_account_name: item.qb_account_name || null
                 })
-                .eq('id', item.id);
+                .eq('id', item.id)
+                .eq('requisition_id', id);
 
             // 3. Log AI classification performance
             if (existingItem) {

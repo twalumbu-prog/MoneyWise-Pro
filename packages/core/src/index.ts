@@ -209,7 +209,7 @@ export type {
     IdType, InvestorApplicant, InvestorDocuments, InvestorDocKey, IdExtraction, FieldErrors, ApplicationStepId,
 } from './reference/investorOnboarding';
 
-export { payrollService } from './services/payroll.service';
+export { payrollService, payslipFileName } from './services/payroll.service';
 export type {
     StaffAllowance,
     StaffDeduction,
@@ -345,10 +345,9 @@ export {
 } from './reference/schedules';
 
 export {
-    NAPSA_RATE, NAPSA_CEILING, NHIMA_RATE,
-    calcPAYE, calcStatutory, calcStatutoryGross, calcGross, calcNet, sumValues,
+    DEFAULT_STATUTORY_RULES, mergeStatutoryRules, calcPAYE, calcGross, calcPayrollLine, sumValues,
 } from './payroll/calc';
-export type { PayrollRunLineInput } from './payroll/calc';
+export type { PayrollRunLineInput, PayrollRulesInput, PayrollLinePreview } from './payroll/calc';
 
 export { detectMobileNetwork } from './reference/mobileMoney';
 export { isPersonalOrgName } from './reference/orgType';

@@ -10,6 +10,7 @@ import { Pencil, X, Plus, Trash2 } from 'lucide-react-native';
 import { payrollService, formatKwacha, formatShortDate } from 'core';
 import type { StaffAllowance, StaffDeduction } from 'core';
 import { ScreenHeader } from '../../../../src/components/ScreenHeader';
+import { usePayslipShare } from '../../../../src/lib/payslips';
 import { colors, fonts, radius } from '../../../../src/theme/tokens';
 
 type DetailTab = 'history' | 'profile' | 'changelog';
@@ -19,6 +20,7 @@ export default function StaffMemberDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const qc = useQueryClient();
     const [tab, setTab] = useState<DetailTab>('history');
+    const payslips = usePayslipShare();
     const [editing, setEditing] = useState(false);
 
     const { data: member, isLoading } = useQuery({
@@ -76,6 +78,9 @@ export default function StaffMemberDetailScreen() {
                                     <Text style={styles.historyAmounts}>
                                         Net {formatKwacha(item.net_pay)} · Gross {formatKwacha(item.gross_pay)}
                                     </Text>
+                                    <Pressable onPress={() => payslips.share(item.payroll_runs, item)} disabled={!!payslips.busy} hitSlop={8} accessibilityRole="button">
+                                        <Text style={styles.payslipText}>{payslips.busy === item.id ? 'Preparing…' : 'Payslip'}</Text>
+                                    </Pressable>
                                 </View>
                             ))}
                         </ScrollView>
@@ -369,6 +374,7 @@ const styles = StyleSheet.create({
     tabPillText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textFaint },
     tabPillTextActive: { color: colors.navy },
     scroll: { paddingHorizontal: 20, paddingBottom: 48, gap: 10 },
+    payslipText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue, marginTop: 8 },
     historyRow: {
         backgroundColor: colors.surface, borderRadius: radius.md, padding: 14,
         borderWidth: 1, borderColor: colors.border,

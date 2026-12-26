@@ -6,7 +6,7 @@ import { payrollService, StaffMember } from '../services/payroll.service';
 import { cashbookService } from '../services/cashbook.service';
 import { useAuth } from '../context/AuthContext';
 import { ArrowLeft, Plus, Trash2, Search, ChevronRight, ChevronDown, Check, Building2, Smartphone, Wallet } from 'lucide-react';
-import { calcPAYE, calcStatutoryGross, calcGross, calcNet, sumValues, NAPSA_CEILING, NAPSA_RATE, NHIMA_RATE } from 'core';
+import { calcPayrollLine, sumValues } from 'core';
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -320,10 +320,11 @@ export const RunPayrollPage: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stepIdx, items.length]);
 
-    const totals = items.reduce((acc, item) => ({
-        gross: acc.gross + calcGross(item),
-        net: acc.net + calcNet(item, allowanceTypes),
-    }), { gross: 0, net: 0 });
+    // Worked out from this organisation's own payroll settings, the same way the server saves the run.
+    const lines = items.map(item => calcPayrollLine(item, config));
+    const totals = lines.reduce((acc, l) => ({
+        gross: acc.gross + l.gross, napsa: acc.napsa + l.napsa, nhima: acc.nhima + l.nhima, paye: acc.paye + l.paye, net: acc.net + l.net,
+    }), { gross: 0, napsa: 0, nhima: 0, paye: 0, net: 0 });
 
     const handleSubmit = async () => {
         if (items.length === 0) { setError('Add at least one staff member'); return; }
@@ -673,12 +674,7 @@ export const RunPayrollPage: React.FC = () => {
                                         </thead>
                                         <tbody>
                                             {items.map((item, idx) => {
-                                                const gross = calcGross(item);
-                                                const sg = calcStatutoryGross(item, allowanceTypes);
-                                                const napsa = Math.min(sg, NAPSA_CEILING) * NAPSA_RATE;
-                                                const nhima = sg * NHIMA_RATE;
-                                                const paye = calcPAYE(sg);
-                                                const net = calcNet(item, allowanceTypes);
+                                                const { gross, napsa, nhima, paye, net } = lines[idx];
                                                 const isWalletSource = item.pay_source.startsWith('wallet:');
                                                 const hasBank = !!(item.bank_account_number?.trim());
                                                 const hasMobile = !!(item.mobile_money_number?.trim());
@@ -816,9 +812,9 @@ export const RunPayrollPage: React.FC = () => {
                                                     : <td className="px-3 py-2.5 text-right font-semibold text-gray-700 text-[11px]">{fmt(items.reduce((s, i) => s + i.taxable_allowances + i.non_taxable_allowances, 0))}</td>
                                                 }
                                                 <td className="px-3 py-2.5 text-right font-bold text-blue-700 text-[11px]">{fmt(totals.gross)}</td>
-                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(items.reduce((s, i) => s + Math.min(calcStatutoryGross(i, allowanceTypes), NAPSA_CEILING) * NAPSA_RATE, 0))})</td>
-                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(items.reduce((s, i) => s + calcStatutoryGross(i, allowanceTypes) * NHIMA_RATE, 0))})</td>
-                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(items.reduce((s, i) => s + calcPAYE(calcStatutoryGross(i, allowanceTypes)), 0))})</td>
+                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(totals.napsa)})</td>
+                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(totals.nhima)})</td>
+                                                <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(totals.paye)})</td>
                                                 <td className="px-3 py-2.5 text-right font-semibold text-red-500 text-[11px]">({fmt(items.reduce((s, i) => s + i.loans, 0))})</td>
                                                 {deductionTypes.length > 0
                                                     ? deductionTypes.map(d => (

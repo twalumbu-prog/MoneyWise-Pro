@@ -8,7 +8,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2, Search, Check } from 'lucide-react-native';
 import {
-    payrollService, cashbookService, calcGross, calcNet, sumValues, formatKwacha,
+    payrollService, cashbookService, calcPayrollLine, sumValues, formatKwacha,
 } from 'core';
 import type { AllowanceConfig, DeductionConfig } from 'core';
 import { ScreenHeader } from '../../../../src/components/ScreenHeader';
@@ -201,10 +201,9 @@ export default function RunPayrollScreen() {
         const next = new Set(p[key] ?? []); next.delete(id); return { ...p, [key]: next };
     });
 
-    const totals = items.reduce((acc, item) => ({
-        gross: acc.gross + calcGross(item),
-        net: acc.net + calcNet(item, allowanceTypes),
-    }), { gross: 0, net: 0 });
+    // Worked out from this organisation's own payroll settings, the same way the server saves the run.
+    const lines = items.map((item) => calcPayrollLine(item, config));
+    const totals = lines.reduce((acc, l) => ({ gross: acc.gross + l.gross, net: acc.net + l.net }), { gross: 0, net: 0 });
 
     const availableForStep = items.filter((item) =>
         !membersOf(step?.key ?? '').has(item.staff_id) &&
@@ -234,6 +233,8 @@ export default function RunPayrollScreen() {
                         non_taxable_allowances: item.non_taxable_allowances + nonTaxableCustom,
                         loans: item.loans,
                         other_deductions: item.other_deductions + sumValues(item.custom_deductions),
+                        allowance_breakdown: item.custom_allowances,
+                        deduction_breakdown: item.custom_deductions,
                         payment_method: item.destination_method,
                         bank_name: item.destination_method === 'BANK' ? item.bank_name : undefined,
                         bank_account_number: item.destination_method === 'BANK' ? item.bank_account_number : undefined,
@@ -399,14 +400,14 @@ export default function RunPayrollScreen() {
                             <ReviewStat label="Gross" value={formatKwacha(totals.gross)} />
                             <ReviewStat label="Est. Net" value={formatKwacha(totals.net)} />
                         </View>
-                        {items.map((item) => (
+                        {items.map((item, i) => (
                             <View key={item.staff_id} style={styles.reviewCard}>
                                 <View style={styles.reviewCardTop}>
                                     <Text style={styles.memberName}>{item.staff_name}</Text>
-                                    <Text style={styles.reviewNet}>{formatKwacha(calcNet(item, allowanceTypes))}</Text>
+                                    <Text style={styles.reviewNet}>{formatKwacha(lines[i].net)}</Text>
                                 </View>
                                 <Text style={styles.reviewMeta}>
-                                    Gross {formatKwacha(calcGross(item))} · via {item.destination_method === 'BANK' ? (item.bank_name || 'Bank') : 'Mobile Money'}
+                                    Gross {formatKwacha(lines[i].gross)} · via {item.destination_method === 'BANK' ? (item.bank_name || 'Bank') : 'Mobile Money'}
                                 </Text>
                             </View>
                         ))}

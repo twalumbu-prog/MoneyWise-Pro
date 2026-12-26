@@ -704,8 +704,8 @@ export const updateRequisitionStatus = async (req: any, res: any): Promise<any> 
             return res.status(404).json({ error: 'Requisition not found' });
         }
 
-        // Check organization permission (allow ADMIN or matching org)
-        if (userRole !== 'ADMIN' && org_id && currentReq.organization_id !== org_id) {
+        // Must be the caller's organization, whatever their role
+        if (user_id !== 'service-role-admin' && currentReq.organization_id !== org_id) {
             return res.status(403).json({ error: 'Unauthorized: Requisition belongs to another organization' });
         }
 
@@ -2508,7 +2508,9 @@ export const approveCategorization = async (req: AuthRequest, res: Response): Pr
                     .from('line_items')
                     .select('account_id, ai_decision_path, ai_similarity_score')
                     .eq('id', item.id)
-                    .single();
+                    .eq('requisition_id', id)
+                    .maybeSingle();
+                if (!prior) continue; // not a line of this request
 
                 await supabase
                     .from('line_items')
@@ -2518,7 +2520,8 @@ export const approveCategorization = async (req: AuthRequest, res: Response): Pr
                         qb_account_name: matchedAccount?.name || null,
                         updated_at: new Date().toISOString()
                     })
-                    .eq('id', item.id);
+                    .eq('id', item.id)
+                    .eq('requisition_id', id);
 
                 // Record override/confirmation for accuracy metrics.
                 const wasOverridden = !!prior?.account_id && prior.account_id !== item.account_id;
@@ -3145,6 +3148,7 @@ export const deleteReceipt = async (req: any, res: any): Promise<any> => {
             .from('receipts')
             .select('file_url')
             .eq('id', receiptId)
+            .eq('requisition_id', id)
             .single();
 
         if (fetchError || !receipt) {

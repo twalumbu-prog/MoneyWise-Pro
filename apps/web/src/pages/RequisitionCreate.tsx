@@ -44,10 +44,10 @@ export const RequisitionCreate: React.FC = () => {
     // the name means the recovery ledger can always find the debt later; a
     // typo'd or reordered free-text name (this used to be pure text entry)
     // has no reliable way to be matched back to a payroll_staff record.
-    const [staffOptions, setStaffOptions] = useState<StaffMember[]>([]);
+    const [staffOptions, setStaffOptions] = useState<Pick<StaffMember, 'id' | 'first_name' | 'last_name' | 'employee_number'>[]>([]);
     React.useEffect(() => {
         if (reqType !== 'LOAN' && reqType !== 'ADVANCE') return;
-        payrollService.listStaff().then(setStaffOptions).catch(() => setStaffOptions([]));
+        payrollService.listStaffNames().then(setStaffOptions).catch(() => setStaffOptions([]));
     }, [reqType]);
 
     const selectStaff = (id: string) => {
