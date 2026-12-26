@@ -72,7 +72,8 @@ export async function lookup(p: { productId: string; accountNumber: string }) {
     if (!product) throw new BillError('Lenco doesn’t list that product.', 404, 'NO_PRODUCT');
     const acct = String(p.accountNumber ?? '').trim();
     if (!acct) throw new BillError('Enter the account or phone number.');
-    const body = { productId: product.id, accountNumber: acct, type: product.type, provider: product.provider };
+    // The debit account id has to be sent too: without it Lenco answers "Select a valid account" for every number (found Dec 2026 by comparing with the dashboard's own call).
+    const body = { productId: product.id, accountId: accountId(), accountNumber: acct, type: product.type, provider: product.provider };
     const r = await axios.post(`${BASE}/bills/resolve`, body, { headers: headers(), timeout: 25000, validateStatus: () => true });
     if (r.status >= 200 && r.status < 300) return r.data?.data ?? r.data;
     throw new BillError(r.data?.message || 'Lenco couldn’t find that account.', r.status >= 500 ? 502 : 400, 'LOOKUP');
