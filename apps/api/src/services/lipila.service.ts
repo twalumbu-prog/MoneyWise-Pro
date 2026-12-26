@@ -10,6 +10,7 @@ import axios from 'axios';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import crypto from 'crypto';
 import { supabase } from '../lib/supabase';
+import { relayOn, relayFetch, RelayRefusedError } from './fixedIpRelay';
 import { cashbookService } from './cashbook.service';
 import { confirmBookingsForReference, markPaymentLinkPaid } from './product_routing.service';
 import { whatsappService } from './whatsapp.service';
@@ -410,13 +411,18 @@ export async function createBankPayout(input: { orgId: string; reference: string
  * neither, calls go straight to Lipila as before.
  */
 export const relayConfigured = (): boolean => !!(process.env.LIPILA_RELAY_URL && process.env.LIPILA_RELAY_SECRET);
-export const payoutsUseProxy = (): boolean => !!process.env.FIXIE_URL && !relayConfigured();
+export const payoutsUseProxy = (): boolean => (!!process.env.FIXIE_URL || relayOn()) && !relayConfigured();
 
 /** The proxy itself turned us away (wrong login, plan used up): the connection to Lipila was never opened, so nothing reached it. */
 export class ProxyRefusedError extends Error { constructor(status: number) { super(`The fixed-address service refused the connection (${status}), so nothing reached Lipila.`); } }
 
 /** `fetch`, through the fixed-IP proxy. Node's own fetch can't take an https proxy agent, so axios makes the call. */
 async function proxiedFetch(url: string, init: RequestInit): Promise<Response> {
+    if (relayOn()) {
+        // No proxy on Cloudflare: the Supabase relay makes the call from the fixed addresses. A refusal means nothing reached Lipila.
+        try { return await relayFetch(url, init); }
+        catch (e) { throw e instanceof RelayRefusedError ? new ProxyRefusedError(e.status) : e; }
+    }
     const agent = new HttpsProxyAgent(String(process.env.FIXIE_URL).trim());
     let refused = 0;
     agent.on('proxyConnect', (c: { statusCode: number }) => { if (c.statusCode !== 200) refused = c.statusCode; });

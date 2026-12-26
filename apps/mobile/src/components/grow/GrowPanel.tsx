@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle } from 'react-native-svg';
 import { Settings, Target, CalendarCheck2, LineChart } from 'lucide-react-native';
 import { monthLabelWithYear, monthsBetween, monthKeyOf } from 'core';
-import type { GrowPlan } from 'core';
+import type { GrowPlan, GrowStartKey } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { useSystemTabBar } from '../../theme/platform';
 import { usePersonalAccount } from '../../hooks/usePersonalAccount';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
-import { useGrowPlan, useGrowState, useGrowChange, type GrowSource, type GrowPeriod } from './useGrow';
+import { useGrowPlan, useGrowState, useGrowChange, useGrowStart, type GrowSource, type GrowPeriod } from './useGrow';
 import { GrowChart } from './GrowChart';
 import { SlidingNumber } from '../SlidingNumber';
 import { useSinceLastVisit, moved } from './useGrowSeen';
@@ -85,6 +86,29 @@ const COMPACT_BELOW = 540;
 /** Lets the tab finish sliding in before the figures count. */
 const COUNT_DELAY = 500;
 
+/** Where the Start buttons lead. */
+const START_ROUTES: Record<GrowStartKey, string> = { savings: '/savings?tab=GOAL', investment: '/apps/invest' };
+
+/** Opens Savings or Invest, and reads the figures again on coming back so a button that has done its job goes. */
+function useStartNavigation() {
+    const router = useRouter();
+    const qc = useQueryClient();
+    const away = useRef(false);
+    useFocusEffect(useCallback(() => {
+        if (!away.current) return;
+        away.current = false;
+        void qc.invalidateQueries({ queryKey: ['grow-actuals'] });
+        void qc.invalidateQueries({ queryKey: ['grow-gains'] });
+        void qc.invalidateQueries({ queryKey: ['grow-since'] });
+    }, [qc]));
+    return useCallback((key: GrowStartKey) => {
+        // A second tap while the page is still opening must not stack it twice.
+        if (away.current) return;
+        away.current = true;
+        router.push(START_ROUTES[key] as any);
+    }, [router]);
+}
+
 /** The net-worth chart and month cards for a plan. `source` reads someone else's shared numbers (a partner's Grow). */
 export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; bottomInset: number; source?: GrowSource }) {
     const { width } = useWindowDimensions();
@@ -100,6 +124,10 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
     const dayChange = useGrowChange('day', nowActuals, wantsChange);
     const weekChange = useGrowChange('week', nowActuals, wantsChange);
     const change = period === 'day' ? dayChange : weekChange;
+
+    // Nothing put away yet this month → a Start button. Never on someone else's shared numbers.
+    const start = useGrowStart(plan, state?.monthToDate ?? null, !source);
+    const openStart = useStartNavigation();
 
     // Figures that moved since the last visit count up from where they were.
     const before = useSinceLastVisit(nowActuals, !source && Platform.OS !== 'web');
@@ -178,6 +206,7 @@ export function GrowDashboard({ plan, bottomInset, source }: { plan: GrowPlan; b
                 compact={compact}
                 before={before}
                 recent={source ? undefined : { monthKey: thisMonth, period, onPeriod: setPeriod, change }}
+                start={start.monthKey ? { monthKey: start.monthKey, savings: start.savings, investment: start.investment, onPress: openStart } : undefined}
                 results={state.results}
                 selected={sel}
                 onSelect={setSelected}

@@ -169,6 +169,8 @@ export type {
 } from './services/integration.service';
 
 export { lencoService } from './services/lenco.service';
+export { billsService } from './services/bills.service';
+export type { BillProduct, BillPayment, BillsStatus } from './services/bills.service';
 export { investmentService } from './services/investment.service';
 export type { Portfolio, PortfolioHolding } from './services/investment.service';
 export { savingsService } from './services/savings.service';
@@ -207,7 +209,7 @@ export type {
     IdType, InvestorApplicant, InvestorDocuments, InvestorDocKey, IdExtraction, FieldErrors, ApplicationStepId,
 } from './reference/investorOnboarding';
 
-export { payrollService } from './services/payroll.service';
+export { payrollService, payslipFileName } from './services/payroll.service';
 export type {
     StaffAllowance,
     StaffDeduction,
@@ -343,10 +345,9 @@ export {
 } from './reference/schedules';
 
 export {
-    NAPSA_RATE, NAPSA_CEILING, NHIMA_RATE,
-    calcPAYE, calcStatutory, calcStatutoryGross, calcGross, calcNet, sumValues,
+    DEFAULT_STATUTORY_RULES, mergeStatutoryRules, calcPAYE, calcGross, calcPayrollLine, sumValues,
 } from './payroll/calc';
-export type { PayrollRunLineInput } from './payroll/calc';
+export type { PayrollRunLineInput, PayrollRulesInput, PayrollLinePreview } from './payroll/calc';
 
 export { detectMobileNetwork } from './reference/mobileMoney';
 export { isPersonalOrgName } from './reference/orgType';
@@ -364,10 +365,11 @@ export {
     GROW_FREQUENCIES, GROW_FREQUENCY_LABEL, GROW_FREQUENCY_UNIT, GROW_TARGET_KEYS,
     monthKeyOf, parseMonthKey, addMonths, monthsBetween, monthRange, monthName, monthLabelWithYear,
     amountForMonth, monthlyEquivalent, planLength, GROW_HISTORY_MONTHS, growHistoryKeys, trimGrowHistory, projectGrowPlan, gradeMonth, summariseGrowMonth, growChangeSince, sanitizeGrowPlan,
+    isGrowStartKey, growStartMonthKey, growNeedsStart,
 } from './grow';
 export type {
     GrowFrequency, GrowTargetKey, GrowTarget, GrowPlan, GrowMonthPlan, GrowProjection,
-    GrowMonthActuals, GrowTargetStatus, GrowMonthStatus, GrowMonthResult, GrowLedgerRow, GrowHistoryMonth,
+    GrowMonthActuals, GrowTargetStatus, GrowMonthStatus, GrowMonthResult, GrowLedgerRow, GrowHistoryMonth, GrowStartKey,
 } from './grow';
 
 // Starter listings by type of business (onboarding and Products & Services).

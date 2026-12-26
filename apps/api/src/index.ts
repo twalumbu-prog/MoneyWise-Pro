@@ -34,6 +34,8 @@ import lencoRoutes from './routes/lenco.routes';
 import lipilaRoutes from './routes/lipila.routes';
 import tapRoutes from './routes/tap.routes';
 import mtnRoutes from './routes/mtn.routes';
+import lencoBillsRoutes from './routes/lencoBills.routes';
+import lencoBillsUserRoutes from './routes/lencoBillsUser.routes';
 import debtsRoutes from './routes/debts.routes';
 import productRoutes from './routes/product.routes';
 import paymentLinkRoutes from './routes/payment_link.routes';
@@ -2014,9 +2016,14 @@ CREATE INDEX IF NOT EXISTS idx_marketplace_orders_link ON public.marketplace_ord
 };
 
 // Run migrations on startup (Non-fatal for local dev)
-runMigration().catch(err => {
+const startMigration = () => runMigration().catch(err => {
     console.error('[Migration] Critical failure during startup (continuing anyway):', err);
 });
+// On Cloudflare Workers, network calls are not allowed while the file loads, so the worker entry starts this on the first request instead.
+export const onCloudflareWorkers = (globalThis as any).navigator?.userAgent === 'Cloudflare-Workers';
+let migrationStarted: Promise<void> | null = null;
+export const ensureMigrated = (): Promise<void> => (migrationStarted ??= startMigration());
+if (!onCloudflareWorkers) ensureMigrated();
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -2112,6 +2119,8 @@ app.use('/lenco', lencoRoutes);
 app.use('/lipila', lipilaRoutes);
 app.use('/tap', tapRoutes);
 app.use('/mtn', mtnRoutes);
+app.use('/lenco-bills', lencoBillsRoutes);
+app.use('/bills', lencoBillsUserRoutes);
 app.use('/debts', debtsRoutes);
 app.use('/payroll', payrollRoutes);
 app.use('/crm', crmRoutes);

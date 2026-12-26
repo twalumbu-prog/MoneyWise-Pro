@@ -102,7 +102,11 @@ const MEMBERSHIP_TTL_MS = 30_000;
 async function applyOrganizationOverride(req: any, user: any): Promise<void> {
     const wanted = String(req.headers['x-organization-id'] || '').trim();
     if (!wanted || !ORG_UUID.test(wanted) || wanted === user.organization_id) return;
+    await actInOrganization(user, wanted);
+}
 
+/** Switches this request to `wanted` (organization, role, employee id) if the user is an ACTIVE member of it; false, and unchanged, if not. */
+export async function actInOrganization(user: any, wanted: string): Promise<boolean> {
     const key = `${user.id}:${wanted}`;
     const hit = membershipCache.get(key);
     let membership = hit && Date.now() - hit.at < MEMBERSHIP_TTL_MS ? hit.value : undefined;
@@ -113,15 +117,16 @@ async function applyOrganizationOverride(req: any, user: any): Promise<void> {
             .eq('user_id', user.id)
             .eq('organization_id', wanted)
             .maybeSingle();
-        if (error) return; // can't verify → keep the default rather than guess
+        if (error) return false; // can't verify → keep the default rather than guess
         membership = data && data.status === 'ACTIVE' ? { role: data.role, employee_id: data.employee_id ?? null } : null;
         membershipCache.set(key, { at: Date.now(), value: membership });
         if (membershipCache.size > 2000) membershipCache.clear();
     }
-    if (!membership) return;
+    if (!membership) return false;
     user.organization_id = wanted;
     user.role = membership.role;
     user.employee_id = membership.employee_id;
+    return true;
 }
 
 export const requireAuth = async (req: any, res: any, next: any) => {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { payrollService, StaffMember, StaffPayrollHistoryItem, StaffAllowance, StaffDeduction } from '../../services/payroll.service';
-import { ArrowLeft, ChevronRight, Pencil, X, Plus, Trash2, Loader2 } from 'lucide-react';
+import { ArrowLeft, Download, Pencil, X, Plus, Trash2, Loader2 } from 'lucide-react';
+import { PayslipButton } from './PayslipButton';
 
 interface Props {
     staffId: string;
@@ -212,9 +213,12 @@ export const StaffMemberDetail: React.FC<Props> = ({ staffId, onBack, onUpdated 
                                                 <span className="text-xs font-medium text-black font-['DM_Sans'] leading-5">{run.period_label}</span>
                                                 <span className="text-[10px] text-gray-400">Net: K{fmt(item.net_pay)} · Gross: K{fmt(item.gross_pay)}</span>
                                             </div>
-                                            <button className="w-4 h-4 flex items-center justify-center">
-                                                <ChevronRight size={14} className="text-gray-400" />
-                                            </button>
+                                            <PayslipButton
+                                                run={run} itemId={item.id} staffName={item.staff_name}
+                                                className="h-8 px-3 rounded-lg border border-gray-200 flex items-center gap-1.5 text-[10px] font-bold text-gray-700 font-['DM_Sans'] hover:bg-gray-50 transition-colors disabled:opacity-60"
+                                            >
+                                                <Download size={12} /> Payslip
+                                            </PayslipButton>
                                         </div>
                                     );
                                 })}

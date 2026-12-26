@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import {
     listStaff,
+    listStaffNames,
     getStaffMember,
     createStaffMember,
     updateStaffMember,
@@ -15,7 +16,8 @@ import {
     getPayrollConfig,
     upsertPayrollConfig,
     getSuggestedDeductions,
-    importPayrollRun
+    importPayrollRun,
+    downloadPayslips
 } from '../controllers/payroll.controller';
 
 const router = Router();
@@ -24,6 +26,7 @@ router.use(requireAuth);
 
 // Staff
 router.get('/staff', listStaff);
+router.get('/staff/names', listStaffNames);
 router.get('/staff/departments', getStaffDepartments);
 router.get('/staff/:id', getStaffMember);
 router.post('/staff', createStaffMember);
@@ -35,6 +38,8 @@ router.get('/staff/:id/history', getStaffPayrollHistory);
 router.get('/runs', listPayrollRuns);
 router.get('/runs/suggested-deductions', getSuggestedDeductions);
 router.get('/runs/:id', getPayrollRun);
+router.get('/runs/:id/payslips', downloadPayslips);
+router.get('/runs/:id/payslips/:itemId', downloadPayslips);
 router.post('/runs', createPayrollRun);
 router.post('/runs/import', importPayrollRun);
 router.post('/runs/:id/approve', approvePayrollRun);

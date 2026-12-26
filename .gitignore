@@ -84,3 +84,5 @@ apps/mobile/.expo/
 apps/mobile/.expo-export-check/
 apps/mobile/ios/
 apps/mobile/android/
+.wrangler/
+.dev.vars

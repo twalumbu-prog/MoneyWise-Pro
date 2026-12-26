@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.surface },
     header: { paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     addBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-    title: { fontFamily: fonts.display, fontSize: 26, color: '#000000' },
+    title: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000' },
     tabRow: {
         flexDirection: 'row', marginHorizontal: 16, marginBottom: 6, padding: 4,
         backgroundColor: colors.canvasAlt, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.04)',

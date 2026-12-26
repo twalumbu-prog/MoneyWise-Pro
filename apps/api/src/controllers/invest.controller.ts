@@ -7,6 +7,7 @@ import { fundPriceService, FundError } from '../services/fundPrices.service';
 import { portfolioPortalService, PortalError } from '../services/portfolioPortal.service';
 import { checkDocument } from '../services/kycDocumentCheck.service';
 import { faceMatchStatus, startFaceMatch } from '../services/faceMatch.service';
+import { checkMyNrc, myNrcStatus } from '../services/nrcRegistry.service';
 
 /**
  * Real (non-demo) investment targets shown at the top of the Invest feature.
@@ -305,7 +306,10 @@ export const getMyKycProfile = async (req: any, res: any): Promise<any> => {
 export const saveMyKycProfile = async (req: any, res: any): Promise<any> => {
     try {
         const { applicant, idType, documents } = req.body ?? {};
-        res.json(await investorAccountService.saveKycProfile(req.user.id, { applicant, idType, documents }));
+        const profile = await investorAccountService.saveKycProfile(req.user.id, { applicant, idType, documents });
+        // The live NRC check (when switched on) runs as the profile is saved. It never fails the save.
+        await checkMyNrc(req.user.id).catch(() => undefined);
+        res.json(profile);
     } catch (error: any) { sendAccountError(res, error, 'Failed to save your KYC profile'); }
 };
 
@@ -362,7 +366,13 @@ export const getMyPortfolio = async (req: any, res: any): Promise<any> => {
     }
 };
 
-/** POST /investments/kyc-profile/check-document  { slot, path, clientScore }  Scores an uploaded ID, photo or proof of residence. */
+export const nrcStatusHandler = async (req: any, res: any): Promise<any> => {
+    try { res.json(await myNrcStatus(req.user.id)); } catch { res.status(500).json({ error: 'Could not load the NRC check.' }); }
+};
+export const checkNrcHandler = async (req: any, res: any): Promise<any> => {
+    try { res.json(await checkMyNrc(req.user.id)); } catch { res.status(500).json({ error: 'Could not run the NRC check.' }); }
+};
+
 export const faceMatchStatusHandler = async (req: any, res: any): Promise<any> => {
     try { res.json(await faceMatchStatus(req.user.id)); } catch (e: any) { res.status(500).json({ error: 'Could not load the face check.' }); }
 };
@@ -370,6 +380,7 @@ export const startFaceMatchHandler = async (req: any, res: any): Promise<any> =>
     try { res.json(await startFaceMatch(req.user.id, req.user.email ?? null)); } catch (e: any) { res.status(400).json({ error: e?.message || 'Could not start the face check.' }); }
 };
 
+/** POST /investments/kyc-profile/check-document  { slot, path, clientScore }  Scores an uploaded ID, photo or proof of residence. */
 export const checkKycDocument = async (req: any, res: any): Promise<any> => {
     try {
         const { slot, path, clientScore } = req.body ?? {};

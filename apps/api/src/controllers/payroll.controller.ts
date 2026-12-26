@@ -8,10 +8,14 @@ import { Request, Response } from 'express';
 import * as payrollAcct from '../services/payrollAccounting.service';
 import { supabase } from '../lib/supabase';
 import { matchStaffMember } from '../lib/staffUserMatching';
+import { loadPayslips, PayslipError } from '../services/payslip.service';
+import { buildPayslipsPdf, payslipFileName } from '../services/payslipPdf';
+
+/** Pay, NRC and bank details: admins and accountants see everyone's, anyone else only their own record (payroll_staff.user_id). */
+const seesAllPay = (req: Request): boolean => ['ADMIN', 'ACCOUNTANT'].includes((req as any).user.role);
 
 const adminOnly = (req: Request, res: Response): boolean => {
-    const role = (req as any).user.role;
-    if (!['ADMIN', 'ACCOUNTANT'].includes(role)) {
+    if (!seesAllPay(req)) {
         res.status(403).json({ error: 'Admin or Accountant only' });
         return false;
     }
@@ -34,8 +38,26 @@ export const listStaff = async (req: Request, res: Response) => {
 
         if (department && department !== 'ALL') query = query.eq('department', department as string);
         if (status) query = query.eq('status', status as string);
+        // Not a 403: the staff Inbox (including installed mobile apps) finds the person's own record in this list.
+        if (!seesAllPay(req)) query = query.eq('user_id', (req as any).user.id);
 
         const { data, error } = await query;
+        if (error) throw error;
+        res.json(data ?? []);
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+/** GET /payroll/staff/names: names only, for choosing who a loan or advance is for. Open to every member. */
+export const listStaffNames = async (req: Request, res: Response) => {
+    try {
+        const { data, error } = await supabase
+            .from('payroll_staff')
+            .select('id, first_name, last_name, employee_number')
+            .eq('organization_id', (req as any).user.organization_id)
+            .eq('is_archived', false)
+            .order('last_name');
         if (error) throw error;
         res.json(data ?? []);
     } catch (err: any) {
@@ -48,13 +70,16 @@ export const getStaffMember = async (req: Request, res: Response) => {
         const orgId = (req as any).user.organization_id;
         const { id } = req.params;
 
-        const { data, error } = await supabase
+        let query = supabase
             .from('payroll_staff')
             .select('*')
             .eq('id', id)
-            .eq('organization_id', orgId)
-            .single();
+            .eq('organization_id', orgId);
+        if (!seesAllPay(req)) query = query.eq('user_id', (req as any).user.id);
+
+        const { data, error } = await query.maybeSingle();
         if (error) throw error;
+        if (!data) return res.status(404).json({ error: 'Staff member not found.' });
         res.json(data);
     } catch (err: any) {
         res.status(500).json({ error: err.message });
@@ -186,6 +211,13 @@ export const getStaffPayrollHistory = async (req: Request, res: Response) => {
         const orgId = (req as any).user.organization_id;
         const { id } = req.params;
 
+        if (!seesAllPay(req)) {
+            const { data: own, error: ownErr } = await supabase.from('payroll_staff').select('id')
+                .eq('id', id).eq('organization_id', orgId).eq('user_id', (req as any).user.id).maybeSingle();
+            if (ownErr) throw ownErr;
+            if (!own) return res.status(404).json({ error: 'Staff member not found.' });
+        }
+
         const { data, error } = await supabase
             .from('payroll_run_items')
             .select(`
@@ -196,7 +228,8 @@ export const getStaffPayrollHistory = async (req: Request, res: Response) => {
             .eq('organization_id', orgId)
             .order('created_at', { ascending: false });
         if (error) throw error;
-        res.json(data ?? []);
+        // Like payslips: staff see their pay once the run is approved, not while it is a draft.
+        res.json((data ?? []).filter((i: any) => seesAllPay(req) || i.payroll_runs?.status === 'CLEARED'));
     } catch (err: any) {
         res.status(500).json({ error: err.message });
     }
@@ -206,6 +239,7 @@ export const getStaffPayrollHistory = async (req: Request, res: Response) => {
 
 export const listPayrollRuns = async (req: Request, res: Response) => {
     try {
+        if (!adminOnly(req, res)) return;
         const orgId = (req as any).user.organization_id;
 
         const { data, error } = await supabase
@@ -222,6 +256,7 @@ export const listPayrollRuns = async (req: Request, res: Response) => {
 
 export const getPayrollRun = async (req: Request, res: Response) => {
     try {
+        if (!adminOnly(req, res)) return;
         const orgId = (req as any).user.organization_id;
         const { id } = req.params;
 
@@ -235,6 +270,28 @@ export const getPayrollRun = async (req: Request, res: Response) => {
         res.json({ run: runRes.data, items: itemsRes.data ?? [], documents: docsRes.data ?? [] });
     } catch (err: any) {
         res.status(500).json({ error: err.message });
+    }
+};
+
+/**
+ * GET /payroll/runs/:id/payslips            every payslip in the run, one page each
+ * GET /payroll/runs/:id/payslips/:itemId    one person's payslip
+ * Admins and accountants can open all of them; anyone else only their own (see loadPayslips).
+ */
+export const downloadPayslips = async (req: Request, res: Response) => {
+    try {
+        const user = (req as any).user;
+        const { id, itemId } = req.params;
+        if (!itemId && !adminOnly(req, res)) return;
+        const { slips, run } = await loadPayslips(user.organization_id, id, { id: user.id, role: user.role }, itemId);
+        const pdf = await buildPayslipsPdf(slips);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Content-Disposition', `attachment; filename="${payslipFileName(itemId ? slips[0].staff.name : null, { month: run.period_month, year: run.period_year })}"`);
+        res.send(pdf);
+    } catch (err: any) {
+        if (!(err instanceof PayslipError)) console.error('[downloadPayslips]', err);
+        res.status(err instanceof PayslipError ? err.status : 500).json({ error: err.message || 'Could not make the payslip.' });
     }
 };
 
@@ -803,6 +860,7 @@ export const approvePayrollRun = async (req: Request, res: Response) => {
 
 export const getStaffDepartments = async (req: Request, res: Response) => {
     try {
+        if (!adminOnly(req, res)) return;
         const orgId = (req as any).user.organization_id;
         const { data, error } = await supabase
             .from('payroll_staff')
@@ -822,6 +880,7 @@ export const getStaffDepartments = async (req: Request, res: Response) => {
 
 export const getPayrollConfig = async (req: Request, res: Response) => {
     try {
+        if (!adminOnly(req, res)) return;
         const orgId = (req as any).user.organization_id;
         const { data, error } = await supabase
             .from('payroll_config')
@@ -922,6 +981,7 @@ export const upsertPayrollConfig = async (req: Request, res: Response) => {
  */
 export const getSuggestedDeductions = async (req: Request, res: Response) => {
     try {
+        if (!adminOnly(req, res)) return;
         const orgId = (req as any).user.organization_id;
         const month = Number(req.query.month) || null;
         const year = Number(req.query.year) || null;

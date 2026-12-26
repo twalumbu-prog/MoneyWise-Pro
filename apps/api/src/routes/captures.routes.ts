@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from '../lib/background';
 import { requireAuth, requireRole } from '../middleware/auth';
 import * as capture from '../services/capture/capture.service';
 import { getCaptureSettings, isCapturePlanEligible, updateCaptureSettings, BUSINESS_ONLY_MESSAGE } from '../services/capture/capture.settings';

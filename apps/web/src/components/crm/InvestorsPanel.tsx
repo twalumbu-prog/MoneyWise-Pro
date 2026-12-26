@@ -220,6 +220,19 @@ const ApplicationDrawer: React.FC<{ id: string; onClose: () => void }> = ({ id, 
                                 </a>
                             )}
 
+                            {data.identityCheck && !['OFF', 'NOT_APPLICABLE'].includes(data.identityCheck.state) && (
+                                <div className={`p-3 rounded-xl text-xs ${data.identityCheck.state === 'VERIFIED' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                                    <p className="font-semibold">National register (NRC)</p>
+                                    <p>{({
+                                        VERIFIED: 'The name and details match the register.',
+                                        REVIEW: `Differs from the register: ${(data.identityCheck.differences ?? []).join(', ')}. Check the ID yourself.`,
+                                        NOT_FOUND: 'This NRC number wasn’t found in the register.',
+                                        NOT_STARTED: 'Not checked.',
+                                    } as Record<string, string>)[data.identityCheck.state] ?? 'The register couldn’t be reached. Check the ID yourself.'}</p>
+                                    {data.identityCheck.reference && <p className="mt-0.5 text-[10px] opacity-70">Smart Data reference {data.identityCheck.reference}</p>}
+                                </div>
+                            )}
+
                             {data.applicant && SECTIONS.map(sec => (
                                 <section key={sec.title}>
                                     <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1.5">{sec.title}</h3>

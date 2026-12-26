@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { payrollService, PayrollRunDetail as RunDetailType } from '../../services/payroll.service';
-import { ArrowLeft, Search, ArrowDownUp, SlidersHorizontal, FileText, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Search, ArrowDownUp, SlidersHorizontal, FileText, ChevronRight, Download } from 'lucide-react';
+import { PayslipButton } from './PayslipButton';
 
 interface Props {
     runId: string;
@@ -67,6 +68,14 @@ export const PayrollRunDetail: React.FC<Props> = ({ runId, onBack, onApproved })
                         </span>
                     </div>
                     <div className="flex items-center gap-2.5">
+                        {run && items.length > 0 && (
+                            <PayslipButton
+                                run={run}
+                                className="h-8 px-3 py-1 rounded-lg border border-gray-200 flex items-center gap-1.5 text-gray-700 text-[10px] font-bold font-['DM_Sans'] hover:bg-gray-50 transition-colors disabled:opacity-60"
+                            >
+                                <Download size={12} /> All payslips
+                            </PayslipButton>
+                        )}
                         {run && run.status !== 'CLEARED' && (
                             <button
                                 onClick={handleApprove}
@@ -152,6 +161,7 @@ export const PayrollRunDetail: React.FC<Props> = ({ runId, onBack, onApproved })
                                             ))}
                                         </div>
                                     </div>
+                                    <span className="w-16 text-center text-xs font-semibold text-black font-['DM_Sans'] leading-5 flex-shrink-0">Payslip</span>
                                 </div>
 
                                 <div className="flex-1 overflow-y-auto">
@@ -177,6 +187,14 @@ export const PayrollRunDetail: React.FC<Props> = ({ runId, onBack, onApproved })
                                                     <span className="w-16 text-center text-xs font-bold text-black font-['DM_Sans'] leading-5">K{fmt(item.net_pay)}</span>
                                                 </div>
                                             </div>
+                                            {run && (
+                                                <PayslipButton
+                                                    run={run} itemId={item.id} staffName={item.staff_name}
+                                                    className="w-16 h-7 flex items-center justify-center gap-1 rounded-lg text-[10px] font-bold text-blue-600 font-['DM_Sans'] hover:bg-blue-50 transition-colors disabled:opacity-60 flex-shrink-0"
+                                                >
+                                                    <Download size={12} /> PDF
+                                                </PayslipButton>
+                                            )}
                                         </div>
                                     ))}
                                 </div>

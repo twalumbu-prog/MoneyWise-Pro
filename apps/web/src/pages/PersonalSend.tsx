@@ -11,6 +11,7 @@ import {
 import type { MoneyWiseRecipient, SendSummary } from 'core';
 import { Layout } from '../components/Layout';
 import BankSelect from '../components/BankSelect';
+import BuyBills from '../components/BuyBills';
 import WalletSelect from '../components/WalletSelect';
 import { useAuth } from '../context/AuthContext';
 import { useFavoriteRecipients } from '../hooks/useFavoriteRecipients';
@@ -30,7 +31,7 @@ const blankItem = (): LineItem => ({ id: Math.random().toString(36).slice(2), de
 type Tab = 'basic' | 'buy' | 'order';
 const TABS: { value: Tab; label: string }[] = [
     { value: 'basic', label: 'Send' },
-    { value: 'buy', label: 'Buy' },
+    { value: 'buy', label: 'Buy' }, // Bill payments live here
     { value: 'order', label: 'Order' },
 ];
 
@@ -526,10 +527,12 @@ export const PersonalSend: React.FC = () => {
                         ))}
                     </div>
 
-                    {tab !== 'basic' ? (
+                    {tab === 'buy' ? (
+                        <BuyBills />
+                    ) : tab !== 'basic' ? (
                         <div className="flex flex-col items-center rounded-2xl border border-dashed border-[rgba(116,119,117,0.22)] py-16 text-center">
                             <AlertCircle size={28} className="text-[#9AA0A6]" />
-                            <p className="mt-3 text-sm font-semibold text-[#3C4043]">{tab === 'buy' ? 'Buy' : 'Order'} is coming soon</p>
+                            <p className="mt-3 text-sm font-semibold text-[#3C4043]">Order is coming soon</p>
                             <p className="mt-1 text-xs text-[#80868B]">Stay tuned.</p>
                         </div>
                     ) : (

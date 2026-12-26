@@ -15,7 +15,20 @@ export interface AllowanceConfig {
     id: string;
     name: string;
     separate_step: boolean;
+    /** Older single flag; the default for the three below when they are not set. */
     subject_to_statutory: boolean;
+    napsa?: boolean;
+    nhima?: boolean;
+    paye?: boolean;
+}
+
+export interface StatutoryRules {
+    napsa_rate: number;
+    nhima_rate: number;
+    /** Most NAPSA an employee pays in a month; null = no cap. */
+    napsa_monthly_cap: number | null;
+    paye_bands: { upTo: number | null; rate: number }[];
+    overtime_in: { napsa: boolean; nhima: boolean; paye: boolean };
 }
 
 export interface DeductionConfig {
@@ -29,6 +42,7 @@ export interface PayrollConfig {
     basic_pay_configured: boolean;
     allowance_types: AllowanceConfig[];
     deduction_types: DeductionConfig[];
+    statutory_rules?: Partial<StatutoryRules> | null;
 }
 
 export interface StaffMember {
@@ -127,6 +141,7 @@ export interface PayrollDocument {
 
 export interface StaffPayrollHistoryItem {
     id: string;
+    payroll_run_id: string;
     staff_name: string;
     gross_pay: number;
     net_pay: number;
@@ -153,6 +168,9 @@ export interface CreatePayrollRunItem {
     bank_name?: string;
     bank_account_number?: string;
     mobile_money_number?: string;
+    /** Amount per configured allowance / deduction type: decides what is statutory, and names the lines on the payslip. */
+    allowance_breakdown?: Record<string, number>;
+    deduction_breakdown?: Record<string, number>;
 }
 
 export interface CreatePayrollRunPayload {
@@ -163,6 +181,13 @@ export interface CreatePayrollRunPayload {
     items: CreatePayrollRunItem[];
 }
 
+/** File name for a downloaded payslip, or for the whole run when no name is given. */
+export function payslipFileName(run: { period_month: number; period_year: number }, staffName?: string): string {
+    const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][run.period_month - 1];
+    const who = staffName?.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return `${staffName ? 'Payslip' : 'Payslips'}-${who ? `${who}-` : ''}${month}-${run.period_year}.pdf`;
+}
+
 export const payrollService = {
     // ── Staff ────────────────────────────────────────────────────────────────
     listStaff(department?: string): Promise<StaffMember[]> {
@@ -170,6 +195,11 @@ export const payrollService = {
         if (department && department !== 'ALL') params.set('department', department);
         const qs = params.toString();
         return apiJson<StaffMember[]>(`/payroll/staff${qs ? `?${qs}` : ''}`);
+    },
+
+    /** Names only, open to every member (listStaff gives non-admins just their own record). */
+    listStaffNames(): Promise<Pick<StaffMember, 'id' | 'first_name' | 'last_name' | 'employee_number'>[]> {
+        return apiJson('/payroll/staff/names');
     },
 
     getStaffMember(id: string): Promise<StaffMember> {
@@ -228,6 +258,12 @@ export const payrollService = {
             method: 'POST',
             body: JSON.stringify({}),
         });
+    },
+
+    /** Payslip PDF: one person's when `itemId` is given, otherwise the whole run with one page each. */
+    async downloadPayslips(runId: string, itemId?: string): Promise<Blob> {
+        const res = await apiFetch(`/payroll/runs/${runId}/payslips${itemId ? `/${itemId}` : ''}`);
+        return res.blob();
     },
 
     getSuggestedDeductions(

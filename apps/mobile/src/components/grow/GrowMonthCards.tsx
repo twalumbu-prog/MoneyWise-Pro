@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { AnimatedSegmented, useTabShift } from '../AnimatedTabs';
-import { Triangle } from 'lucide-react-native';
+import { ChevronRight, Triangle } from 'lucide-react-native';
 import { SlidingNumber } from '../SlidingNumber';
 import { moved } from './useGrowSeen';
-import { monthName, GROW_TARGET_KEYS } from 'core';
-import type { GrowMonthActuals, GrowMonthResult, GrowTargetKey } from 'core';
+import { monthName, GROW_TARGET_KEYS, isGrowStartKey } from 'core';
+import type { GrowMonthActuals, GrowMonthResult, GrowTargetKey, GrowStartKey } from 'core';
 import { colors, fonts } from '../../theme/tokens';
 import { hapticTick } from '../../lib/haptics';
 import { GROW_COLORS, MonthStatusPill, TargetStatusIcon, useTargetMeta, formatK, compactK } from './growUi';
@@ -21,6 +21,18 @@ export interface GrowRecent {
     change: GrowMonthActuals | null;
 }
 
+/** Month cards narrower than this (iPhone SE and mini) have no room for the Start button's arrow. */
+const NARROW_CARD = 345;
+
+/** Savings and investing rows with nothing put in yet this month offer to start. */
+export interface GrowStart {
+    /** The month card they belong on. */
+    monthKey: string;
+    savings: boolean;
+    investment: boolean;
+    onPress: (key: GrowStartKey) => void;
+}
+
 interface Props {
     /** Full width of the screen: the sheet runs edge to edge. */
     width: number;
@@ -32,6 +44,8 @@ interface Props {
     before?: GrowMonthActuals | null;
     /** Left out when there is no day-by-day data (a partner's Grow). */
     recent?: GrowRecent;
+    /** Left out on a partner's Grow and once the plan is over. */
+    start?: GrowStart;
     results: GrowMonthResult[];
     selected: number;
     onSelect: (index: number) => void;
@@ -44,7 +58,7 @@ const PAD = 20;
  * progress and the four targets (on the current month, with what moved in the last day or week), with page dots underneath showing where you are. Swipe to move month by month; the chart's
  * own cards (or the dots) jump straight to any month.
  */
-export function GrowMonthCards({ width, bottomInset, compact, before, recent, results, selected, onSelect }: Props) {
+export function GrowMonthCards({ width, bottomInset, compact, before, recent, start, results, selected, onSelect }: Props) {
     const pagerRef = useRef<ScrollView>(null);
     const inner = width - (compact ? 16 : PAD) * 2;
     const count = results.length;
@@ -78,7 +92,7 @@ export function GrowMonthCards({ width, bottomInset, compact, before, recent, re
             >
                 {results.map((r) => {
                     const current = recent?.monthKey === r.plan.key && !!r.actuals;
-                    return <MonthBody key={r.plan.key} result={r} width={inner} compact={compact} recent={current ? recent : undefined} before={current ? before : undefined} />;
+                    return <MonthBody key={r.plan.key} result={r} width={inner} compact={compact} recent={current ? recent : undefined} before={current ? before : undefined} start={start?.monthKey === r.plan.key ? start : undefined} />;
                 })}
             </ScrollView>
 
@@ -147,9 +161,9 @@ function Amount({ value, from, style }: { value: number; from?: number; style: o
     return <SlidingNumber number={value} fromNumber={from} delay={500} prefix="K" style={style} />;
 }
 
-interface BodyProps { result: GrowMonthResult; width: number; compact?: boolean; recent?: GrowRecent; before?: GrowMonthActuals | null }
+interface BodyProps { result: GrowMonthResult; width: number; compact?: boolean; recent?: GrowRecent; before?: GrowMonthActuals | null; start?: GrowStart }
 
-function MonthBody({ result: r, width, compact, recent, before }: BodyProps) {
+function MonthBody({ result: r, width, compact, recent, before, start }: BodyProps) {
     // A month that is still running isn't judged yet: no status pill and no ticks.
     const running = r.status === 'IN_PROGRESS';
     // Only the change amounts slide when 1D / 1W is switched, from the side of the one picked.
@@ -181,13 +195,14 @@ function MonthBody({ result: r, width, compact, recent, before }: BodyProps) {
             </View>
 
             <View style={[styles.targets, compact && styles.targetsCompact]}>
-                {GROW_TARGET_KEYS.map((k) => <TargetRow key={k} k={k} result={r} compact={compact} running={running} change={recent?.change?.[k]} shift={shift} from={before?.[k]} />)}
+                {GROW_TARGET_KEYS.map((k) => <TargetRow key={k} k={k} result={r} compact={compact} running={running} change={recent?.change?.[k]} shift={shift} from={before?.[k]}
+                    narrow={width < NARROW_CARD} onStart={start && isGrowStartKey(k) && start[k] ? () => start.onPress(k) : undefined} />)}
             </View>
         </View>
     );
 }
 
-function TargetRow({ k, result: r, compact, running, change, shift, from }: { k: GrowTargetKey; result: GrowMonthResult; compact?: boolean; running: boolean; change?: number; shift: ReturnType<typeof useTabShift>; from?: number }) {
+function TargetRow({ k, result: r, compact, running, change, shift, from, onStart, narrow }: { k: GrowTargetKey; result: GrowMonthResult; compact?: boolean; running: boolean; change?: number; shift: ReturnType<typeof useTabShift>; from?: number; onStart?: () => void; narrow?: boolean }) {
     const meta = useTargetMeta()[k];
     const actual = r.actuals?.[k];
     const status = r.targetStatus[k];
@@ -195,7 +210,21 @@ function TargetRow({ k, result: r, compact, running, change, shift, from }: { k:
         <View style={[styles.row, compact && styles.rowCompact]}>
             <Text style={[styles.emoji, compact && styles.emojiCompact]}>{meta.emoji}</Text>
             <Text style={styles.rowLabel} numberOfLines={1}>{meta.short}</Text>
-            <Delta value={change} goodWhenUp={k !== 'expense'} shift={shift} />
+            {onStart && (
+                <Pressable
+                    onPress={onStart}
+                    hitSlop={{ top: compact ? 3 : 6, bottom: compact ? 3 : 6, left: 10, right: 6 }}
+                    style={({ pressed }) => [styles.start, compact && styles.startCompact, narrow && styles.startNarrow, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={k === 'savings' ? 'Start saving' : 'Start investing'}
+                >
+                    <Text style={styles.startText}>Start</Text>
+                    {/* No arrow on small phones: its width is what keeps "Investing" whole. */}
+                    {!narrow && <ChevronRight size={11} color="#FFFFFF" strokeWidth={3} />}
+                </Pressable>
+            )}
+            {/* The button takes the change figure's place: both together push the label off a small phone. */}
+            {!onStart && <Delta value={change} goodWhenUp={k !== 'expense'} shift={shift} />}
             <View style={[styles.amountPill, compact && styles.amountPillCompact, status === 'missed' && styles.amountPillMissed]}>
                 {actual == null ? <Text style={styles.amountActual}>—</Text> : <Amount value={actual} from={from} style={styles.amountActual} />}
                 <Text style={styles.amountTarget} numberOfLines={1}><Text style={styles.amountSep}> / </Text>{formatK(r.plan.targets[k])}</Text>
@@ -239,6 +268,10 @@ const styles = StyleSheet.create({
 
     targets: { marginTop: 8, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 0 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 },
+    start: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 22, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: '#18181B' },
+    startCompact: { height: 20 },
+    startNarrow: { paddingLeft: 9, paddingRight: 9 },
+    startText: { fontFamily: fonts.bodyBold, fontSize: 11, color: '#FFFFFF' },
     emoji: { fontSize: 18, width: 24, textAlign: 'center' },
     rowLabel: { flex: 1, fontFamily: fonts.body, fontSize: 12.5, color: colors.text },
     // One width for every row, so the changes beside it end on the same line.

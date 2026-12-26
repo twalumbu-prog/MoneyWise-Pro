@@ -27,8 +27,8 @@ import { messageTime, looseGuess, detectProvider, parseMomoMessage, parseBalance
 import { mirrorMomoCapture, findBookedCaptureEntry } from '../capture/capture.momoMirror';
 import { ensureWalletAssetAccount, findWalletAssetAccountId, ensureTransferClearingAccount, ensurePassThroughAccount } from '../walletAccount.service';
 import { accountForTag, assertRepaymentFits, tagEntry } from '../debts.service';
-import { autoLinkCapture, markAsTransfer, ownAccountForLedgerAccount } from '../ownTransfer.service';
-import { isLencoCollectionMessage } from '../ownTransferRules';
+import { autoLinkCapture, linkTransfer, markAsTransfer, ownAccountForLedgerAccount, transferOf } from '../ownTransfer.service';
+import { isBankWalletPair, isLencoCollectionMessage, AUTO_WINDOW_MS, type MessageLeg } from '../ownTransferRules';
 import { forArrival, recordFiled, suggestions as predictedFor } from '../prediction/prediction.service';
 import { KIND, isCaptureKind, ownAccountFor, kindForAccount, type CaptureKind } from './captureKinds';
 import { planAutoCategorize, needsLookup, BUSINESS_CATEGORY_CONFIDENCE, MAX_AI_LOOKUPS, type AutoPlan, type AutoCapture, type AutoAccount } from './autoCategorize';
@@ -359,14 +359,64 @@ export async function ingest(input: IngestInput) {
             if (filed && capture.entry?.entryId) await recordFiled(input.userId, input.orgId, row.id, capture.entry.entryId, filed, learnt!.suggestion.reason);
             // A payment that is really a deposit into one of their own wallets is joined to it, not left as spending.
             await autoLinkCapture(input.orgId, row.id);
+            // Or it is the other side of a bank message that is waiting: money moved between their bank and this wallet.
+            await pairBankTransfer(input.userId, input.orgId, row.id);
             return { accepted: true as const, capture };
         }
         catch (e: any) { console.error('[MoMo capture] booking on arrival failed, left waiting:', e.message); }
+    }
+    // The exception to waiting: the mobile money side of the same transfer is already recorded, so two messages agree.
+    if (!twin && !readByAi && parsed.institution && await pairBankTransfer(input.userId, input.orgId, row.id)) {
+        const { data: booked } = await supabase.from('momo_captures').select('*').eq('id', row.id).single();
+        return { accepted: true as const, capture: booked ?? row };
     }
     // The message is saved. Nothing after this may fail the request: the phone would retry, be told "duplicate",
     // and never show its prompt.
     try { await mirrorMomoCapture(row); } catch (e: any) { console.error('[MoMo capture] mirror failed:', e?.message); }
     return { accepted: true as const, capture: row };
+}
+
+const legOf = (c: any): MessageLeg => ({ direction: c.direction, amount: c.amount, at: Date.parse(c.occurred_at), text: String(c.raw_text ?? '') });
+const bankOf = (c: any): string | null => (c.provider === 'OTHER' && c.read_by !== 'AI' ? institutionOf(String(c.raw_text ?? ''), c.sender) : null);
+
+/**
+ * Money moved between the person's bank and their mobile money arrives as two messages ("paid from Acc.." and "You have
+ * received"). When the two match (isBankWalletPair) and there is only one possible partner, the waiting bank side is
+ * recorded in the bank account and the two are joined as a transfer, so neither counts as income or spending. A mobile
+ * money side the person has already given a category is left as they filed it. Works whichever message arrives first.
+ */
+export async function pairBankTransfer(userId: string, orgId: string, captureId: string): Promise<boolean> {
+    try {
+        const { data: c } = await supabase.from('momo_captures').select('*').eq('id', captureId).eq('organization_id', orgId).maybeSingle();
+        const self = c as any;
+        if (!self) return false;
+        const isBank = !!bankOf(self);
+        if (isBank ? self.status !== 'PENDING' : self.status !== 'POSTED' || self.provider === 'OTHER') return false;
+        const at = Date.parse(self.occurred_at);
+        const { data: others } = await supabase.from('momo_captures').select('*')
+            .eq('organization_id', orgId).eq('user_id', userId).eq('amount', self.amount)
+            .eq('direction', self.direction === 'IN' ? 'OUT' : 'IN').eq('status', isBank ? 'POSTED' : 'PENDING')
+            .gte('occurred_at', new Date(at - AUTO_WINDOW_MS).toISOString()).lte('occurred_at', new Date(at + AUTO_WINDOW_MS).toISOString()).limit(10);
+        const matches = (others ?? []).filter((o: any) => (isBank ? o.provider !== 'OTHER' : !!bankOf(o))
+            && isBankWalletPair(legOf(isBank ? self : o), legOf(isBank ? o : self)));
+        if (matches.length !== 1) return false;
+        const bank = isBank ? self : matches[0], wallet = isBank ? matches[0] : self;
+        // Cash taken out or paid in at an agent is cash, not a move between bank and wallet.
+        if (!wallet.cashbook_entry_id || isCashWithdrawal(wallet.raw_text, wallet.direction)) return false;
+        if (!pickBankWallet(await listExternalWallets(orgId), bankOf(bank))) return false;
+        const { data: entry } = await supabase.from('cashbook_entries').select('account_id, accounts(code)').eq('id', wallet.cashbook_entry_id).eq('organization_id', orgId).maybeSingle();
+        if (!entry || ((entry as any).account_id && (entry as any).accounts?.code !== 'QB-SUSPENSE')) return false;
+        if (await transferOf(wallet.cashbook_entry_id)) return false;
+
+        const booked = await post(userId, orgId, bank.id, { suspense: true }, { autoPosted: true });
+        const bankEntry = booked.entry.entryId as string;
+        const [out, into] = bank.direction === 'OUT' ? [bankEntry, wallet.cashbook_entry_id] : [wallet.cashbook_entry_id, bankEntry];
+        await linkTransfer(orgId, out, into, { mode: 'AUTO' });
+        return true;
+    } catch (e: any) {
+        console.error('[MoMo capture] pairing a bank transfer failed:', e?.message);
+        return false;
+    }
 }
 
 export async function list(userId: string, orgId: string, status?: unknown) {

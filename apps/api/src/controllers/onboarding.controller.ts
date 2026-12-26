@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { captureEvent } from '../utils/analytics';
 import { isBusinessStepKey, cleanStepData, parseBusinessSteps, checkSourcesAnswer } from '../services/businessOnboarding/steps';
 import { emailService } from '../services/email.service';
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from '../lib/background';
 import { ensureChartOfAccounts } from '../services/businessOnboarding/ensureChart';
 import { generateOnboardingCoa, PL_SECTIONS, PlSection } from '../services/onboarding-coa.service';
 

@@ -70,6 +70,8 @@ export interface InvestorApplicationSummary {
 
 export interface InvestorApplicationDetail extends Omit<InvestorApplicationSummary, 'name' | 'email' | 'phone' | 'hasPdf' | 'emailSent'> {
     applicant: Record<string, string> | null;
+    /** The live NRC register check for the details in this application. */
+    identityCheck?: { state: string; message: string; checkedAt?: string; reference?: string; differences?: string[] };
     documents: Record<string, { label: string; url: string | null }>;
     pdfUrl: string | null;
     declarationAcceptedAt: string | null;

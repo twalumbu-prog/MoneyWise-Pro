@@ -1,6 +1,6 @@
 /** Rules for money moving between own accounts (npm run test:own-transfers). No database. */
 import assert from 'assert';
-import { transferFee, isOwnMoneyMovement, isLencoCollectionMessage, pickPartner, rankPartners } from '../services/ownTransferRules';
+import { transferFee, isOwnMoneyMovement, isLencoCollectionMessage, pickPartner, rankPartners, isBankWalletPair } from '../services/ownTransferRules';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
@@ -39,5 +39,19 @@ t('picks the matching payment, not a stranger of a similar size', () => {
 t('with two candidates the smallest charge, then the nearest, wins', () => {
     const got = rankPartners('OUT', { id: 'o', amount: 3232, at: at(0) }, [{ id: 'a', amount: 3150, at: at(1) }, { id: 'b', amount: 3200, at: at(9) }, { id: 'c', amount: 3200, at: at(2) }], 'MANUAL');
     assert.deepStrictEqual(got.map((x) => x.id), ['c', 'b', 'a']);
+});
+const bankOut = { direction: 'OUT', amount: 5550, at: at(3), text: 'FNB:-) ZK5550.00 paid from Next Transact Acc..681243 @ Cellphone Banking. Ref.B2w; 0772530093. 24Dec 15:47' };
+const airtelIn = { direction: 'IN', amount: 5550, at: at(0), text: 'You have received K5,550 from PERSONAL. Txn. ID: CI261224.1547.K73631. Reason: Transfer to my airtel.' };
+t('a bank-to-wallet message and the money arriving on the phone are one transfer', () => {
+    assert.ok(isBankWalletPair(bankOut, airtelIn));
+    // Either message alone may be what says so.
+    assert.ok(isBankWalletPair(bankOut, { ...airtelIn, text: 'You have received K5,550 from PERSONAL.' }));
+    assert.ok(isBankWalletPair({ ...bankOut, text: 'FNB:-) ZK5550.00 paid from Acc..681243.' }, airtelIn));
+});
+t('an equal amount alone does not make a transfer', () => {
+    assert.ok(!isBankWalletPair({ ...bankOut, text: 'FNB:-) ZK5550.00 paid from Acc..681243 @ Smartapp. Ref.Rent' }, { ...airtelIn, text: 'You have received K5,550 from JOHN BANDA.' }));
+    assert.ok(!isBankWalletPair(bankOut, { ...airtelIn, amount: 5500 }));
+    assert.ok(!isBankWalletPair(bankOut, { ...airtelIn, direction: 'OUT' }));
+    assert.ok(!isBankWalletPair(bankOut, { ...airtelIn, at: at(90) }));
 });
 console.log(`\n${n} passed`);

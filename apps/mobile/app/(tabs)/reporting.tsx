@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-    ChevronDown, ChevronLeft, ChevronRight, Filter, ArrowUpDown, Check, Settings, Share2,
+    ChevronDown, ChevronLeft, ChevronRight, Filter, ArrowUpDown, Check, Settings,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -20,7 +20,9 @@ import { useAuth } from '../../src/context/AuthContext';
 import { cacheStoreSync } from '../../src/platform/storage';
 import { budgetsActivatedKey } from '../budgets';
 import { extractEmojiAndName } from '../../src/utils/emoji';
+import { BUDGET_BAR, BUDGET_TONES, budgetBarColor, budgetStatus, sectionShare } from '../../src/utils/budgetStatus';
 import { AccountGlyph } from '../../src/components/AccountGlyph';
+import { OutlineWalletLogo } from '../../src/components/home/OutlineWalletLogo';
 import { FinancialHighlights } from '../../src/components/reporting/FinancialHighlights';
 import { BucketProgressBar } from '../../src/components/reporting/BucketProgressBar';
 import { ReportChartView, type ChartTimeframe, type TrendPoint } from '../../src/components/reporting/ReportChartView';
@@ -135,17 +137,14 @@ function periodRange(period: ReportPeriod, offset = 0) {
     return { start: toLocalISODate(start), end: toLocalISODate(end), label: PERIOD_LABELS[period], title };
 }
 
-/**
- * Per-account budget-progress color. The two account types read opposite
- * directions — overspending an expense target is bad (red), while exceeding
- * an income target is the goal (green) — so the same percentage means the
- * opposite thing depending on `accountType`, not just a single threshold.
- */
-function budgetBarColor(accountType: string, pct: number): string {
-    if (accountType === 'INCOME') return pct >= 100 ? colors.positiveInk : colors.blue;
-    if (pct >= 100) return colors.danger;
-    if (pct >= 80) return colors.warn;
-    return colors.blue;
+/** Net worth accounts named after a bank or mobile money provider show the same black mark as Home; everything else keeps the usual glyph. */
+const PROVIDER_NAME = /\b(mtn|momo|airtel|zamtel|zanaco|absa|fnb|first national|stanbic|indo[- ]zambia|izb|natsave|znbs|atlas mara|access bank|bank of china|ecobank|citibank|investrust|bank)\b/i;
+
+function ReportGlyph({ name, type, logoUrl }: { name: string; type: string; logoUrl?: string | null }) {
+    if (!logoUrl && (type === 'ASSET' || type === 'LIABILITY') && PROVIDER_NAME.test(name)) {
+        return <OutlineWalletLogo name={name} size={30} />;
+    }
+    return <AccountGlyph name={name} type={type} logoUrl={logoUrl} size={24} />;
 }
 
 export default function ReportingScreen() {
@@ -178,7 +177,7 @@ export default function ReportingScreen() {
 
     // Custom Date Range Filter
     const [customFilter, setCustomFilter] = useState<{ start: string; end: string } | null>(null);
-    const [period, setPeriod] = useState<ReportPeriod>('ytd');
+    const [period, setPeriod] = useState<ReportPeriod>('month');
     const [periodOffset, setPeriodOffset] = useState(0); // 0 = current period, -1 = the one before, …
     const swipeIgnore = useRef(false); // set by the highlights carousel so its own horizontal swipes don't change the period
     const swipe = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
@@ -228,7 +227,7 @@ export default function ReportingScreen() {
         return { start: toLocalISODate(s), end: toLocalISODate(e) };
     }, [range]);
 
-    const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ['report', organizationId, view, range.start, range.end],
         queryFn: async () => {
             const mode: ExpenditureMode = view === 'PROFIT_LOSS' ? 'EXPENSE' : 'CASH_OUTFLOW';
@@ -362,8 +361,11 @@ export default function ReportingScreen() {
     }
 
     return (
+        // The scroll view sits below the status bar (as on Wallet). When it starts at the very top of the screen, the iOS tab bar
+        // adds its own status-bar inset on top of ours, which leaves a blank band above the title.
+        <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <ScrollView
-            style={styles.root}
+            style={{ flex: 1 }}
             onTouchStart={(e) => { swipe.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, ignore: swipeIgnore.current }; swipeIgnore.current = false; }}
             onTouchEnd={(e) => {
                 const s0 = swipe.current; swipe.current = null;
@@ -371,9 +373,9 @@ export default function ReportingScreen() {
                 const dx = e.nativeEvent.pageX - s0.x, dy = e.nativeEvent.pageY - s0.y;
                 if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPeriod(dx > 0 ? -1 : 1);
             }}
-            contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}
+            contentContainerStyle={[styles.scroll, { paddingBottom: barSpace + 24 }]}
             refreshControl={
-                <RefreshControl refreshing={refreshing || isRefetching} onRefresh={onRefresh} tintColor={colors.blue} />
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />
             }
         >
             <View style={styles.header}>
@@ -386,13 +388,6 @@ export default function ReportingScreen() {
                                 <Text style={styles.budgetsText}>Budgets</Text>
                             </Pressable>
                         </TourTarget>
-                        <Pressable
-                            style={styles.iconBtn}
-                            onPress={() => { /* Sharing reports is coming soon. */ }}
-                            accessibilityLabel="Share"
-                        >
-                            <Share2 size={18} color={colors.textMuted} />
-                        </Pressable>
                     </View>
                 )}
             </View>
@@ -511,9 +506,7 @@ export default function ReportingScreen() {
                             if (validItems.length === 0) return null;
 
                             const isOpen = expandedGroups.has(key);
-                            const progress = group.totals.budgeted_amount > 0
-                                ? Math.min((group.totals.total_amount / group.totals.budgeted_amount) * 100, 100)
-                                : 0;
+                            const sectionTotal = validItems.reduce((sum: number, i: any) => sum + Math.max(0, Number(i.total_amount) || 0), 0);
 
                             return (
                                 <View key={key} style={styles.groupCard}>
@@ -532,18 +525,6 @@ export default function ReportingScreen() {
                                             : <ChevronRight size={18} color={colors.textMuted} />}
                                     </Pressable>
 
-                                    {group.totals.budgeted_amount > 0 && (
-                                        <View style={styles.progressTrack}>
-                                            <View
-                                                style={[
-                                                    styles.progressFill,
-                                                    { width: `${progress}%` },
-                                                    progress > 100 && styles.progressOver,
-                                                ]}
-                                            />
-                                        </View>
-                                    )}
-
                                     {/* Expanded Subaccounts */}
                                     {isOpen && (
                                         <View style={styles.subaccountsList}>
@@ -552,6 +533,11 @@ export default function ReportingScreen() {
                                                 const txns = accountItems[item.account_id] || [];
                                                 const isTxnsLoading = accountItemsLoading[item.account_id];
                                                 const { cleanName } = extractEmojiAndName(item.account_name);
+                                                const spent = Number(item.total_amount) || 0;
+                                                const target = Number(item.budgeted_amount) || 0;
+                                                const pct = target > 0 ? Math.max(0, (spent / target) * 100) : 0;
+                                                const status = budgetsActivated ? budgetStatus(key, spent, target, { ...range, today: toLocalISODate(new Date()) }) : null;
+                                                const tone = status && BUDGET_TONES[status.tone];
 
                                                 return (
                                                     <View key={item.account_id} style={styles.subaccountBox}>
@@ -559,39 +545,39 @@ export default function ReportingScreen() {
                                                             style={styles.subaccountRow}
                                                             onPress={() => toggleAccountExpand(item.account_id)}
                                                         >
-                                                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
-                                                                {isAccExpanded ? (
-                                                                    <ChevronDown size={14} color={colors.textMuted} />
-                                                                ) : (
-                                                                    <ChevronRight size={14} color={colors.textMuted} />
-                                                                )}
-                                                                <AccountGlyph name={item.account_name} type={key} logoUrl={item.logo_url} />
-                                                                <Text style={styles.subaccountName} numberOfLines={1} ellipsizeMode="tail">
-                                                                    {cleanName}
-                                                                </Text>
+                                                            <View style={styles.glyphTile}>
+                                                                <ReportGlyph name={item.account_name} type={key} logoUrl={item.logo_url} />
                                                             </View>
-                                                            <Text style={styles.subaccountAmount}>
-                                                                {formatKwacha(item.total_amount)}
-                                                            </Text>
-                                                        </Pressable>
-
-                                                        {budgetsActivated && (() => {
-                                                            const hasTarget = item.budgeted_amount > 0;
-                                                            const pct = hasTarget ? (item.total_amount / item.budgeted_amount) * 100 : 0;
-                                                            const barColor = hasTarget ? budgetBarColor(item.type, pct) : colors.borderStrong;
-                                                            return (
-                                                                <View style={styles.budgetBarWrap}>
-                                                                    <View style={styles.budgetBarTrack}>
-                                                                        <View style={[styles.budgetBarFill, { width: `${Math.min(pct, 100)}%`, backgroundColor: barColor }]} />
-                                                                    </View>
-                                                                    <Text style={styles.budgetBarLabel}>
-                                                                        {hasTarget
-                                                                            ? `${formatKwacha(item.total_amount)} of ${formatKwacha(item.budgeted_amount)} · ${Math.round(pct)}%`
-                                                                            : 'No target set'}
+                                                            <View style={styles.subaccountBody}>
+                                                                <View style={styles.subaccountTop}>
+                                                                    <Text style={styles.subaccountName} numberOfLines={1} ellipsizeMode="tail">
+                                                                        {cleanName}
                                                                     </Text>
+                                                                    <View style={styles.subaccountAmountWrap}>
+                                                                        <Text style={styles.subaccountAmount}>{formatKwacha(item.total_amount)}</Text>
+                                                                        {isAccExpanded
+                                                                            ? <ChevronDown size={14} color={colors.textMuted} />
+                                                                            : <ChevronRight size={14} color={colors.textMuted} />}
+                                                                    </View>
                                                                 </View>
-                                                            );
-                                                        })()}
+                                                                {budgetsActivated && (
+                                                                    <View style={styles.budgetBarTrack}>
+                                                                        <View style={[styles.budgetBarFill, { width: `${Math.min(pct, 100)}%`, backgroundColor: budgetBarColor(key, spent, target) }]} />
+                                                                    </View>
+                                                                )}
+                                                                <View style={styles.subaccountFoot}>
+                                                                    <Text style={styles.budgetBarLabel} numberOfLines={1}>
+                                                                        {budgetsActivated && target > 0 ? `${Math.round(pct)}% of ${formatKwacha(target)}` : sectionShare(key, spent, sectionTotal)}
+                                                                    </Text>
+                                                                    {status && tone && (
+                                                                        <View style={[styles.statusLabel, { backgroundColor: tone.fill }]}>
+                                                                            <status.Icon size={12} color={tone.ink} strokeWidth={2.25} />
+                                                                            <Text style={[styles.statusText, { color: tone.ink }]} numberOfLines={1}>{status.label}</Text>
+                                                                        </View>
+                                                                    )}
+                                                                </View>
+                                                            </View>
+                                                        </Pressable>
 
                                                         {/* Color-coded time bucket progress bar on expansion */}
                                                         {isAccExpanded && (
@@ -736,9 +722,9 @@ export default function ReportingScreen() {
                             <View style={styles.dateBtnRow}>
                                 <Pressable
                                     style={styles.resetBtn}
-                                    onPress={() => { setCustomFilter(null); setPeriod('ytd'); setIsDateFilterOpen(false); }}
+                                    onPress={() => { setCustomFilter(null); setPeriod('month'); setIsDateFilterOpen(false); }}
                                 >
-                                    <Text style={styles.resetBtnText}>Reset to YTD</Text>
+                                    <Text style={styles.resetBtnText}>Reset to this month</Text>
                                 </Pressable>
                                 <Pressable
                                     style={styles.applyBtn}
@@ -758,13 +744,14 @@ export default function ReportingScreen() {
                 </Modal>
             )}
         </ScrollView>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvasAlt },
     scroll: { paddingHorizontal: 20, paddingBottom: 100, gap: 14 },
-    title: { fontFamily: fonts.display, fontSize: 30, color: '#000000' },
+    title: { fontFamily: fonts.advercase, fontSize: 30, color: '#000000' },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     budgetsBtn: {
@@ -772,10 +759,6 @@ const styles = StyleSheet.create({
         borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 7,
     },
     budgetsText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
-    iconBtn: {
-        width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface,
-        borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center',
-    },
     segment: {
         flexDirection: 'row', padding: 4, backgroundColor: colors.chipActiveBg,
         borderRadius: radius.pill,
@@ -829,16 +812,19 @@ const styles = StyleSheet.create({
     countBadge: { backgroundColor: colors.canvasAlt, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.pill },
     countBadgeText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textMuted },
     groupTotal: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#000000', marginTop: 2 },
-    progressTrack: { height: 4, borderRadius: 2, backgroundColor: colors.canvasAlt, marginTop: 10, overflow: 'hidden' },
-    progressFill: { height: '100%', backgroundColor: colors.blue, borderRadius: 2 },
-    progressOver: { backgroundColor: colors.danger },
-    budgetBarWrap: { paddingHorizontal: 22, paddingBottom: 6, gap: 3 },
-    budgetBarTrack: { height: 4, borderRadius: 2, backgroundColor: colors.canvasAlt, overflow: 'hidden' },
+    budgetBarTrack: { height: 4, borderRadius: 2, backgroundColor: BUDGET_BAR.track, overflow: 'hidden' },
     budgetBarFill: { height: '100%', borderRadius: 2 },
-    budgetBarLabel: { fontFamily: fonts.bodyMedium, fontSize: 10, color: colors.textFaint },
+    budgetBarLabel: { fontFamily: fonts.bodyMedium, fontSize: 11, color: colors.textMuted, flex: 1 },
+    statusLabel: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 7, paddingVertical: 3, paddingHorizontal: 7 },
+    statusText: { fontFamily: fonts.bodyBold, fontSize: 11 },
     subaccountsList: { marginTop: 10, gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 6 },
     subaccountBox: { paddingVertical: 6 },
-    subaccountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+    subaccountRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+    glyphTile: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center' },
+    subaccountBody: { flex: 1, minWidth: 0, gap: 5 },
+    subaccountTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    subaccountAmountWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    subaccountFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     subaccountName: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text, flex: 1 },
     subaccountAmount: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
     expandContent: { marginTop: 6, paddingLeft: 10, paddingRight: 4 },

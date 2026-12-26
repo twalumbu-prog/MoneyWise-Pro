@@ -9,7 +9,7 @@
  * One app_settings row per connection (`first_look:<org>:<connection>`) records that the look ran, what it found and the
  * profile it read, so repeated calls (the sources page and the findings page both ask) don't fetch twice.
  */
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from '../../lib/background';
 import { supabase } from '../../lib/supabase';
 import { decryptToken } from '../../lib/tokenCrypto';
 import { classifyEmail } from '../emailIntent.service';

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle, FileText, Loader2, Sparkles, UploadCloud } from 'lucide-react';
 import {
     DOC_LIMITS, EMPTY_APPLICANT, GENDERS, ID_TYPES, INCOME_SOURCES, NATIONALITIES, OCCUPATIONS, RELATIONSHIPS,
@@ -41,6 +41,29 @@ function FaceMatchCard({ ready }: { ready: boolean }) {
                 </button>
             )}
             {s.state === 'NOT_STARTED' && <p className="mt-1 text-[11px] text-[#5F6368]">Your photos are sent securely to our identity partner, Smile ID, for this one check.</p>}
+        </div>
+    );
+}
+
+/** The live check of the saved NRC number against the national register. Only shows once the service is switched on. */
+function NrcCheckCard() {
+    const qc = useQueryClient();
+    const { data: s } = useQuery({ queryKey: ['kyc-profile', 'nrc-check'], queryFn: () => apiJson<{ state: string; message: string }>('/investments/kyc-profile/nrc-check'), retry: false });
+    const retry = useMutation({
+        mutationFn: () => apiJson<{ state: string; message: string }>('/investments/kyc-profile/nrc-check', { method: 'POST', body: '{}' }),
+        onSuccess: (r) => qc.setQueryData(['kyc-profile', 'nrc-check'], r),
+    });
+    if (!s || s.state === 'OFF') return null;
+    const tone = s.state === 'VERIFIED' ? 'text-[#137333]' : s.state === 'NOT_STARTED' || s.state === 'NOT_APPLICABLE' ? 'text-[#5F6368]' : 'text-[#B06000]';
+    return (
+        <div className="rounded-xl border border-[#E0E0E0] p-3 text-sm sm:col-span-2">
+            <p className={tone}>{s.message}</p>
+            {(s.state === 'NOT_STARTED' || s.state === 'ERROR') && (
+                <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="mt-2 text-xs font-medium text-[#0059D8] disabled:opacity-50">
+                    {retry.isPending ? 'Checking…' : s.state === 'ERROR' ? 'Try again' : 'Check my NRC now'}
+                </button>
+            )}
+            <p className="mt-1 text-[11px] text-[#5F6368]">When you save, your NRC number is sent securely to our identity partner, Smart Data, to check it against the national register.</p>
         </div>
     );
 }
@@ -326,6 +349,7 @@ export const KycProfile: React.FC = () => {
                         <Select label="Gender" value={applicant.gender} onChange={(v) => set('gender', v as InvestorApplicant['gender'])} options={GENDERS.map((g) => ({ value: g.value, label: g.label }))} error={errors.gender} />
                         <Select label="Nationality" value={applicant.nationality} onChange={(v) => set('nationality', v)} options={NATIONALITIES.map((n) => ({ value: n.value, label: n.value }))} error={errors.nationality} />
                         <Text label="ID number" value={applicant.id_number} onChange={(v) => set('id_number', v)} error={errors.id_number} wide />
+                        {idType === 'NRC' && <NrcCheckCard />}
                     </Section>
 
                     <Section title="Contact details" subtitle="How the company can reach you">

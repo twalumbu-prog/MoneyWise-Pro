@@ -4,9 +4,10 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText } from 'lucide-react-native';
+import { Download, FileText } from 'lucide-react-native';
 import { payrollService, formatKwacha } from 'core';
 import { ScreenHeader } from '../../../../src/components/ScreenHeader';
+import { usePayslipShare } from '../../../../src/lib/payslips';
 import { colors, fonts, radius } from '../../../../src/theme/tokens';
 
 
@@ -27,6 +28,7 @@ export default function PayrollRunDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const qc = useQueryClient();
     const [approving, setApproving] = useState(false);
+    const payslips = usePayslipShare();
 
     const { data, isLoading } = useQuery({
         queryKey: ['payroll-run', id],
@@ -75,7 +77,14 @@ export default function PayrollRunDetailScreen() {
                     </View>
 
                     <View style={styles.card}>
-                        <Text style={styles.sectionTitle}>Register ({items.length})</Text>
+                        <View style={styles.registerHead}>
+                            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Register ({items.length})</Text>
+                            {run && items.length > 0 && (
+                                <Pressable onPress={() => payslips.share(run)} disabled={!!payslips.busy} hitSlop={8} accessibilityRole="button">
+                                    <Text style={styles.payslipText}>{payslips.busy === 'all' ? 'Preparing…' : 'All payslips'}</Text>
+                                </Pressable>
+                            )}
+                        </View>
                         {items.map((item) => (
                             <View key={item.id} style={styles.registerRow}>
                                 <View style={styles.registerMain}>
@@ -85,7 +94,18 @@ export default function PayrollRunDetailScreen() {
                                         NAPSA {formatKwacha(item.napsa_employee)} · NHIMA {formatKwacha(item.nhima_employee)}
                                     </Text>
                                 </View>
-                                <Text style={styles.registerNet}>{formatKwacha(item.net_pay)}</Text>
+                                <View style={styles.registerRight}>
+                                    <Text style={styles.registerNet}>{formatKwacha(item.net_pay)}</Text>
+                                    {run && (
+                                        <Pressable
+                                            onPress={() => payslips.share(run, item)} disabled={!!payslips.busy} hitSlop={8} style={styles.payslipBtn}
+                                            accessibilityRole="button" accessibilityLabel={`Payslip for ${item.staff_name}`}
+                                        >
+                                            {payslips.busy === item.id ? <ActivityIndicator size="small" color={colors.blue} /> : <Download size={12} color={colors.blue} />}
+                                            <Text style={styles.payslipText}>Payslip</Text>
+                                        </Pressable>
+                                    )}
+                                </View>
                             </View>
                         ))}
                         {items.length === 0 && <Text style={styles.emptyHint}>No line items on this run.</Text>}
@@ -133,6 +153,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row', gap: 10, paddingVertical: 10,
         borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
     },
+    registerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+    registerRight: { alignItems: 'flex-end', gap: 6 },
+    payslipBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    payslipText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
     registerMain: { flex: 1 },
     registerName: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text },
     registerMeta: { fontFamily: fonts.body, fontSize: 10, color: colors.textFaint, marginTop: 3, lineHeight: 14 },

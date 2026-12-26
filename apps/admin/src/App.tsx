@@ -12,6 +12,7 @@ import Logs from './pages/Logs';
 import Ads from './pages/Ads';
 import Imports from './pages/Imports';
 import Metrics from './pages/Metrics';
+import BillPayments from './pages/BillPayments';
 
 export default function App() {
     return (
@@ -95,6 +96,16 @@ export default function App() {
                             <ProtectedRoute>
                                 <Layout>
                                     <Ads />
+                                </Layout>
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/bill-payments"
+                        element={
+                            <ProtectedRoute>
+                                <Layout>
+                                    <BillPayments />
                                 </Layout>
                             </ProtectedRoute>
                         }
