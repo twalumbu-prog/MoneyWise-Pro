@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { colors, fonts } from '../theme/tokens';
 
 /**
  * A person's picture: an uploaded photo (https URL), one of the 8 built-in characters ("preset:1"…"preset:8"),
- * or their initials. Characters are drawn in code so they cost nothing to load.
+ * or their initials (also when the photo can't be loaded). Characters are drawn in code so they cost nothing to load.
  */
 export const AVATAR_PRESETS: { id: string; bg: string; fg: string; shape: 'smile' | 'calm' | 'wink' | 'cool' }[] = [
     { id: 'preset:1', bg: '#DCEBFF', fg: colors.blue, shape: 'smile' },
@@ -45,9 +45,10 @@ export function PresetFace({ id, size }: { id: string; size: number }) {
 }
 
 export function UserAvatar({ url, name, size = 48 }: { url?: string | null; name: string; size?: number }) {
+    const [failedUrl, setFailedUrl] = useState<string | null>(null);
     if (url && url.startsWith('preset:')) return <PresetFace id={url} size={size} />;
-    if (url && /^(https?:|file:)/.test(url)) {
-        return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.chipActiveBg }} accessibilityIgnoresInvertColors />;
+    if (url && url !== failedUrl && /^(https?:|file:)/.test(url)) {
+        return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.chipActiveBg }} onError={() => setFailedUrl(url)} accessibilityIgnoresInvertColors />;
     }
     return (
         <View style={[styles.initials, { width: size, height: size, borderRadius: size / 2 }]}>
