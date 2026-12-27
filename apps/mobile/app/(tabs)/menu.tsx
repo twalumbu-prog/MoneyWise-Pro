@@ -32,6 +32,8 @@ export default function MenuScreen() {
     const { user, userRole, userName, organizationName, signOut } = useAuth();
 
     const { isPersonal, logoUrl } = usePersonalAccount();
+    // A picture that can't be loaded falls back to the placeholder rather than an empty gray circle.
+    const [failedLogo, setFailedLogo] = useState<string | null>(null);
 
     // General (settings, as always) or Rewards. The blue dot says a reward is ready to redeem.
     const [tab, setTab] = useState<'general' | 'rewards'>('general');
@@ -92,8 +94,8 @@ export default function MenuScreen() {
             <Text style={styles.title}>Menu</Text>
 
             <Pressable style={({ pressed }) => [styles.profileCard, pressed && { opacity: 0.7 }]} onPress={() => router.push((isPersonal ? '/settings/general' : '/settings/profile') as any)} accessibilityRole="button" accessibilityLabel="Open my profile">
-                {logoUrl ? (
-                    <Image source={{ uri: logoUrl }} style={isPersonal ? styles.avatarPersonalImg : styles.avatarImg} />
+                {logoUrl && logoUrl !== failedLogo ? (
+                    <Image source={{ uri: logoUrl }} style={isPersonal ? styles.avatarPersonalImg : styles.avatarImg} onError={() => setFailedLogo(logoUrl)} />
                 ) : (
                     <View style={isPersonal ? styles.avatarPersonal : styles.avatar}><User size={isPersonal ? 34 : 26} color={colors.textMuted} /></View>
                 )}
