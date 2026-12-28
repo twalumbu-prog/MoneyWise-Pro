@@ -56,30 +56,30 @@ export default function TabsLayout() {
     // Admin of an organization with incomplete onboarding must complete the wizard first.
     if (needsOnboarding) return <Redirect href="/onboarding" />;
 
-    // iOS 26: the system's own tab bar (real Liquid Glass). Android, older iOS and the web preview
-    // use our floating bar.
+    // iOS 26: the system's own tab bar (real Liquid Glass), with the same icons as our floating bar
+    // (drawn as images in assets/tabs; iOS tints them). Android, older iOS and the web preview use our floating bar.
     if (systemBar) {
         return (
             <NativeTabs minimizeBehavior="never" tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
                     <Label>Home</Label>
-                    <Icon sf={{ default: 'house', selected: 'house.fill' }} />
+                    <Icon src={require('../../assets/tabs/home.png')} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="wallet" hidden={isRequestor}>
                     <Label>Wallet</Label>
-                    <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} />
+                    <Icon src={require('../../assets/tabs/wallet.png')} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="bi" hidden={isRequestor}>
                     <Label>Intelligence</Label>
-                    <Icon sf="sparkles" />
+                    <Icon src={require('../../assets/tabs/intelligence.png')} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="reporting">
                     <Label>Reporting</Label>
-                    <Icon sf="chart.line.uptrend.xyaxis" />
+                    <Icon src={require('../../assets/tabs/reporting.png')} />
                 </NativeTabs.Trigger>
                 <NativeTabs.Trigger name="menu">
                     <Label>Menu</Label>
-                    <Icon sf="line.3.horizontal" />
+                    <Icon src={require('../../assets/tabs/menu.png')} />
                 </NativeTabs.Trigger>
             </NativeTabs>
         );
