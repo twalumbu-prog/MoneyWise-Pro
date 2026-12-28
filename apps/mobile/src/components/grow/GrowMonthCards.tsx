@@ -225,12 +225,12 @@ function TargetRow({ k, result: r, compact, running, change, shift, from, onStar
             )}
             {/* The button takes the change figure's place: both together push the label off a small phone. */}
             {!onStart && <Delta value={change} goodWhenUp={k !== 'expense'} shift={shift} />}
-            <View style={[styles.amountPill, compact && styles.amountPillCompact, status === 'missed' && styles.amountPillMissed]}>
+            <View style={[styles.amountPill, compact && styles.amountPillCompact, running && styles.amountPillFlush, status === 'missed' && styles.amountPillMissed]}>
                 {actual == null ? <Text style={styles.amountActual}>—</Text> : <Amount value={actual} from={from} style={styles.amountActual} />}
                 <Text style={styles.amountTarget} numberOfLines={1}><Text style={styles.amountSep}> / </Text>{formatK(r.plan.targets[k])}</Text>
             </View>
             {!running && (
-                <View style={{ width: 20, alignItems: 'center' }}>
+                <View style={{ width: 20, alignItems: 'flex-end' }}>
                     <TargetStatusIcon status={status} />
                 </View>
             )}
@@ -266,16 +266,18 @@ const styles = StyleSheet.create({
     barTrack: { height: 4, borderRadius: 4, backgroundColor: '#E5E5E5', overflow: 'hidden' },
     barFill: { height: 4, borderRadius: 4 },
 
-    targets: { marginTop: 8, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 0 },
+    targets: { marginTop: 8 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34 },
     start: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 22, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: '#18181B' },
     startCompact: { height: 20 },
     startNarrow: { paddingLeft: 9, paddingRight: 9 },
     startText: { fontFamily: fonts.bodyBold, fontSize: 11, color: '#FFFFFF' },
-    emoji: { fontSize: 18, width: 24, textAlign: 'center' },
+    emoji: { fontSize: 18, width: 24, textAlign: 'left' },
     rowLabel: { flex: 1, fontFamily: fonts.body, fontSize: 12.5, color: colors.text },
     // One width for every row, so the changes beside it end on the same line.
     amountPill: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', width: 132, paddingVertical: 3, paddingHorizontal: 6, borderRadius: 20 },
+    // Last thing in the row on a running month: no inner padding, so the figure meets the card's right edge.
+    amountPillFlush: { paddingRight: 0 },
     amountPillMissed: { backgroundColor: '#FEF2F2' },
     amountActual: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.text },
     amountSep: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted },
@@ -283,7 +285,7 @@ const styles = StyleSheet.create({
     amountPillCompact: { width: 122 },
     sheetCompact: { paddingTop: 10, paddingHorizontal: 16, gap: 4, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
     cardHeadCompact: { marginBottom: 2 },
-    targetsCompact: { marginTop: 3, paddingHorizontal: 8 },
+    targetsCompact: { marginTop: 3 },
     rowCompact: { height: 27, gap: 6 },
     emojiCompact: { fontSize: 14, width: 18 },
     dotsCompact: { gap: 5 },
