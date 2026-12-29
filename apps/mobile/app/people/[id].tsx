@@ -99,7 +99,7 @@ export default function PersonScreen() {
                                             <Text style={s.statLabel}>Day streak</Text>
                                         </View>
                                         <View style={s.stat}><Text style={s.statValue}>{p.stats.best}</Text><Text style={s.statLabel}>Best streak</Text></View>
-                                        <View style={s.stat}><Text style={s.statValue}>{p.stats.xp}</Text><Text style={s.statLabel}>XP this week</Text></View>
+                                        <View style={s.stat}><Text style={s.statValue}>{p.stats.xp}</Text><Text style={s.statLabel}>Points this week</Text></View>
                                     </View>
                                 </>
                             )}

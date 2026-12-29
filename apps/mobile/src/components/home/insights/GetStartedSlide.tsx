@@ -8,7 +8,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { LEADERBOARD_QUERY_KEY } from '../../../engagement/Leaderboard';
 import { useToDo } from './ToDoSlide';
 import { walkthroughUi } from '../../../lib/walkthroughUi';
-import { fonts, navyGradient } from '../../../theme/tokens';
+import { colors, fonts, navyGradient, type } from '../../../theme/tokens';
 import { INVESTMENTS_KEY } from './InvestmentsSlide';
 
 export type StartKey = 'deposit' | 'getpaid' | 'track' | 'save' | 'invest' | 'board' | 'learn' | 'calendar';
@@ -23,6 +23,14 @@ const ART: Partial<Record<StartKey, ImageSourcePropType>> = {
     learn: require('../../../../assets/home/start-learn.png'),
     calendar: require('../../../../assets/home/start-calendar.png'),
 };
+
+/** The colours a "not started yet" card can have. Both stand out from the white cards. */
+export type Tone = 'navy' | 'peach';
+export const TONES: Record<Tone, { face: string; title: string; why: string; button: string; buttonText: string }> = {
+    navy: { face: '#00245A', title: '#FFFFFF', why: 'rgba(226,232,240,0.86)', button: '#FFFFFF', buttonText: '#0A0F1E' },
+    peach: { face: '#FFE9D3', title: '#1F1408', why: '#5E4632', button: colors.blue, buttonText: '#FFFFFF' },
+};
+export const START_TONE: Record<StartKey, Tone> = { deposit: 'navy', getpaid: 'navy', track: 'peach', save: 'navy', invest: 'navy', board: 'peach', learn: 'navy', calendar: 'peach' };
 
 interface StartCard {
     /** The section of the Home card this stands in for, and where its "See more" goes. */
@@ -108,20 +116,21 @@ export function GetStartedSlide({ card, art, full }: { card: StartKey; art: Star
     const router = useRouter();
     const image = ART[card];
     const go = () => (art.href ? router.push(art.href as any) : walkthroughUi.openList());
-    // `full`: the whole Home card is the navy one (it draws the gradient and title), so this is only what goes inside.
+    const tone = TONES[full ? START_TONE[card] : 'navy'];
+    // `full`: the whole Home card is coloured (it draws the background and title), so this is only what goes inside.
     const Face = (full ? View : LinearGradient) as React.ComponentType<any>;
     return (
         // The same navy gradient as the balance cards on Wallet.
         <Face {...(full ? {} : navyGradient)} style={full ? s.full : s.card}>
             <View style={s.row}>
-                {image ? <Image source={image} style={s.sticker} resizeMode="contain" /> : <View style={[s.art, s.placeholder]}><art.Icon size={26} color="#9DC0FF" strokeWidth={1.6} /></View>}
+                {image ? <Image source={image} style={s.sticker} resizeMode="contain" /> : <View style={[s.art, s.placeholder]}><art.Icon size={26} color={tone.title} strokeWidth={1.6} /></View>}
                 <View style={s.words}>
-                    <Text style={s.title} numberOfLines={2}>{art.title}</Text>
-                    <Text style={s.why} numberOfLines={3}>{art.why}</Text>
+                    <Text style={[s.title, { color: tone.title }]} numberOfLines={2}>{art.title}</Text>
+                    <Text style={[s.why, { color: tone.why }]} numberOfLines={3}>{art.why}</Text>
                 </View>
             </View>
-            <Pressable onPress={go} style={({ pressed }) => [s.btn, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${art.cta}: ${art.title}`}>
-                <Text style={s.btnText}>{art.cta}</Text>
+            <Pressable onPress={go} style={({ pressed }) => [s.btn, { backgroundColor: tone.button }, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${art.cta}: ${art.title}`}>
+                <Text style={[s.btnText, { color: tone.buttonText }]}>{art.cta}</Text>
             </Pressable>
         </Face>
     );
@@ -129,14 +138,14 @@ export function GetStartedSlide({ card, art, full }: { card: StartKey; art: Star
 
 const s = StyleSheet.create({
     card: { flex: 1, minHeight: 156, borderRadius: 12, padding: 16, gap: 14, justifyContent: 'space-between', overflow: 'hidden' },
-    full: { flex: 1, gap: 14, justifyContent: 'space-between' },
+    full: { flex: 1, gap: 16, justifyContent: 'space-between' },
     row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
     art: { width: 58, height: 58 },
     sticker: { width: 72, height: 72, marginHorizontal: -3 },
-    placeholder: { borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+    placeholder: { borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' },
     words: { flex: 1, minWidth: 0, gap: 5 },
-    title: { fontFamily: fonts.advercaseRegular, fontSize: 16, lineHeight: 21, color: '#FFFFFF' },
-    why: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: 'rgba(226,232,240,0.78)' },
-    btn: { minHeight: 40, borderRadius: 8, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-    btnText: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#0A0F1E' },
+    title: { fontFamily: fonts.advercaseRegular, fontSize: type.heading, lineHeight: 21 },
+    why: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 18 },
+    btn: { minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    btnText: { fontFamily: fonts.bodyBold, fontSize: type.body },
 });

@@ -2,32 +2,35 @@ import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import {
     View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
-    Modal, TextInput, RefreshControl, Animated, Easing,
+    Modal, RefreshControl, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-    ChevronDown, ChevronLeft, ChevronRight, Filter, ArrowUpDown, Check, Settings,
+    ChevronDown, ChevronLeft, ChevronRight, Filter, ArrowUpDown, Check, Settings, Wallet, X,
 } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
     reportService, budgetService, budgetsForRange, accountService, isPersonalOrgName,
     buildReportGroups, computeReportTotals, formatKwacha,
 } from 'core';
 import type { ReportView, ExpenditureMode, ExpenditureItem } from 'core';
+import { AskSheet } from '../../src/components/assistant/AskSheet';
 import { useAuth } from '../../src/context/AuthContext';
 import { cacheStoreSync } from '../../src/platform/storage';
 import { budgetsActivatedKey } from '../budgets';
 import { extractEmojiAndName } from '../../src/utils/emoji';
-import { BUDGET_BAR, BUDGET_TONES, budgetBarColor, budgetStatus, sectionShare } from '../../src/utils/budgetStatus';
-import { AccountGlyph } from '../../src/components/AccountGlyph';
+import { BUDGET_BAR, BUDGET_TONES, budgetBarColor, budgetStatus, sectionShare, statusGroup, type StatusGroup } from '../../src/utils/budgetStatus';
+import { MoneyWiseMark } from '../../src/components/AccountGlyph';
 import { OutlineWalletLogo } from '../../src/components/home/OutlineWalletLogo';
-import { FinancialHighlights } from '../../src/components/reporting/FinancialHighlights';
+import { ReportHero } from '../../src/components/reporting/ReportHero';
+import { PeriodPager } from '../../src/components/reporting/PeriodPager';
+import { DateRangeSheet } from '../../src/components/reporting/DateRangeSheet';
+import { showDate } from '../../src/components/DatePicker';
 import { BucketProgressBar } from '../../src/components/reporting/BucketProgressBar';
 import { ReportChartView, type ChartTimeframe, type TrendPoint } from '../../src/components/reporting/ReportChartView';
 import { AnimatedSegmented, AnimatedTabContent } from '../../src/components/AnimatedTabs';
-import { colors, fonts, radius, navyGradient } from '../../src/theme/tokens';
+import { colors, fonts, radius, textQuiet, type } from '../../src/theme/tokens';
 import { OfflineNotice } from '../../src/components/OfflineNotice';
 import { useTabBarSpace } from '../../src/components/navigation/GlassTabBar';
 
@@ -137,14 +140,31 @@ function periodRange(period: ReportPeriod, offset = 0) {
     return { start: toLocalISODate(start), end: toLocalISODate(end), label: PERIOD_LABELS[period], title };
 }
 
-/** Net worth accounts named after a bank or mobile money provider show the same black mark as Home; everything else keeps the usual glyph. */
+/**
+ * Net worth rows show who holds the money: the company's own logo, the black bank or mobile money mark from Home, ours for a MoneyWise
+ * wallet, and one plain icon for the rest. Income and expense rows have no picture until we have our own set of icons.
+ */
 const PROVIDER_NAME = /\b(mtn|momo|airtel|zamtel|zanaco|absa|fnb|first national|stanbic|indo[- ]zambia|izb|natsave|znbs|atlas mara|access bank|bank of china|ecobank|citibank|investrust|bank)\b/i;
 
-function ReportGlyph({ name, type, logoUrl }: { name: string; type: string; logoUrl?: string | null }) {
-    if (!logoUrl && (type === 'ASSET' || type === 'LIABILITY') && PROVIDER_NAME.test(name)) {
-        return <OutlineWalletLogo name={name} size={30} />;
-    }
-    return <AccountGlyph name={name} type={type} logoUrl={logoUrl} size={24} />;
+function ReportGlyph({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+    if (logoUrl) return <Image source={{ uri: logoUrl }} style={{ width: 28, height: 28, borderRadius: 6 }} resizeMode="contain" />;
+    if (PROVIDER_NAME.test(name)) return <OutlineWalletLogo name={name} size={30} />;
+    if (/\b(wallet|main)\b/i.test(name)) return <MoneyWiseMark size={16} />;
+    return <Wallet size={20} color={textQuiet} strokeWidth={1.75} />;
+}
+
+type StatusFilter = 'all' | StatusGroup;
+const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+    { id: 'all', label: 'All accounts' }, { id: 'look', label: 'Needs a look' }, { id: 'track', label: 'On track' }, { id: 'none', label: 'No target' },
+];
+
+/** What the big figure is called. A person has money left over; a business makes a profit. */
+function heroLabel(view: ReportView, personal: boolean, period: ReportPeriod, offset: number, title?: string): string {
+    if (view !== 'PROFIT_LOSS') return 'Net worth';
+    if (!personal) return 'Total profit';
+    if (period === 'custom') return 'Left over in these dates';
+    if (offset < 0) return period === 'week' ? `Left over, ${title}` : `Left over in ${title}`;
+    return period === 'ytd' ? 'Left over this year so far' : `Left over ${PERIOD_LABELS[period].toLowerCase()}`;
 }
 
 export default function ReportingScreen() {
@@ -174,19 +194,17 @@ export default function ReportingScreen() {
     const [sortField, setSortField] = useState<'amount' | 'name'>('amount');
     const [sortDesc, setSortDesc] = useState(true);
     const [isSortModalOpen, setIsSortModalOpen] = useState(false);
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+    const [isFilterOpen, setIsFilterOpen] = useState(false);
 
     // Custom Date Range Filter
     const [customFilter, setCustomFilter] = useState<{ start: string; end: string } | null>(null);
     const [period, setPeriod] = useState<ReportPeriod>('month');
     const [periodOffset, setPeriodOffset] = useState(0); // 0 = current period, -1 = the one before, …
-    const swipeIgnore = useRef(false); // set by the highlights carousel so its own horizontal swipes don't change the period
-    const swipe = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
     const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
     const [periodMenuTop, setPeriodMenuTop] = useState(0);
     const periodBtnRef = useRef<View>(null);
     const [isDateFilterOpen, setIsDateFilterOpen] = useState(false);
-    const [filterStartInput, setFilterStartInput] = useState('');
-    const [filterEndInput, setFilterEndInput] = useState('');
 
     // Chart Full Sub-Screen Slide
     const [chartOpen, setChartOpen] = useState(false);
@@ -197,51 +215,35 @@ export default function ReportingScreen() {
     const [accountItemsLoading, setAccountItemsLoading] = useState<Record<string, boolean>>({});
 
     const range = useMemo(() => {
-        if (period === 'custom' && customFilter) return { start: customFilter.start, end: customFilter.end, label: `${customFilter.start} – ${customFilter.end}` };
+        if (period === 'custom' && customFilter) return { start: customFilter.start, end: customFilter.end, label: `${showDate(customFilter.start)} – ${showDate(customFilter.end)}` };
         return periodRange(period, period === 'custom' ? 0 : periodOffset);
     }, [period, periodOffset, customFilter]);
     const canStep = period !== 'custom';
-    // Slide the report out in the swipe direction, swap the period, then slide the new one in from the other side.
-    const slideX = useRef(new Animated.Value(0)).current;
-    const slideOpacity = useRef(new Animated.Value(1)).current;
-    const sliding = useRef(false);
-    const stepPeriod = useCallback((dir: -1 | 1) => {
-        if (sliding.current || periodOffset + dir > 0) return; // never past the current period
-        sliding.current = true;
-        Animated.parallel([
-            Animated.timing(slideX, { toValue: -dir * 70, duration: 130, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-            Animated.timing(slideOpacity, { toValue: 0, duration: 130, useNativeDriver: true }),
-        ]).start(() => {
-            setPeriodOffset((o) => Math.min(0, o + dir));
-            slideX.setValue(dir * 70);
-            Animated.parallel([
-                Animated.timing(slideX, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-                Animated.timing(slideOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-            ]).start(() => { sliding.current = false; });
-        });
-    }, [periodOffset, slideX, slideOpacity]);
+    const stepPeriod = useCallback((dir: -1 | 1) => setPeriodOffset((o) => Math.min(0, o + dir)), []); // never past the current period
 
-    const prevRange = useMemo(() => {
-        const s = new Date(range.start); s.setFullYear(s.getFullYear() - 1);
-        const e = new Date(range.end); e.setFullYear(e.getFullYear() - 1);
-        return { start: toLocalISODate(s), end: toLocalISODate(e) };
-    }, [range]);
-
-    const { data, isLoading, isError, refetch } = useQuery({
-        queryKey: ['report', organizationId, view, range.start, range.end],
-        queryFn: async () => {
-            const mode: ExpenditureMode = view === 'PROFIT_LOSS' ? 'EXPENSE' : 'CASH_OUTFLOW';
-            const [expData, budRows, accData, prevExpData] = await Promise.all([
-                reportService.getExpenditures(range.start, range.end, mode),
-                // Every row: budgets carry forward from earlier periods and are prorated to the range being viewed.
-                budgetService.getBudgets(),
-                accountService.getAll(),
-                reportService.getExpenditures(prevRange.start, prevRange.end, mode),
-            ]);
-            const budData = budgetsForRange(budRows, range.start, range.end);
-            return { expData, budData, accData, prevExpData };
-        },
-    });
+    /** What one period's figures are read from. The periods either side are read ahead, so a swipe has something to show. */
+    const reportQuery = (r: { start: string; end: string }) => {
+        const yearBefore = (day: string) => { const d = new Date(day); d.setFullYear(d.getFullYear() - 1); return toLocalISODate(d); };
+        return {
+            queryKey: ['report', organizationId, view, r.start, r.end],
+            queryFn: async () => {
+                const mode: ExpenditureMode = view === 'PROFIT_LOSS' ? 'EXPENSE' : 'CASH_OUTFLOW';
+                const [expData, budRows, accData, prevExpData] = await Promise.all([
+                    reportService.getExpenditures(r.start, r.end, mode),
+                    // Every row: budgets carry forward from earlier periods and are prorated to the range being viewed.
+                    budgetService.getBudgets(),
+                    accountService.getAll(),
+                    reportService.getExpenditures(yearBefore(r.start), yearBefore(r.end), mode),
+                ]);
+                return { expData, budData: budgetsForRange(budRows, r.start, r.end), accData, prevExpData };
+            },
+        };
+    };
+    const beforeRange = useMemo(() => periodRange(period, periodOffset - 1), [period, periodOffset]);
+    const afterRange = useMemo(() => periodRange(period, Math.min(0, periodOffset + 1)), [period, periodOffset]);
+    const { data, isLoading, isError, refetch } = useQuery(reportQuery(range));
+    const before = useQuery({ ...reportQuery(beforeRange), enabled: canStep });
+    const after = useQuery({ ...reportQuery(afterRange), enabled: canStep && periodOffset < 0 });
 
     // The per-account transaction lists are fetched on first expand; drop them whenever the period or view changes
     // so a re-expand shows current postings instead of the first copy loaded.
@@ -260,15 +262,32 @@ export default function ReportingScreen() {
         setRefreshing(false);
     }, [refetch, queryClient]);
 
-    const { groups } = useMemo(() => {
-        if (!data) return { groups: {} as any };
-        return buildReportGroups(data.accData, data.expData, data.budData, data.prevExpData, view, {
-            excludeZeroSpend, sortField, sortDesc,
-        });
-    }, [data, view, excludeZeroSpend, sortField, sortDesc]);
+    /** One period's sections, rows and counts. Each account's label is worked out once: the rows show it and the filter counts by it. */
+    const shape = useCallback((d: typeof data, r: { start: string; end: string }) => {
+        const groups: any = d ? buildReportGroups(d.accData, d.expData, d.budData, d.prevExpData, view, { excludeZeroSpend, sortField, sortDesc }).groups : {};
+        const today = toLocalISODate(new Date());
+        const rows: Record<string, { item: any; status: ReturnType<typeof budgetStatus> }[]> = {};
+        const counts: Record<StatusFilter, number> = { all: 0, look: 0, track: 0, none: 0 };
+        for (const [key, group] of Object.entries(groups) as [string, any][]) {
+            rows[key] = group.items
+                .filter((i: any) => !excludeZeroSpend || (Number(i.total_amount) || 0) !== 0)
+                .map((item: any) => ({ item, status: budgetsActivated ? budgetStatus(key, Number(item.total_amount) || 0, Number(item.budgeted_amount) || 0, { ...r, today }) : null }));
+            for (const row of rows[key]) { counts.all++; counts[statusGroup(row.status)]++; }
+        }
+        return { groups, rows, counts };
+    }, [view, excludeZeroSpend, sortField, sortDesc, budgetsActivated]);
+    const now = useMemo(() => shape(data, range), [shape, data, range]);
+    const earlier = useMemo(() => shape(before.data, beforeRange), [shape, before.data, beforeRange]);
+    const later = useMemo(() => shape(after.data, afterRange), [shape, after.data, afterRange]);
+    const counts = now.counts;
 
-    const totals = useMemo(() => computeReportTotals(groups), [groups]);
+    const totals = useMemo(() => computeReportTotals(now.groups), [now]);
     const headline = view === 'PROFIT_LOSS' ? totals.totalProfit : totals.netWorth;
+
+    // Only income and spending can be on track or not.
+    const canFilter = budgetsActivated && view === 'PROFIT_LOSS';
+    const filter: StatusFilter = canFilter ? statusFilter : 'all';
+    const shownCount = filter === 'all' ? counts.all : counts[filter];
 
     const toggleGroup = (key: string) => setExpandedGroups((prev) => {
         const next = new Set(prev);
@@ -360,19 +379,165 @@ export default function ReportingScreen() {
         );
     }
 
+    /** The sections of one period, as a page of the pager. Only the current page opens rows or offers buttons. */
+    const cards = (o: number, current: boolean) => {
+        const page = current ? now : o < periodOffset ? earlier : later;
+        const pageData = current ? data : o < periodOffset ? before.data : after.data;
+        const pageShown = filter === 'all' ? page.counts.all : page.counts[filter];
+        return (
+            <>
+                        {!current && !pageData && <ActivityIndicator color={colors.blue} style={{ paddingVertical: 40 }} />}
+                        {current && isError && !!data && <OfflineNotice style={{ marginHorizontal: 0 }} />}
+                        {current && isError && !data && (
+                            <View style={styles.errorCard}>
+                                <Text style={styles.errorTitle}>Couldn’t load the report</Text>
+                                <Pressable style={styles.emptyBtn} onPress={() => refetch()} accessibilityRole="button"><Text style={styles.emptyBtnText}>Try again</Text></Pressable>
+                            </View>
+                        )}
+
+                        {/* Category Accordion Cards */}
+                        {Object.entries(page.groups).map(([key, group]: [string, any]) => {
+                            const all = page.rows[key] ?? [];
+                            const shown = filter === 'all' ? all : all.filter((x) => statusGroup(x.status) === filter);
+                            if (shown.length === 0) return null;
+
+                            const isOpen = expandedGroups.has(key);
+                            const sectionTotal = all.reduce((sum, { item }) => sum + Math.max(0, Number(item.total_amount) || 0), 0);
+                            const pictures = key === 'ASSET' || key === 'LIABILITY';
+
+                            return (
+                                <View key={key} style={styles.groupCard}>
+                                    <Pressable style={styles.groupHeader} onPress={() => toggleGroup(key)}>
+                                        <View style={styles.groupHeaderMain}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                <Text style={styles.groupName}>{group.groupName}</Text>
+                                                <View style={styles.countBadge}>
+                                                    <Text style={styles.countBadgeText}>{shown.length === all.length ? all.length : `${shown.length} of ${all.length}`}</Text>
+                                                </View>
+                                            </View>
+                                            <Text style={styles.groupTotal}>{formatKwacha(group.totals.total_amount)}</Text>
+                                        </View>
+                                        {isOpen
+                                            ? <ChevronDown size={18} color={colors.textMuted} />
+                                            : <ChevronRight size={18} color={colors.textMuted} />}
+                                    </Pressable>
+
+                                    {/* Expanded Subaccounts */}
+                                    {isOpen && (
+                                        <View style={styles.subaccountsList}>
+                                             {shown.map(({ item, status }) => {
+                                                const isAccExpanded = current && expandedAccount === item.account_id;
+                                                const txns = accountItems[item.account_id] || [];
+                                                const isTxnsLoading = accountItemsLoading[item.account_id];
+                                                const { cleanName } = extractEmojiAndName(item.account_name);
+                                                const spent = Number(item.total_amount) || 0;
+                                                const target = Number(item.budgeted_amount) || 0;
+                                                const pct = target > 0 ? Math.max(0, (spent / target) * 100) : 0;
+                                                const tone = status && BUDGET_TONES[status.tone];
+
+                                                return (
+                                                    <View key={item.account_id} style={styles.subaccountBox}>
+                                                        <Pressable
+                                                            style={styles.subaccountRow}
+                                                            onPress={() => toggleAccountExpand(item.account_id)}
+                                                        >
+                                                            {pictures && (
+                                                                <View style={styles.glyphTile}>
+                                                                    <ReportGlyph name={item.account_name} logoUrl={item.logo_url} />
+                                                                </View>
+                                                            )}
+                                                            <View style={styles.subaccountBody}>
+                                                                <View style={styles.subaccountTop}>
+                                                                    <Text style={styles.subaccountName} numberOfLines={1} ellipsizeMode="tail">
+                                                                        {cleanName}
+                                                                    </Text>
+                                                                    <View style={styles.subaccountAmountWrap}>
+                                                                        <Text style={styles.subaccountAmount}>{formatKwacha(item.total_amount)}</Text>
+                                                                        {isAccExpanded
+                                                                            ? <ChevronDown size={14} color={colors.textMuted} />
+                                                                            : <ChevronRight size={14} color={colors.textMuted} />}
+                                                                    </View>
+                                                                </View>
+                                                                {budgetsActivated && (
+                                                                    <View style={styles.budgetBarTrack}>
+                                                                        <View style={[styles.budgetBarFill, { width: `${Math.min(pct, 100)}%`, backgroundColor: budgetBarColor(key, spent, target) }]} />
+                                                                    </View>
+                                                                )}
+                                                                <View style={styles.subaccountFoot}>
+                                                                    <Text style={styles.budgetBarLabel} numberOfLines={1}>
+                                                                        {budgetsActivated && target > 0 ? `${Math.round(pct)}% of ${formatKwacha(target)}` : sectionShare(key, spent, sectionTotal)}
+                                                                    </Text>
+                                                                    {status && tone && (
+                                                                        <View style={[styles.statusLabel, { backgroundColor: tone.fill }, status.tone === 'neutral' && { paddingHorizontal: 0 }]}>
+                                                                            <status.Icon size={12} color={tone.ink} strokeWidth={2.25} />
+                                                                            <Text style={[styles.statusText, { color: tone.ink }]} numberOfLines={1}>{status.label}</Text>
+                                                                        </View>
+                                                                    )}
+                                                                </View>
+                                                            </View>
+                                                        </Pressable>
+
+                                                        {/* Color-coded time bucket progress bar on expansion */}
+                                                        {isAccExpanded && (
+                                                            <View style={styles.expandContent}>
+                                                                <BucketProgressBar
+                                                                    items={txns}
+                                                                    currTotal={item.total_amount}
+                                                                    groupId={key}
+                                                                />
+
+                                                                {/* Subaccount transactions history list */}
+                                                                <View style={styles.txnsContainer}>
+                                                                    <Text style={styles.txnsHeader}>Transactions</Text>
+                                                                    {isTxnsLoading ? (
+                                                                        <ActivityIndicator color={colors.blue} style={{ marginVertical: 8 }} />
+                                                                    ) : txns.length === 0 ? (
+                                                                        <Text style={styles.noTxnsText}>No transactions in this period.</Text>
+                                                                    ) : (
+                                                                        txns.map((t) => (
+                                                                            <View key={t.id} style={styles.txnRow}>
+                                                                                <View style={{ flex: 1, paddingRight: 8 }}>
+                                                                                    <Text style={styles.txnDesc} numberOfLines={1}>{t.description}</Text>
+                                                                                    <Text style={styles.txnDate}>{new Date(t.date).toLocaleDateString()}</Text>
+                                                                                </View>
+                                                                                <Text style={styles.txnAmount}>{formatKwacha(t.amount)}</Text>
+                                                                            </View>
+                                                                        ))
+                                                                    )}
+                                                                </View>
+                                                            </View>
+                                                        )}
+                                                    </View>
+                                                );
+                                            })}
+                                        </View>
+                                    )}
+                                </View>
+                            );
+                        })}
+
+                        {!!pageData && pageShown === 0 && (
+                            <View style={styles.empty}>
+                                <Text style={styles.emptyText}>
+                                    {filter === 'look' ? 'Nothing needs a look. Every account is where it should be.' : filter === 'track' ? 'No account is on track in this period.' : filter === 'none' ? 'Every account has a target.' : 'No activity in this period.'}
+                                </Text>
+                                {!current ? null : filter !== 'all' ? (
+                                    <Pressable style={styles.emptyBtn} onPress={() => setStatusFilter('all')} accessibilityRole="button"><Text style={styles.emptyBtnText}>Show all accounts</Text></Pressable>
+                                ) : canStep && periodOffset === 0 ? (
+                                    <Pressable style={styles.emptyBtn} onPress={() => stepPeriod(-1)} accessibilityRole="button"><Text style={styles.emptyBtnText}>See the period before</Text></Pressable>
+                                ) : null}
+                            </View>
+                        )}
+            </>
+        );
+    };
+
     return (
         // The scroll view sits below the status bar (as on Wallet). When it starts at the very top of the screen, the iOS tab bar
         // adds its own status-bar inset on top of ours, which leaves a blank band above the title.
         <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <ScrollView
             style={{ flex: 1 }}
-            onTouchStart={(e) => { swipe.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, ignore: swipeIgnore.current }; swipeIgnore.current = false; }}
-            onTouchEnd={(e) => {
-                const s0 = swipe.current; swipe.current = null;
-                if (!s0 || s0.ignore || !canStep) return;
-                const dx = e.nativeEvent.pageX - s0.x, dy = e.nativeEvent.pageY - s0.y;
-                if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) stepPeriod(dx > 0 ? -1 : 1);
-            }}
             contentContainerStyle={[styles.scroll, { paddingBottom: barSpace + 24 }]}
             refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />
@@ -411,28 +576,13 @@ export default function ReportingScreen() {
 
             <AnimatedTabContent tabKey={view} index={view === 'PROFIT_LOSS' ? 1 : 0} style={{ gap: 14 }}>
                     <>
-                        {/* Dark Gradient Hero Card (NO percentage change on this card) */}
-                        <LinearGradient
-                            {...navyGradient}
-                            style={styles.hero}
-                        >
-                            <Pressable onPress={() => setChartOpen(true)}>
-                                <View style={styles.heroTop}>
-                                    <Text style={styles.heroLabel}>{view === 'PROFIT_LOSS' ? 'TOTAL PROFIT' : 'NET WORTH'}</Text>
-                                    <View style={styles.heroChevronWrap}>
-                                        <ChevronDown size={14} color="#FFFFFF" />
-                                    </View>
-                                </View>
-                                {isLoading ? (
-                                    <ActivityIndicator color="#FFFFFF" style={{ marginTop: 8, alignSelf: 'flex-start' }} />
-                                ) : (
-                                    <Text style={styles.heroValue}>{formatKwacha(headline)}</Text>
-                                )}
-                            </Pressable>
-                        </LinearGradient>
-
-                        {/* Financial Highlights Stack */}
-                        <View onTouchStart={() => { swipeIgnore.current = true; }}><FinancialHighlights /></View>
+                        <ReportHero
+                            label={heroLabel(view, isPersonal, period, periodOffset, (range as any).title)}
+                            value={data ? formatKwacha(headline) : '—'}
+                            loading={isLoading}
+                            orgId={organizationId}
+                            onChart={() => setChartOpen(true)}
+                        />
 
                         {/* Toolbar: Date Range Label + Sort & Filter Buttons */}
                         <View style={styles.toolbar}>
@@ -455,18 +605,22 @@ export default function ReportingScreen() {
 
                             <View style={styles.toolbarActions}>
                                 <Pressable
-                                    style={[styles.iconPillBtn, excludeZeroSpend && styles.iconPillBtnActive]}
-                                    onPress={() => setExcludeZeroSpend(!excludeZeroSpend)}
+                                    style={[styles.iconPillBtn, filter !== 'all' && styles.iconPillBtnActive]}
+                                    onPress={() => setIsFilterOpen(true)}
                                     hitSlop={6}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Filter accounts"
                                 >
-                                    <Filter size={16} color={excludeZeroSpend ? colors.blue : colors.textMuted} />
+                                    <Filter size={18} color={filter !== 'all' ? colors.blue : textQuiet} />
                                 </Pressable>
                                 <Pressable
                                     style={styles.iconPillBtn}
                                     onPress={() => setIsSortModalOpen(true)}
                                     hitSlop={6}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Sort accounts"
                                 >
-                                    <ArrowUpDown size={16} color={colors.textMuted} />
+                                    <ArrowUpDown size={18} color={textQuiet} />
                                 </Pressable>
                             </View>
                         </View>
@@ -489,141 +643,20 @@ export default function ReportingScreen() {
                             </View>
                         )}
 
-                        <Animated.View style={{ gap: 14, opacity: slideOpacity, transform: [{ translateX: slideX }] }}>
-                        {isError && !!data && <OfflineNotice style={{ marginHorizontal: 0 }} />}
-                        {isError && !data && (
-                            <View style={styles.errorCard}>
-                                <Text style={styles.errorTitle}>Couldn’t load the report</Text>
-                            </View>
+                        {filter !== 'all' && (
+                            <Pressable style={styles.filterChip} onPress={() => setStatusFilter('all')} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Showing ${shownCount} accounts: ${STATUS_FILTERS.find((f) => f.id === filter)!.label}. Tap to show all`}>
+                                <Text style={styles.filterChipText}>{STATUS_FILTERS.find((f) => f.id === filter)!.label} · {shownCount}</Text>
+                                <X size={14} color={colors.blue} />
+                            </Pressable>
                         )}
 
-                        {/* Category Accordion Cards */}
-                        {Object.entries(groups).map(([key, group]: [string, any]) => {
-                            const validItems = group.items.filter((item: any) => {
-                                const amt = Number(item.total_amount) || 0;
-                                return !excludeZeroSpend || amt !== 0;
-                            });
-                            if (validItems.length === 0) return null;
-
-                            const isOpen = expandedGroups.has(key);
-                            const sectionTotal = validItems.reduce((sum: number, i: any) => sum + Math.max(0, Number(i.total_amount) || 0), 0);
-
-                            return (
-                                <View key={key} style={styles.groupCard}>
-                                    <Pressable style={styles.groupHeader} onPress={() => toggleGroup(key)}>
-                                        <View style={styles.groupHeaderMain}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                                <Text style={styles.groupName}>{group.groupName}</Text>
-                                                <View style={styles.countBadge}>
-                                                    <Text style={styles.countBadgeText}>{validItems.length}</Text>
-                                                </View>
-                                            </View>
-                                            <Text style={styles.groupTotal}>{formatKwacha(group.totals.total_amount)}</Text>
-                                        </View>
-                                        {isOpen
-                                            ? <ChevronDown size={18} color={colors.textMuted} />
-                                            : <ChevronRight size={18} color={colors.textMuted} />}
-                                    </Pressable>
-
-                                    {/* Expanded Subaccounts */}
-                                    {isOpen && (
-                                        <View style={styles.subaccountsList}>
-                                             {validItems.map((item: any) => {
-                                                const isAccExpanded = expandedAccount === item.account_id;
-                                                const txns = accountItems[item.account_id] || [];
-                                                const isTxnsLoading = accountItemsLoading[item.account_id];
-                                                const { cleanName } = extractEmojiAndName(item.account_name);
-                                                const spent = Number(item.total_amount) || 0;
-                                                const target = Number(item.budgeted_amount) || 0;
-                                                const pct = target > 0 ? Math.max(0, (spent / target) * 100) : 0;
-                                                const status = budgetsActivated ? budgetStatus(key, spent, target, { ...range, today: toLocalISODate(new Date()) }) : null;
-                                                const tone = status && BUDGET_TONES[status.tone];
-
-                                                return (
-                                                    <View key={item.account_id} style={styles.subaccountBox}>
-                                                        <Pressable
-                                                            style={styles.subaccountRow}
-                                                            onPress={() => toggleAccountExpand(item.account_id)}
-                                                        >
-                                                            <View style={styles.glyphTile}>
-                                                                <ReportGlyph name={item.account_name} type={key} logoUrl={item.logo_url} />
-                                                            </View>
-                                                            <View style={styles.subaccountBody}>
-                                                                <View style={styles.subaccountTop}>
-                                                                    <Text style={styles.subaccountName} numberOfLines={1} ellipsizeMode="tail">
-                                                                        {cleanName}
-                                                                    </Text>
-                                                                    <View style={styles.subaccountAmountWrap}>
-                                                                        <Text style={styles.subaccountAmount}>{formatKwacha(item.total_amount)}</Text>
-                                                                        {isAccExpanded
-                                                                            ? <ChevronDown size={14} color={colors.textMuted} />
-                                                                            : <ChevronRight size={14} color={colors.textMuted} />}
-                                                                    </View>
-                                                                </View>
-                                                                {budgetsActivated && (
-                                                                    <View style={styles.budgetBarTrack}>
-                                                                        <View style={[styles.budgetBarFill, { width: `${Math.min(pct, 100)}%`, backgroundColor: budgetBarColor(key, spent, target) }]} />
-                                                                    </View>
-                                                                )}
-                                                                <View style={styles.subaccountFoot}>
-                                                                    <Text style={styles.budgetBarLabel} numberOfLines={1}>
-                                                                        {budgetsActivated && target > 0 ? `${Math.round(pct)}% of ${formatKwacha(target)}` : sectionShare(key, spent, sectionTotal)}
-                                                                    </Text>
-                                                                    {status && tone && (
-                                                                        <View style={[styles.statusLabel, { backgroundColor: tone.fill }]}>
-                                                                            <status.Icon size={12} color={tone.ink} strokeWidth={2.25} />
-                                                                            <Text style={[styles.statusText, { color: tone.ink }]} numberOfLines={1}>{status.label}</Text>
-                                                                        </View>
-                                                                    )}
-                                                                </View>
-                                                            </View>
-                                                        </Pressable>
-
-                                                        {/* Color-coded time bucket progress bar on expansion */}
-                                                        {isAccExpanded && (
-                                                            <View style={styles.expandContent}>
-                                                                <BucketProgressBar
-                                                                    items={txns}
-                                                                    currTotal={item.total_amount}
-                                                                    groupId={key}
-                                                                />
-
-                                                                {/* Subaccount transactions history list */}
-                                                                <View style={styles.txnsContainer}>
-                                                                    <Text style={styles.txnsHeader}>TRANSACTION HISTORY</Text>
-                                                                    {isTxnsLoading ? (
-                                                                        <ActivityIndicator color={colors.blue} style={{ marginVertical: 8 }} />
-                                                                    ) : txns.length === 0 ? (
-                                                                        <Text style={styles.noTxnsText}>No transactions in this period.</Text>
-                                                                    ) : (
-                                                                        txns.map((t) => (
-                                                                            <View key={t.id} style={styles.txnRow}>
-                                                                                <View style={{ flex: 1, paddingRight: 8 }}>
-                                                                                    <Text style={styles.txnDesc} numberOfLines={1}>{t.description}</Text>
-                                                                                    <Text style={styles.txnDate}>{new Date(t.date).toLocaleDateString()}</Text>
-                                                                                </View>
-                                                                                <Text style={styles.txnAmount}>{formatKwacha(t.amount)}</Text>
-                                                                            </View>
-                                                                        ))
-                                                                    )}
-                                                                </View>
-                                                            </View>
-                                                        )}
-                                                    </View>
-                                                );
-                                            })}
-                                        </View>
-                                    )}
-                                </View>
-                            );
-                        })}
-
-                        {!isLoading && (!isError || !!data) && Object.values(groups).every((g: any) => g.items.length === 0) && (
-                            <View style={styles.empty}>
-                                <Text style={styles.emptyText}>No activity in this period.</Text>
-                            </View>
-                        )}
-                        </Animated.View>
+                        <PeriodPager
+                            key={`${view}:${period}`}
+                            offset={canStep ? periodOffset : 0}
+                            onStep={stepPeriod}
+                            enabled={canStep}
+                            render={(o, current) => cards(o, current)}
+                        />
                     </>
             </AnimatedTabContent>
 
@@ -641,8 +674,6 @@ export default function ReportingScreen() {
                                         onPress={() => {
                                             setIsPeriodMenuOpen(false);
                                             if (key === 'custom') {
-                                                setFilterStartInput(customFilter?.start ?? range.start);
-                                                setFilterEndInput(customFilter?.end ?? range.end);
                                                 setIsDateFilterOpen(true);
                                             } else {
                                                 setPeriod(key);
@@ -697,53 +728,50 @@ export default function ReportingScreen() {
                 </Modal>
             )}
 
-            {/* Custom Date Range Filter Modal */}
-            {isDateFilterOpen && (
-                <Modal visible={isDateFilterOpen} transparent animationType="fade" onRequestClose={() => setIsDateFilterOpen(false)}>
-                    <Pressable style={styles.modalOverlay} onPress={() => setIsDateFilterOpen(false)}>
-                        <View style={styles.dateFilterBox}>
-                            <Text style={styles.dateFilterTitle}>Filter by Date Range</Text>
-                            <Text style={styles.label}>Start Date (YYYY-MM-DD)</Text>
-                            <TextInput
-                                style={styles.dateInput}
-                                value={filterStartInput}
-                                onChangeText={setFilterStartInput}
-                                placeholder="2026-01-01"
-                                placeholderTextColor={colors.textFaint}
-                            />
-                            <Text style={[styles.label, { marginTop: 10 }]}>End Date (YYYY-MM-DD)</Text>
-                            <TextInput
-                                style={styles.dateInput}
-                                value={filterEndInput}
-                                onChangeText={setFilterEndInput}
-                                placeholder="2026-12-31"
-                                placeholderTextColor={colors.textFaint}
-                            />
-                            <View style={styles.dateBtnRow}>
-                                <Pressable
-                                    style={styles.resetBtn}
-                                    onPress={() => { setCustomFilter(null); setPeriod('month'); setIsDateFilterOpen(false); }}
-                                >
-                                    <Text style={styles.resetBtnText}>Reset to this month</Text>
-                                </Pressable>
-                                <Pressable
-                                    style={styles.applyBtn}
-                                    onPress={() => {
-                                        if (filterStartInput && filterEndInput) {
-                                            setCustomFilter({ start: filterStartInput, end: filterEndInput });
-                                            setPeriod('custom');
-                                        }
-                                        setIsDateFilterOpen(false);
-                                    }}
-                                >
-                                    <Text style={styles.applyBtnText}>Apply</Text>
-                                </Pressable>
-                            </View>
+            {/* Filter: which accounts to list */}
+            {isFilterOpen && (
+                <Modal visible transparent animationType="fade" onRequestClose={() => setIsFilterOpen(false)}>
+                    <Pressable style={styles.modalOverlay} onPress={() => setIsFilterOpen(false)}>
+                        <View style={styles.sortBox}>
+                            <Text style={styles.sortTitle}>Show</Text>
+                            {canFilter && STATUS_FILTERS.map((f) => {
+                                const selected = filter === f.id;
+                                return (
+                                    <Pressable
+                                        key={f.id}
+                                        style={[styles.sortOption, selected && styles.sortOptionSelected]}
+                                        onPress={() => { setStatusFilter(f.id); setIsFilterOpen(false); }}
+                                        accessibilityRole="radio"
+                                        accessibilityState={{ checked: selected }}
+                                    >
+                                        <Text style={[styles.sortOptionText, selected && styles.sortOptionTextSelected]}>{f.label}</Text>
+                                        <Text style={[styles.sortOptionText, selected && styles.sortOptionTextSelected]}>{counts[f.id]}</Text>
+                                    </Pressable>
+                                );
+                            })}
+                            <Pressable
+                                style={[styles.sortOption, canFilter && styles.sortOptionApart]}
+                                onPress={() => setExcludeZeroSpend(!excludeZeroSpend)}
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: !excludeZeroSpend }}
+                            >
+                                <Text style={styles.sortOptionText}>Include accounts at zero</Text>
+                                <View style={[styles.tick, !excludeZeroSpend && styles.tickOn]}>{!excludeZeroSpend && <Check size={14} color="#FFFFFF" />}</View>
+                            </Pressable>
                         </View>
                     </Pressable>
                 </Modal>
             )}
+
+            <DateRangeSheet
+                visible={isDateFilterOpen}
+                start={customFilter?.start ?? range.start}
+                end={customFilter?.end ?? range.end}
+                onClose={() => setIsDateFilterOpen(false)}
+                onApply={(start, end) => { setCustomFilter({ start, end }); setPeriod('custom'); setIsDateFilterOpen(false); }}
+            />
         </ScrollView>
+        <AskSheet />
         </View>
     );
 }
@@ -770,14 +798,6 @@ const styles = StyleSheet.create({
     },
     segmentText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     segmentTextActive: { color: colors.text },
-    hero: { borderRadius: 24, paddingHorizontal: 22, paddingVertical: 20, minHeight: 100, overflow: 'hidden' },
-    heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    heroLabel: { fontFamily: fonts.bodyBold, fontSize: 12, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.6 },
-    heroValue: { fontFamily: fonts.bodyBold, fontSize: 34, color: '#FFFFFF', marginTop: 8, letterSpacing: -0.5 },
-    heroChevronWrap: {
-        width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255, 255, 255, 0.22)',
-        alignItems: 'center', justifyContent: 'center',
-    },
     stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
     stepTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },
@@ -810,36 +830,43 @@ const styles = StyleSheet.create({
     groupHeaderMain: { flex: 1 },
     groupName: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.text },
     countBadge: { backgroundColor: colors.canvasAlt, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.pill },
-    countBadgeText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textMuted },
+    countBadgeText: { fontFamily: fonts.bodyBold, fontSize: type.caption, color: textQuiet },
     groupTotal: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#000000', marginTop: 2 },
     budgetBarTrack: { height: 4, borderRadius: 2, backgroundColor: BUDGET_BAR.track, overflow: 'hidden' },
     budgetBarFill: { height: '100%', borderRadius: 2 },
-    budgetBarLabel: { fontFamily: fonts.bodyMedium, fontSize: 11, color: colors.textMuted, flex: 1 },
+    budgetBarLabel: { fontFamily: fonts.bodyMedium, fontSize: 11, color: textQuiet, flex: 1 },
     statusLabel: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 7, paddingVertical: 3, paddingHorizontal: 7 },
-    statusText: { fontFamily: fonts.bodyBold, fontSize: 11 },
+    statusText: { fontFamily: fonts.bodyMedium, fontSize: 11 },
     subaccountsList: { marginTop: 10, gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 6 },
     subaccountBox: { paddingVertical: 6 },
     subaccountRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
-    glyphTile: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center' },
+    glyphTile: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     subaccountBody: { flex: 1, minWidth: 0, gap: 5 },
     subaccountTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     subaccountAmountWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     subaccountFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    subaccountName: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text, flex: 1 },
-    subaccountAmount: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
+    subaccountName: { fontFamily: fonts.bodyMedium, fontSize: type.body, color: colors.text, flex: 1 },
+    subaccountAmount: { fontFamily: fonts.bodyBold, fontSize: type.body, color: colors.text },
     expandContent: { marginTop: 6, paddingLeft: 10, paddingRight: 4 },
     txnsContainer: {
         backgroundColor: colors.canvasAlt, borderRadius: radius.md, padding: 10, marginTop: 8, gap: 6,
     },
-    txnsHeader: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.textFaint, letterSpacing: 0.8 },
+    txnsHeader: { fontFamily: fonts.bodyBold, fontSize: type.caption, color: textQuiet },
     txnRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-    txnDesc: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.text },
-    txnDate: { fontFamily: fonts.body, fontSize: 10, color: colors.textFaint },
-    txnAmount: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.text },
-    noTxnsText: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, fontStyle: 'italic' },
-    empty: { paddingVertical: 48, alignItems: 'center' },
-    emptyText: { fontFamily: fonts.body, fontSize: 14, color: colors.textFaint },
-    errorCard: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 16, borderWidth: 1, borderColor: colors.danger },
+    txnDesc: { fontFamily: fonts.bodyMedium, fontSize: type.body, color: colors.text },
+    txnDate: { fontFamily: fonts.body, fontSize: type.caption, color: textQuiet },
+    txnAmount: { fontFamily: fonts.bodyBold, fontSize: type.body, color: colors.text },
+    noTxnsText: { fontFamily: fonts.body, fontSize: type.body, color: textQuiet },
+    empty: { paddingVertical: 40, alignItems: 'center', gap: 12 },
+    emptyText: { fontFamily: fonts.body, fontSize: type.title, color: textQuiet, textAlign: 'center' },
+    emptyBtn: { minHeight: 44, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
+    emptyBtnText: { fontFamily: fonts.bodyBold, fontSize: type.body, color: colors.blue },
+    filterChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.tabActiveBg },
+    filterChipText: { fontFamily: fonts.bodyBold, fontSize: type.body, color: colors.blue },
+    sortOptionApart: { marginTop: 8, borderTopWidth: 1, borderTopColor: colors.border, borderRadius: 0, paddingTop: 16 },
+    tick: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+    tickOn: { backgroundColor: colors.blue, borderColor: colors.blue },
+    errorCard: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 16, borderWidth: 1, borderColor: colors.danger, gap: 12, alignItems: 'flex-start' },
     errorTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.danger },
     modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: 20 },
     sortBox: { width: '100%', maxWidth: 280, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, gap: 4 },
@@ -848,13 +875,4 @@ const styles = StyleSheet.create({
     sortOptionSelected: { backgroundColor: colors.tabActiveBg },
     sortOptionText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.textMuted },
     sortOptionTextSelected: { fontFamily: fonts.bodyBold, color: colors.blue },
-    dateFilterBox: { width: '100%', maxWidth: 300, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 18, gap: 4 },
-    dateFilterTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text, marginBottom: 8 },
-    label: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted, marginBottom: 4 },
-    dateInput: { fontFamily: fonts.body, fontSize: 14, color: colors.text, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 },
-    dateBtnRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
-    resetBtn: { flex: 1, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center' },
-    resetBtnText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.textMuted },
-    applyBtn: { flex: 1, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.blue, alignItems: 'center' },
-    applyBtnText: { fontFamily: fonts.bodyBold, fontSize: 12, color: '#FFFFFF' },
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Tabs, Redirect, router } from 'expo-router';
+import { Tabs, Redirect, router, useRootNavigationState } from 'expo-router';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 import { takePendingPayLink } from '../../src/lib/pendingPayLink';
 import { TrendingUp, Menu, House } from 'lucide-react-native';
@@ -10,6 +11,23 @@ import { WalletCardsIcon } from '../../src/components/icons/WalletCardsIcon';
 import { colors } from '../../src/theme/tokens';
 import { GlassTabBar, ACTIVE_TAB_COLOR } from '../../src/components/navigation/GlassTabBar';
 import { useSystemTabBar } from '../../src/theme/platform';
+import { SystemBarOverlay } from '../../src/components/navigation/SystemBarOverlay';
+import { setAssistantAllowed, useAskBox, usePlusAboveBar } from '../../src/lib/barState';
+import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
+
+/** The tab that is open, also while another page covers the tabs. */
+function useOpenTab(): string {
+    const root = useRootNavigationState();
+    const find = (state: any): string | null => {
+        for (const r of state?.routes ?? []) {
+            if (r.name === '(tabs)') return r.state ? r.state.routes[r.state.index ?? 0]?.name ?? 'index' : r.params?.screen ?? 'index';
+            const inner = find(r.state);
+            if (inner) return inner;
+        }
+        return null;
+    };
+    return find(root) ?? 'index';
+}
 
 /**
  * The five tabs, and the role rule, come straight from the web mobile nav in
@@ -23,6 +41,11 @@ export default function TabsLayout() {
     // The first tab is Home for every account; the Inbox is behind the bell on Home.
     const [needsOnboarding, setNeedsOnboarding] = useState(false);
     const systemBar = useSystemTabBar();
+    const { isPersonal } = usePersonalAccount();
+    const openTab = useOpenTab();
+    const askBox = useAskBox();
+    const plusAbove = usePlusAboveBar();
+    useEffect(() => { setAssistantAllowed(!isRequestor); }, [isRequestor]);
 
     // A pay link that was opened before signing in: now that the person is in, open it.
     useEffect(() => {
@@ -56,10 +79,12 @@ export default function TabsLayout() {
     // Admin of an organization with incomplete onboarding must complete the wizard first.
     if (needsOnboarding) return <Redirect href="/onboarding" />;
 
+    // While the ask box is up it stands in for Intelligence, which leaves the bar (never while it is the tab that is open).
     // iOS 26: the system's own tab bar (real Liquid Glass), with the same icons as our floating bar
     // (drawn as images in assets/tabs; iOS tints them). Android, older iOS and the web preview use our floating bar.
     if (systemBar) {
         return (
+            <GestureHandlerRootView style={{ flex: 1 }}>
             <NativeTabs minimizeBehavior="never" tintColor={ACTIVE_TAB_COLOR} indicatorColor="#D3E3FD" backgroundColor={colors.surface} labelStyle={{ color: colors.textMuted }}>
                 <NativeTabs.Trigger name="index">
                     <Label>Home</Label>
@@ -69,7 +94,7 @@ export default function TabsLayout() {
                     <Label>Wallet</Label>
                     <Icon src={require('../../assets/tabs/wallet.png')} />
                 </NativeTabs.Trigger>
-                <NativeTabs.Trigger name="bi" hidden={isRequestor}>
+                <NativeTabs.Trigger name="bi" hidden={isRequestor || (askBox && openTab !== 'bi')}>
                     <Label>Intelligence</Label>
                     <Icon src={require('../../assets/tabs/intelligence.png')} />
                 </NativeTabs.Trigger>
@@ -81,7 +106,14 @@ export default function TabsLayout() {
                     <Label>Menu</Label>
                     <Icon src={require('../../assets/tabs/menu.png')} />
                 </NativeTabs.Trigger>
+                {/* The "search" role is what makes iOS set this one apart, as the round button at the end of the bar. Our + covers it. */}
+                <NativeTabs.Trigger name="add" role="search" hidden={plusAbove || (askBox && openTab === 'bi')}>
+                    <Label>Add</Label>
+                    <Icon sf="plus" />
+                </NativeTabs.Trigger>
             </NativeTabs>
+            <SystemBarOverlay tab={openTab} pro={!isPersonal} assistant={!isRequestor} />
+            </GestureHandlerRootView>
         );
     }
 
@@ -131,6 +163,8 @@ export default function TabsLayout() {
                 name="menu"
                 options={{ title: 'Menu', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }}
             />
+            {/* Only the iPhone's glass bar has a + of its own. */}
+            <Tabs.Screen name="add" options={{ href: null }} />
         </Tabs>
     );
 }

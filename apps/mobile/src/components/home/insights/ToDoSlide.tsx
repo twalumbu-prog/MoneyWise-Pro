@@ -9,6 +9,7 @@ import {
     MOMO_CAPTURES_KEY, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
 } from '../../../lib/momoCapture';
 import { colors, fonts } from '../../../theme/tokens';
+import { TEXT, SUB, SUB_INK } from './shared';
 
 /** At most this many tasks on the slide; the rest wait until the first ones are done. */
 const MAX_TASKS = 4;
@@ -178,11 +179,11 @@ export const ToDoSlide: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     bar: { width: 3, alignSelf: 'stretch', minHeight: 28, borderRadius: 2, backgroundColor: '#1F2433' },
-    title: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: 10, color: colors.textMuted, marginTop: 1 },
-    more: { fontFamily: fonts.body, fontSize: 10.5, color: colors.textFaint },
-    button: { paddingHorizontal: 11, height: 27, borderRadius: 8, borderWidth: 1, borderColor: '#1F2433', alignItems: 'center', justifyContent: 'center' },
-    buttonText: { fontFamily: fonts.bodyBold, fontSize: 10.5, color: '#1F2433' },
+    title: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK, marginTop: 1 },
+    more: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
+    button: { paddingHorizontal: 12, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#1F2433', alignItems: 'center', justifyContent: 'center' },
+    buttonText: { fontFamily: fonts.bodyBold, fontSize: SUB, color: '#1F2433' },
 });

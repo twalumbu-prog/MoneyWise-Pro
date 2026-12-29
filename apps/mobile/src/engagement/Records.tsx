@@ -20,7 +20,7 @@ export function Records() {
 export function RecordsCard({ r, title, mine }: { r: PersonalRecords; title: string; mine?: boolean }) {
     const items = [
         { key: 'streak', title: 'Longest streak', value: `${r.longestStreak} day${r.longestStreak === 1 ? '' : 's'}`, note: mine ? 'Your best run' : 'Best run', metal: 'FLAME', shape: 'hexagon' as const, Icon: Flame, none: !r.longestStreak },
-        { key: 'week', title: 'Best week', value: r.bestWeek ? `${r.bestWeek.xp} XP` : 'Not yet', note: r.bestWeek ? `Week of ${when(r.bestWeek.week)}` : mine ? 'Earn XP this week' : 'No XP yet', metal: 'SAPPHIRE', shape: 'burst' as const, Icon: Rocket, none: !r.bestWeek },
+        { key: 'week', title: 'Best week', value: r.bestWeek ? `${r.bestWeek.xp} points` : 'Not yet', note: r.bestWeek ? `Week of ${when(r.bestWeek.week)}` : mine ? 'Earn points this week' : 'No points yet', metal: 'SAPPHIRE', shape: 'burst' as const, Icon: Rocket, none: !r.bestWeek },
         { key: 'day', title: 'Busiest day', value: r.bestDay ? `${r.bestDay.actions} action${r.bestDay.actions === 1 ? '' : 's'}` : 'Not yet', note: r.bestDay ? when(r.bestDay.day) : mine ? 'Log something today' : 'Nothing yet', metal: 'PLATINUM', shape: 'circle' as const, Icon: Zap, none: !r.bestDay },
         { key: 'days', title: 'Days active', value: String(r.activeDays), note: 'All time', metal: 'LEAF', shape: 'shield' as const, Icon: CalendarDays, none: !r.activeDays },
         { key: 'league', title: 'Highest league', value: r.bestLeague.name, note: 'Reached', metal: LEAGUE_METALS[r.bestLeague.index], shape: 'shield' as const, Icon: Shield, none: false },

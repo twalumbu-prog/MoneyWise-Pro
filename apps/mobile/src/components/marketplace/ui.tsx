@@ -3,6 +3,7 @@ import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndic
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../ScreenHeader';
+import { DateBox } from '../DatePicker';
 import { colors, fonts, radius } from '../../theme/tokens';
 
 /** A back-button screen with a scrolling body; the Marketplace screens are all built from these few pieces. */
@@ -45,6 +46,14 @@ export const Field = ({ label, value, onChangeText, placeholder, keyboardType, m
         <Text style={s.label}>{label}</Text>
         <TextInput style={[s.input, multiline && { minHeight: 80, textAlignVertical: 'top' }]} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.textFaint}
             keyboardType={keyboardType} multiline={multiline} editable={editable} />
+        {hint ? <Text style={s.hint}>{hint}</Text> : null}
+    </View>
+);
+
+export const DateField = ({ label, value, onChange, hint, min, clearable }: { label: string; value: string; onChange: (iso: string) => void; hint?: string; min?: Date; clearable?: boolean }) => (
+    <View style={{ gap: 5 }}>
+        <Text style={s.label}>{label}</Text>
+        <DateBox style={s.input} label={label.replace(' (optional)', '')} value={value} onChange={onChange} min={min} clearable={clearable} />
         {hint ? <Text style={s.hint}>{hint}</Text> : null}
     </View>
 );

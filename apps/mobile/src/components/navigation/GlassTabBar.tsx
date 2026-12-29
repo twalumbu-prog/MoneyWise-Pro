@@ -8,7 +8,8 @@ import { colors } from '../../theme/tokens';
 import { hapticTick } from '../../lib/haptics';
 import { useJoinedBar } from './joinedBar';
 import { hasLiquidGlass } from '../../theme/platform';
-import { FLOATING_BAR } from './floatingBar';
+import { useAskBox, usePlusAboveBar } from '../../lib/barState';
+import { ASK_BOX, FLOATING_BAR, PLUS_GAP, SYSTEM_BAR } from './floatingBar';
 
 export const PILL_HEIGHT = FLOATING_BAR.height;
 /** Room between the bar and the sides of the screen. On Android it lines up with the Assistant sheet on Home (GlassDock). */
@@ -20,11 +21,13 @@ const LENS_INSET = 5; // the active bubble sits inside the pill
 const LENS_RADIUS = 24;
 const GAP = FLOATING_BAR.minBottom;
 
-/** Space the floating bar covers at the bottom of a screen: add it to bottom padding so nothing hides behind it. */
-export function useTabBarSpace() {
+/** Space the floating bar covers at the bottom of a screen: add it to bottom padding so nothing hides behind it. `above` counts what floats over the bar too. */
+export function useTabBarSpace(above = true) {
     const insets = useSafeAreaInsets();
-    // iOS 26's system bar floats over the content (~70 + safe area).
-    if (hasLiquidGlass()) return Math.max(insets.bottom, 12) + 70;
+    const askBox = useAskBox();
+    const plusAbove = usePlusAboveBar();
+    // iOS 26's system bar floats over the content (~70 + safe area), and so does the ask box, or the +, above it.
+    if (hasLiquidGlass()) return Math.max(insets.bottom, 12) + 70 + (!above ? 0 : askBox ? ASK_BOX.height + ASK_BOX.gap : plusAbove ? SYSTEM_BAR.height + PLUS_GAP : 0);
     return PILL_HEIGHT + 4 + Math.max(insets.bottom, GAP);
 }
 

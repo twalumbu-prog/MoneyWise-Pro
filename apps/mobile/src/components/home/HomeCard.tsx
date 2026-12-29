@@ -1,6 +1,6 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
-import { fonts } from '../../theme/tokens';
+import { cardBorder, fonts, type } from '../../theme/tokens';
 
 /** A Home card's title row, with its optional link. `light` is for a title over navy. */
 export const HomeCardHead: React.FC<{ title: string; actionLabel?: string; onAction?: () => void; light?: boolean }> = ({ title, actionLabel, onAction, light }) => (
@@ -29,12 +29,12 @@ export const cardShadow = {
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20,
+        backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: cardBorder, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20,
         ...cardShadow,
     },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20, marginBottom: 16 },
-    title: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
+    title: { fontFamily: fonts.bodyBold, fontSize: type.title, color: '#000000' },
     light: { color: '#FFFFFF' },
     action: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    actionText: { fontFamily: fonts.body, fontSize: 14, color: '#111827' },
+    actionText: { fontFamily: fonts.bodyMedium, fontSize: type.body, color: '#111827' },
 });

@@ -27,6 +27,9 @@ export interface ChallengeView {
 
 export interface NewBadge { id: string; name: string; tier: ProgressTier; xp: number; gift: number }
 
+/** Discipline points today and this week. */
+export interface PointsNow { today: number; week: number }
+
 export interface ActivityResult extends StreakView {
     /** The first thing today, so the streak grew. */
     extended: boolean;
@@ -45,6 +48,8 @@ export interface ActivityResult extends StreakView {
     challengeCompleted: boolean;
     /** A challenge path step this action finished. */
     quest?: StepWin | null;
+    /** Discipline points: what this action earned (0 once the day's limit is reached), and the totals now. */
+    points?: PointsNow & { earned: number };
 }
 
 export interface StepWin { step: number; title: string; xp: number; chest: boolean; quarter: number; quarterName: string; quarterDone: boolean; freeze: boolean }
@@ -75,10 +80,10 @@ export interface ProgressView {
     /** Fee credit, in kwacha. */
     credit: number;
     streak: { current: number; best: number; activeDays: number; freezes: number; doneToday: boolean; atRisk: boolean };
-    rates: { xpPerPoint: number; pointsPerKwacha: number; giftPoints: Record<ProgressTier, number> };
+    rates: { xpPerPoint: number; pointsPerKwacha: number; giftPoints: Record<ProgressTier, number>; /** What each kind of action earns, for the first one in a day. */ actions?: Record<ActivityKind, number>; showUp?: number; dayLimit?: number };
     badges: BadgeProgress[];
     week: { day: string; done: boolean }[];
-    recap: { daysActive: number; actions: number };
+    recap: { daysActive: number; actions: number; points?: number | null; pointsToday?: number | null };
     challenge: ChallengeView | null;
 }
 
@@ -143,7 +148,7 @@ export interface Friend {
 export interface FriendList { friends: Friend[]; invites: { connectionId: string; kind: 'COUPLE' | 'FRIEND'; inviteCode: string }[] }
 
 export interface DisciplinePart { xp: number; max: number; note: string; setUp?: 'budgets' | 'grow' }
-export interface DisciplineScore { month: string; total: number; budget: DisciplinePart; grow: DisciplinePart; habits: DisciplinePart }
+export interface DisciplineScore { month: string; total: number; budget: DisciplinePart; grow: DisciplinePart; habits: DisciplinePart; bonus?: DisciplinePart }
 export interface DisciplineView {
     max: number;
     /** This month to date; it pays out on `paysOn`. Null without a personal workspace. */
@@ -188,6 +193,9 @@ export const engagementService = {
     },
     activity(kind: ActivityKind): Promise<ActivityResult> {
         return apiJson('/engagement/activity', { method: 'POST', body: JSON.stringify({ kind }) });
+    },
+    points(): Promise<PointsNow> {
+        return apiJson('/engagement/points');
     },
     progress(): Promise<ProgressView> {
         return apiJson('/engagement/progress');

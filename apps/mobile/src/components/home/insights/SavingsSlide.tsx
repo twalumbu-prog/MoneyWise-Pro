@@ -7,7 +7,7 @@ import { Gift, Target, TrendingUp, Users } from 'lucide-react-native';
 import { savingsService, formatKwacha, type SavingsItem } from 'core';
 import { PiggyBankIcon } from '../../icons/PiggyBankIcon';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles, TEXT, SUB } from './shared';
+import { slideStyles, TEXT, SUB, SUB_INK } from './shared';
 import { Opportunities, TINTS } from './Opportunities';
 
 /** Green once it's reached, blue while it grows. */
@@ -96,10 +96,10 @@ const s = StyleSheet.create({
     top: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 10, paddingRight: 14 },
     name: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: colors.textMuted },
     big: { fontFamily: fonts.bodyBold, fontSize: 18, color: '#000000' },
-    note: { fontFamily: fonts.bodyMedium, fontSize: 11 },
+    note: { fontFamily: fonts.bodyMedium, fontSize: SUB },
     pct: { fontFamily: fonts.bodyBold, fontSize: 18 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14 },
     title: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
     rowPct: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
 });

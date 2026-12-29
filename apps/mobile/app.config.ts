@@ -127,7 +127,8 @@ const config: ExpoConfig = {
     // 0.8.0: adds the offline-activity native module and its widget extension (the Dynamic Island / lock screen "MoneyWise is offline" Live Activity). Native, so 0.7.x binaries never get it.
     // 0.9.0: adds expo-blur and expo-glass-effect (the frosted / Liquid Glass tab bar). Native, so 0.8.x binaries never get it;
     //        the 0.8.0 store version keeps its own update stream.
-    version: '0.9.0',
+    // 0.10.0: adds @react-native-community/datetimepicker (the phone's own calendar). Native, so 0.9.x binaries never get it.
+    version: '0.10.0',
     orientation: 'portrait',
     scheme: 'moneywise',
     userInterfaceStyle: 'light',

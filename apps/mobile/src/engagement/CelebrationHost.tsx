@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, Animated, Platform } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Check, Flame, Share2, Snowflake } from 'lucide-react-native';
+import { Check, Flame, Share2, Snowflake, Star } from 'lucide-react-native';
 import { engagementService } from 'core';
 import { useAuth } from '../context/AuthContext';
 import { ConfettiOverlay } from '../components/onboarding/ConfettiOverlay';
@@ -11,13 +11,15 @@ import { colors, fonts } from '../theme/tokens';
 import { subscribeCelebrations, type CelebrationEvent } from './celebrate';
 import { openShareCard } from './shareCard';
 import { ShareCardHost } from './ShareCardSheet';
-import type { ActivityResult, StepWin } from 'core';
+import { DISCIPLINE_QUERY_KEY } from './DisciplineCard';
+import { monthMove, moveLine } from './monthMove';
+import type { ActivityResult, DisciplineView, ProgressView, StepWin } from 'core';
 
 export const STREAK_QUERY_KEY = ['streak'];
 export const PROGRESS_QUERY_KEY = ['progress'];
 const TOAST_MS = 2600;
 
-interface ToastState { id: number; tier: 'tick' | 'burst'; title: string; detail?: string; streak?: number; note?: string }
+interface ToastState { id: number; tier: 'tick' | 'burst'; title: string; detail?: string; streak?: number; note?: string; /** Discipline points: '+13', or the day's total when what this added isn't known. */ points?: string }
 /** A big moment that gets a full card: a streak milestone, a level, a badge, a finished challenge. */
 interface Moment { emoji: string; title: string; sub: string; extra?: string; /** What "Share my progress" sends. */ share: string }
 
@@ -30,7 +32,7 @@ function stepMoment(w: StepWin): Moment {
         emoji: w.quarterDone ? '🏁' : w.chest ? '🎁' : '✅',
         title: w.quarterDone ? `Quarter ${w.quarter} complete!` : w.chest ? 'Chest opened!' : 'Step complete!',
         sub: `${w.title}. ${w.quarterDone ? 'The next quarter is open.' : 'On to the next step.'}`,
-        extra: w.freeze ? `+${w.xp} bonus XP and a streak freeze` : `+${w.xp} bonus XP`,
+        extra: w.freeze ? `+${w.xp} bonus points and a streak freeze` : `+${w.xp} bonus points`,
         share: shareLine(w.quarterDone ? `I finished quarter ${w.quarter} (${w.quarterName})` : `I just completed a challenge: ${w.title.toLowerCase()}`),
     };
 }
@@ -42,7 +44,7 @@ function momentsOf(r: ActivityResult): Moment[] {
     const out: Moment[] = [];
     // The first thing done today: the day's goal is hit.
     if (r.extended && !r.milestone) {
-        out.push({ emoji: '🎯', title: 'Today’s goal hit!', sub: r.current > 1 ? `That is ${r.current} days in a row.` : 'Your streak has started. Come back tomorrow to grow it.', share: shareLine(`I hit today’s money goal, day ${r.current} of my streak,`) });
+        out.push({ emoji: '🎯', title: 'Today’s goal hit!', sub: r.current > 1 ? `That is ${r.current} days in a row.` : 'Your streak has started. Come back tomorrow to grow it.', extra: r.points?.earned ? `+${r.points.earned} discipline points` : undefined, share: shareLine(`I hit today’s money goal, day ${r.current} of my streak,`) });
     }
     if (r.extended && r.milestone) {
         out.push({
@@ -53,11 +55,11 @@ function momentsOf(r: ActivityResult): Moment[] {
         });
     }
     if (r.quest) out.push(stepMoment(r.quest));
-    if (r.challengeCompleted) out.push({ emoji: '🚀', title: 'Challenge complete!', sub: 'You saved on 7 different days. This is how it starts.', extra: '+100 XP', share: shareLine('I saved on 7 different days') });
+    if (r.challengeCompleted) out.push({ emoji: '🚀', title: 'Challenge complete!', sub: 'You saved on 7 different days. This is how it starts.', extra: '+100 discipline points', share: shareLine('I saved on 7 different days') });
     if (r.levelUp) out.push({ emoji: '⭐', title: `Level ${r.level}`, sub: 'You moved up a level. Keep it up.', share: shareLine(`I reached level ${r.level}`) });
     for (const b of r.newlyEarned ?? []) {
         if (r.challengeCompleted && b.id === 'tiny_start') continue; // the challenge card already says it
-        out.push({ emoji: TIER_EMOJI[b.tier] ?? '🏅', title: 'Award unlocked', sub: `${b.name} · +${b.xp} XP`, extra: b.gift > 0 ? `+${b.gift} points gifted` : undefined, share: shareLine(`I earned the ${b.name} award`) });
+        out.push({ emoji: TIER_EMOJI[b.tier] ?? '🏅', title: 'Award unlocked', sub: `${b.name} · +${b.xp} discipline points`, extra: b.gift > 0 ? `+${b.gift} reward points gifted` : undefined, share: shareLine(`I earned the ${b.name} award`) });
     }
     return out;
 }
@@ -105,6 +107,23 @@ export function CelebrationHost() {
         }
     }, [card, rain]);
 
+    /** Today's points as last heard, to tell what a save the server counted by itself added. */
+    const lastToday = useRef<{ day: string; n: number } | null>(null);
+    const dayKey = () => new Date().toDateString();
+    /** What the action did to this month's score, added to the toast when it is known. */
+    const showMonth = useCallback((id: number) => {
+        // Only against a score read just now: an older one would credit this action with everything since.
+        const known = qc.getQueryState<DisciplineView>(DISCIPLINE_QUERY_KEY);
+        const before = known && Date.now() - known.dataUpdatedAt < 10 * 60_000 ? known.data : null;
+        engagementService.discipline().then((after) => {
+            qc.setQueryData(DISCIPLINE_QUERY_KEY, after);
+            const m = monthMove(before, after);
+            if (!m) return;
+            setToast((t) => (t && t.id === id ? { ...t, note: t.note ?? moveLine(m) } : t));
+            arm();
+        }).catch(() => undefined);
+    }, [arm, qc]);
+
     useEffect(() => subscribeCelebrations((e: CelebrationEvent) => {
         if (e.type === 'toast') {
             setToast({ id: e.id, tier: e.tier, title: e.title, detail: e.detail });
@@ -120,7 +139,20 @@ export function CelebrationHost() {
             arm();
             return;
         }
-        // The result arrives a moment after the toast: add the streak day and XP to it, and give big moments their own card.
+        if (e.type === 'points') {
+            const known = qc.getQueryState<ProgressView>(PROGRESS_QUERY_KEY);
+            const fresh = known?.data && new Date(known.dataUpdatedAt).toDateString() === dayKey() ? known.data.recap.pointsToday ?? null : null;
+            const was = lastToday.current?.day === dayKey() ? lastToday.current.n : fresh;
+            lastToday.current = { day: dayKey(), n: e.now.today };
+            const gained = was === null ? null : e.now.today - was;
+            void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY });
+            void qc.invalidateQueries({ queryKey: ['leaderboard'] });
+            setToast((t) => (t && t.id === e.id && (gained === null ? e.now.today > 0 : gained > 0) ? { ...t, points: gained === null ? `${e.now.today} today` : `+${gained}` } : t));
+            arm();
+            showMonth(e.id);
+            return;
+        }
+        // The result arrives a moment after the toast: add the streak day and points to it, and give big moments their own card.
         const r = e.result;
         qc.setQueryData(STREAK_QUERY_KEY, { current: r.current, longest: r.longest, totalDays: r.totalDays, freezes: r.freezes, doneToday: r.doneToday, atRisk: r.atRisk, week: r.week });
         void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY });
@@ -134,10 +166,13 @@ export function CelebrationHost() {
         setToast((t) => (t && t.id === e.id ? {
             ...t,
             streak: r.extended ? r.current : undefined,
+            points: r.points?.earned ? `+${r.points.earned}` : undefined,
             note: r.freezeUsed ? 'A freeze saved your streak' : r.restarted ? 'New streak started' : undefined,
         } : t));
+        if (r.points) lastToday.current = { day: dayKey(), n: r.points.today };
         arm();
-    }), [arm, drop, pop, qc, rain, showCard]);
+        showMonth(e.id);
+    }), [arm, drop, pop, qc, rain, showCard, showMonth]);
 
     // Wins not yet shown (earned on another device, or the app closed first): the first thing seen on opening the app.
     const { organizationId } = useAuth();
@@ -179,8 +214,9 @@ export function CelebrationHost() {
                         </Animated.View>
                         <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={s.title} numberOfLines={1}>{toast.title}</Text>
-                            {!!(toast.note || toast.detail) && <Text style={s.detail} numberOfLines={1}>{toast.note ?? toast.detail}</Text>}
+                            {!!(toast.note || toast.detail) && <Text style={s.detail} numberOfLines={2}>{toast.note ?? toast.detail}</Text>}
                         </View>
+                        {!!toast.points && <View style={s.pointsChip} accessibilityLabel={`${toast.points} discipline points`}><Star size={12} color="#F59E0B" fill="#FBBF24" /><Text style={s.pointsText}>{toast.points}</Text></View>}
                         {toast.streak != null && toast.streak > 0 && (
                             <View style={s.streakChip}><Flame size={14} color="#F97316" fill="#F97316" /><Text style={s.streakNum}>{toast.streak}</Text></View>
                         )}
@@ -219,8 +255,8 @@ const s = StyleSheet.create({
     check: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#16A34A', alignItems: 'center', justifyContent: 'center' },
     title: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
     detail: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 1 },
-    xpChip: { backgroundColor: '#EAF1FF', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
-    xpText: { fontFamily: fonts.bodyBold, fontSize: 12, color: colors.blue },
+    pointsChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFF7E6', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+    pointsText: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
     streakChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFF4E8', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
     streakNum: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#C2410C' },
     scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(8,10,14,0.55)', alignItems: 'center', justifyContent: 'center', padding: 28 },

@@ -3,6 +3,7 @@ import {
     Building2, Users, FilePlus2, type LucideIcon,
 } from 'lucide-react-native';
 import { cacheStoreSync } from '../platform/storage';
+import { assistantRoute } from './barState';
 
 /** What the server reports the organization has actually done (apps/api walkthrough.controller.ts). */
 export interface WalkthroughFacts {
@@ -87,7 +88,7 @@ export const PERSONAL_TASKS: WalkthroughTask[] = [
         achieved: 'asked your assistant a question',
         why: 'Your assistant knows your numbers. Ask it where your money went this month, which category is growing, or how to reach a goal sooner.',
         how: ['Open the Intelligence tab.', 'Ask in plain words, for example "How much did I spend on food this month?"', 'It can also draft changes for you, and nothing happens until you approve it.'],
-        cta: 'Ask a question', route: '/(tabs)/bi',
+        cta: 'Ask a question', get route() { return assistantRoute(); },
     },
     {
         id: 'photo', icon: Camera, title: 'Add your profile photo', done: (f) => f.profilePhoto,
@@ -147,7 +148,7 @@ export const BUSINESS_TASKS: WalkthroughTask[] = [
         achieved: 'asked your assistant a question',
         why: 'Skip the spreadsheets: ask your assistant for a spending breakdown or a chart for your next meeting.',
         how: ['Open the Intelligence tab.', 'Ask a question such as "What were my biggest expenses last month?"', 'It can build charts, and proposed changes wait for your approval.'],
-        cta: 'Ask a question', route: '/(tabs)/bi',
+        cta: 'Ask a question', get route() { return assistantRoute(); },
     },
 ];
 

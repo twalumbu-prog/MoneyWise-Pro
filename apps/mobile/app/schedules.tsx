@@ -14,6 +14,7 @@ import {
     scheduleService, lencoService, SCHEDULE_CATEGORIES, SCHEDULE_CADENCES,
     scheduleCategoryLabel, scheduleCadenceLabel, formatKwacha, formatShortDate,
 } from 'core';
+import { celebrate } from '../src/engagement/celebrate';
 import type { ScheduledItem, ScheduleCategory, ScheduleCadence, ScheduledItemRun } from 'core';
 import { ScheduleSuggestionsCard } from '../src/components/schedules/ScheduleSuggestionsCard';
 import { DebtsList } from '../src/components/debts/DebtsList';
@@ -22,6 +23,7 @@ import { isNetworkError, isOnline, markOffline } from '../src/lib/offline/connec
 import { enqueueBill, newUuid } from '../src/lib/offline/outbox';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { AnimatedSegmented, AnimatedTabContent } from '../src/components/AnimatedTabs';
+import { DateBox } from '../src/components/DatePicker';
 import { colors, fonts, radius } from '../src/theme/tokens';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -168,7 +170,8 @@ export default function SchedulesScreen() {
     const [category, setCategory] = useState<ScheduleCategory | 'ALL'>('ALL');
     const [addOpen, setAddOpen] = useState(false);
     // Home's + button sends people here with ?new=1 to open the new-bill form straight away.
-    const { new: openNew } = useLocalSearchParams<{ new?: string }>();
+    const { new: openNew, view } = useLocalSearchParams<{ new?: string; view?: string }>();
+    useEffect(() => { if (view === 'debts') setViewMode('debts'); }, [view]);
     useEffect(() => { if (openNew === '1') { setEditItem(null); setAddOpen(true); } }, [openNew]);
     const [editItem, setEditItem] = useState<ScheduledItem | null>(null);
     const [detailItem, setDetailItem] = useState<ScheduledItem | null>(null);
@@ -531,10 +534,12 @@ const ScheduleFormModal: React.FC<{ initial?: ScheduledItem | null; onClose: () 
                 throw e;
             }
         },
-        onSuccess: () => {
+        onSuccess: (saved) => {
             qc.invalidateQueries({ queryKey: ['schedules'] });
             qc.invalidateQueries({ queryKey: ['schedule-counts'] });
             onClose();
+            // Nothing yet for one kept on the phone: it earns when it is really added.
+            if (saved) celebrate({ title: initial ? 'Bill updated' : 'Bill planned', detail: title.trim() || undefined, counted: true });
         },
         onError: (e: Error) => Alert.alert('Could not save schedule', e.message),
     });
@@ -597,8 +602,8 @@ const ScheduleFormModal: React.FC<{ initial?: ScheduledItem | null; onClose: () 
                     ))}
                 </View>
 
-                <Text style={[styles.label, styles.spaced]}>Next due date (YYYY-MM-DD)</Text>
-                <TextInput style={styles.input} value={nextDue} onChangeText={setNextDue} placeholder="2026-09-01" placeholderTextColor={colors.textFaint} />
+                <Text style={[styles.label, styles.spaced]}>Next due date</Text>
+                <DateBox style={styles.input} label="Next due date" value={nextDue} onChange={setNextDue} />
 
                 <Text style={[styles.label, styles.spaced]}>Notes (optional)</Text>
                 <TextInput style={[styles.input, styles.textArea]} value={description} onChangeText={setDescription} multiline numberOfLines={2} placeholder="Any additional details..." placeholderTextColor={colors.textFaint} />

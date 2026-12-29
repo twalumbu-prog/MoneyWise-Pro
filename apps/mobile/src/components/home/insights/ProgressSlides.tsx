@@ -7,7 +7,7 @@ import type { Leaderboard, LeaderboardEntry } from 'core';
 import { UserAvatar } from '../../UserAvatar';
 import { LEADERBOARD_QUERY_KEY } from '../../../engagement/Leaderboard';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles, SUB } from './shared';
+import { slideStyles, SUB, TEXT, SUB_INK } from './shared';
 import { Opportunities, TINTS } from './Opportunities';
 
 /** Home's card: where you are on the leaderboard. */
@@ -41,7 +41,7 @@ function BoardRow({ e }: { e: LeaderboardEntry }) {
                     {e.moved !== 0 && <View style={s.boardSub}>{e.moved > 0 ? <ArrowUp size={10} color="#16A34A" /> : <ArrowDown size={10} color="#DC2626" />}<Text style={[s.sub, { color: e.moved > 0 ? '#16A34A' : '#DC2626' }]}>{Math.abs(e.moved)}</Text></View>}
                 </View>
             </View>
-            <View style={s.boardXp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>XP</Text></View>
+            <View style={s.boardXp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>points</Text></View>
         </Pressable>
     );
 }
@@ -54,7 +54,7 @@ export function LeaderboardSlide() {
     if (b.me.xp === 0 && rows.length === 0) {
         return (
             <Opportunities lead="You’re not on the board yet this week" items={[
-                { title: 'Earn your first XP', sub: 'Log one thing to join the league', href: '/manual-entry', Icon: Trophy, ...TINTS.amber },
+                { title: 'Earn your first points', sub: 'Log one thing to join the league', href: '/manual-entry', Icon: Trophy, ...TINTS.amber },
             ]} />
         );
     }
@@ -66,17 +66,17 @@ export function LeaderboardSlide() {
 }
 
 const s = StyleSheet.create({
-    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
     moved: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     boardList: { gap: 3 },
     // Every row has the same transparent border, so the layout never shifts; only the signed-in row draws it. Rows stay inside the slide (the carousel clips
     // anything outside it), so the outline lines up with the card's own content edges and the content is inset evenly inside it.
     board: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'transparent' },
     boardMe: { borderColor: '#D4D4D8' },
-    boardName: { fontFamily: fonts.bodyBold, fontSize: 12.5, color: '#000000' },
+    boardName: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
     boardSub: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     rank: { width: 24, textAlign: 'center', fontFamily: fonts.bodyBold, fontSize: 13, color: colors.textMuted },
     boardXp: { flexDirection: 'row', alignItems: 'baseline', gap: 3, minWidth: 44, justifyContent: 'flex-end' },
     xpText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
-    xpUnit: { fontFamily: fonts.bodyBold, fontSize: 9, color: colors.textFaint },
+    xpUnit: { fontFamily: fonts.bodyBold, fontSize: SUB, color: SUB_INK },
 });

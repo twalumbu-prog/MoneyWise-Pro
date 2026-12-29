@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react-native';
 import { captureService, formatKwacha } from 'core';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { DateBox } from '../../src/components/DatePicker';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { useAuth } from '../../src/context/AuthContext';
 import { useFinishToGrow } from '../../src/lib/goToGrow';
@@ -126,7 +127,7 @@ export default function CaptureReviewScreen() {
                 <Label text="Amount (K)" ai={ai('amount', c.zmw_amount != null)} />
                 <TextInput style={styles.input} keyboardType="decimal-pad" value={form.amount} editable={editable} onChangeText={(v) => set('amount', v)} />
                 <Label text="Date" ai={ai('occurred_on', !!c.occurred_on)} />
-                <TextInput style={styles.input} placeholder="YYYY-MM-DD" placeholderTextColor={colors.textFaint} value={form.occurred_on} editable={editable} onChangeText={(v) => set('occurred_on', v)} />
+                <DateBox style={styles.input} label="Date" value={form.occurred_on} editable={editable} onChange={(v) => set('occurred_on', v)} />
                 <Label text="Direction" ai={ai('direction', !!c.direction)} />
                 <Choices options={[{ id: 'IN', label: 'Money in' }, { id: 'OUT', label: 'Money out' }]} value={form.direction} disabled={!editable} onChange={(v) => set('direction', v)} />
                 {!isMomo && (<>

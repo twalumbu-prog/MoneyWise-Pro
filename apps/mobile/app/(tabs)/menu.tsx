@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { userService, investmentService, rewardsService } from 'core';
 import { useQuery } from '@tanstack/react-query';
+import { AskSheet } from '../../src/components/assistant/AskSheet';
 import { useAuth } from '../../src/context/AuthContext';
 import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { OtherServiceIcon } from '../../src/components/icons/OtherServiceIcon';
@@ -90,6 +91,7 @@ export default function MenuScreen() {
     const services = isPersonal ? allServices.filter((s) => !s.proOnly) : allServices;
 
     return (
+        <View style={styles.root}>
         <ScrollView style={styles.root} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}>
             <Text style={styles.title}>Menu</Text>
 
@@ -363,6 +365,8 @@ export default function MenuScreen() {
             </>)}
             </AnimatedTabContent>
         </ScrollView>
+        <AskSheet />
+        </View>
     );
 }
 

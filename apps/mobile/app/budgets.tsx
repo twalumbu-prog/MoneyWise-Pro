@@ -19,7 +19,8 @@ import { useAuth } from '../src/context/AuthContext';
 import { cacheStoreSync } from '../src/platform/storage';
 import { extractEmojiAndName } from '../src/utils/emoji';
 import { AccountGlyph } from '../src/components/AccountGlyph';
-import { hapticTick, hapticSuccess } from '../src/lib/haptics';
+import { hapticTick } from '../src/lib/haptics';
+import { celebrate } from '../src/engagement/celebrate';
 import { pushIn, pushOut } from '../src/lib/pagePush';
 import { colors, fonts, radius } from '../src/theme/tokens';
 
@@ -160,7 +161,7 @@ export default function BudgetsScreen() {
             await refetch();
             qc.invalidateQueries({ queryKey: ['report'] });
             setDrafts({});
-            hapticSuccess();
+            celebrate({ title: 'Budget saved', counted: true });
             return true;
         } catch (e: any) {
             Alert.alert('Could not save budgets', e?.message ?? 'Please try again.');

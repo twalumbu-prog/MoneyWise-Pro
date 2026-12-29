@@ -6,7 +6,7 @@ import { ArrowUpRight, ArrowDownRight, Minus, X, TrendingUp } from 'lucide-react
 import { investmentService, formatKwacha, type PortfolioHolding } from 'core';
 import { colors, fonts, radius } from '../../../theme/tokens';
 import { SheetModal } from '../../SheetModal';
-import { LEAD, TEXT, SUB, slideStyles } from './shared';
+import { LEAD, TEXT, SUB, slideStyles, SUB_INK } from './shared';
 
 export const INVESTMENTS_KEY = ['home-investments'] as const;
 
@@ -98,17 +98,17 @@ const ValueSheet: React.FC<{ holding: PortfolioHolding | null; onClose: () => vo
 
 const styles = StyleSheet.create({
     totalRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    totalLabel: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
+    totalLabel: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
     totalValue: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
     pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill },
-    pillText: { fontFamily: fonts.bodyBold, fontSize: 11 },
+    pillText: { fontFamily: fonts.bodyBold, fontSize: SUB },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     logo: { width: LEAD, height: LEAD, borderRadius: LEAD / 2, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FFFFFF' },
     logoFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tabActiveBg },
     name: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
     value: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
-    more: { fontFamily: fonts.body, fontSize: 11, color: colors.textFaint, marginLeft: LEAD + 10 },
+    more: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK, marginLeft: LEAD + 10 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,42,60,0.5)' },
     kav: { position: 'absolute', left: 0, right: 0, bottom: 0 },
     sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24 },

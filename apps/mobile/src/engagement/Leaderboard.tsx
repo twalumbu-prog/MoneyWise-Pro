@@ -108,7 +108,7 @@ export function Leaderboard() {
                     {e.nudgedToday ? <Check size={13} color={colors.textMuted} /> : <Text style={s.nudgeText}>Nudge</Text>}
                 </Pressable>
             )}
-            <View style={s.xp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>XP</Text></View>
+            <View style={s.xp}><Text style={s.xpText}>{e.xp}</Text><Text style={s.xpUnit}>points</Text></View>
             <ChevronRight size={14} color="#000000" />
         </Pressable>
     );
@@ -131,7 +131,7 @@ export function Leaderboard() {
                     </View>
                     <Text style={s.leagueName}>{league.viewingName} League</Text>
                     {league.viewing !== league.index && <Text style={s.hint}>You’re looking at another league. Tap your own shield to come back.</Text>}
-                    <Text style={s.hint}>{[league.promoteXp != null ? `${league.promoteXp}+ XP this week moves you up` : 'The top league', league.stayXp != null ? `under ${league.stayXp} XP moves you down` : 'you can’t fall from here'].join(' · ')}</Text>
+                    <Text style={s.hint}>{[league.promoteXp != null ? `${league.promoteXp}+ points this week moves you up` : 'The top league', league.stayXp != null ? `under ${league.stayXp} moves you down` : 'you can’t fall from here'].join(' · ')}</Text>
                     <Text style={s.hint}>Tap a shield to see how the other leagues are doing.</Text>
                 </View>
             )}
@@ -154,7 +154,7 @@ export function Leaderboard() {
                 ))}
             </View>
 
-            <Text style={s.muted}>{scope === 'everyone' ? 'Everyone on MoneyWise in your league, by this week’s XP' : 'You, your partners and friends, by this week’s XP'}. Tap someone to see their profile.</Text>
+            <Text style={s.muted}>{scope === 'everyone' ? 'Everyone on MoneyWise in your league, by this week’s points' : 'You, your partners and friends, by this week’s points'}. Tap someone to see their profile.</Text>
 
             {note && <Text style={s.note}>{note}</Text>}
 
@@ -172,7 +172,7 @@ export function Leaderboard() {
 
                     <View style={s.card}>
                         {b.entries.length === 0 || (scope === 'friends' && b.friendCount === 0) ? (
-                            <Text style={s.muted}>{scope === 'friends' ? 'Add a friend to compare streaks and cheer each other on.' : 'Nobody has earned XP in this league yet.'}</Text>
+                            <Text style={s.muted}>{scope === 'friends' ? 'Add a friend to compare streaks and cheer each other on.' : 'Nobody has earned points in this league yet.'}</Text>
                         ) : b.entries.map((e) => (
                             <View key={e.userId}>
                                 {e.userId === firstDown && <Text style={[s.zone, { color: '#DC2626' }]}>▼ Drop zone</Text>}
@@ -182,7 +182,7 @@ export function Leaderboard() {
                         ))}
                         {scope === 'everyone' && !b.entries.some((e) => e.me) && (
                             b.me.rank != null ? <>{b.entries.length > 0 && <View style={s.gap} />}{Row({ ...b.me, rank: b.me.rank })}</>
-                                : league && league.viewing !== league.index ? null : <Text style={s.hint}>You’re not shown to everyone. Your week: {b.me.xp} XP.</Text>
+                                : league && league.viewing !== league.index ? null : <Text style={s.hint}>You’re not shown to everyone. Your week: {b.me.xp} points.</Text>
                         )}
                     </View>
 
@@ -191,7 +191,7 @@ export function Leaderboard() {
                         <Pressable style={s.action} onPress={() => router.push('/couple' as any)} accessibilityRole="button"><UserPlus size={16} color={colors.blue} /><Text style={s.actionText}>Add a friend</Text></Pressable>
                     </View>
 
-                    <Text style={s.fine}>Weekly XP: 10 for each day you log, confirm, save, check in, set a budget, plan a bill or track a debt, plus 3 for each of those actions, up to 34 a day. Reach the number for your league to move up; a quiet week can move you down.</Text>
+                    <Text style={s.fine}>Discipline points this week: from categorising, logging, saving, planning bills, setting budgets, tracking debts and checking in, up to 40 a day. Never from how much money you have or move.</Text>
 
                     <LinkAccounts onChanged={refresh} />
 
@@ -224,7 +224,7 @@ const s = StyleSheet.create({
     found: { fontFamily: fonts.bodyBold, fontSize: 11.5, color: colors.blue },
     note: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: colors.blue, textAlign: 'center' },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', paddingVertical: 8 },
-    hint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, lineHeight: 18 },
+    hint: { textAlign: 'center', fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, lineHeight: 18 },
     notice: { backgroundColor: '#EAF1FF', borderRadius: 20, padding: 16, gap: 8 },
     noticeTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#041E49' },
     noticeBtn: { alignSelf: 'flex-start', backgroundColor: colors.blue, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8 },
