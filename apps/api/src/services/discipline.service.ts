@@ -4,7 +4,7 @@ import { getGrowPlan } from './userPreferences.service';
 import { summariseMonth } from './progressPush.service';
 import { lusakaDay } from './progress.service';
 import { ownWorkspaceId } from './pictures.service';
-import { DISCIPLINE_MAX, giftFor, scoreBudgets, scoreGrow, scoreHabits, type BudgetRow, type Part, type SpendRow } from './disciplineRules';
+import { DISCIPLINE_MAX, giftFor, scoreBonus, scoreBudgets, scoreGrow, scoreHabits, type BudgetRow, type Part, type SpendRow } from './disciplineRules';
 
 /**
  * A person's monthly money discipline, scored from their own workspace. The month in progress is shown "so far" and earns nothing yet.
@@ -16,7 +16,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const monthBefore = (month: string) => { const [y, m] = month.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`; };
 const endOf = (month: string) => { const [y, m] = month.split('-').map(Number); return `${month}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`; };
 
-export interface Score { month: string; total: number; budget: Part; grow: Part; habits: Part }
+export interface Score { month: string; total: number; budget: Part; grow: Part; habits: Part; /** For beating the plan. Missing on months scored before it existed. */ bonus?: Part }
 
 export async function scoreMonth(userId: string, orgId: string, month: string): Promise<Score> {
     const today = lusakaDay();
@@ -33,9 +33,11 @@ export async function scoreMonth(userId: string, orgId: string, month: string): 
     if (budgets.error) throw new Error(budgets.error.message);
     const taken = (captures.data ?? []) as { status: string }[];
     const budget = scoreBudgets((budgets.data ?? []) as BudgetRow[], rows as SpendRow[], month, final);
-    const grow = scoreGrow(plan as any, summariseMonth(rows as any, previous as any), month, final);
+    const actuals = summariseMonth(rows as any, previous as any);
+    const grow = scoreGrow(plan as any, actuals, month, final);
+    const bonus = scoreBonus(plan as any, actuals, month, final);
     const habits = scoreHabits((days.data ?? []).map((d: any) => String(d.day)), { total: taken.length, waiting: taken.filter((c) => c.status === 'PENDING').length });
-    return { month, total: budget.xp + grow.xp + habits.xp, budget, grow, habits };
+    return { month, total: Math.min(DISCIPLINE_MAX, budget.xp + grow.xp + habits.xp + bonus.xp), budget, grow, habits, bonus };
 }
 
 const COLS = 'month, total_xp, detail, scored_at';

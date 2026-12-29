@@ -8,7 +8,8 @@ import { createShareLink, ShareError } from '../services/shareCard.service';
 import { disciplineView } from '../services/discipline.service';
 import { pathService } from '../services/path.service';
 import { classifyRewardService } from '../services/classifyReward.service';
-import { ACTIVITY_KINDS, CHALLENGES, engagementService, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
+import { pointsNow } from '../services/disciplinePoints.service';
+import { ACTIVITY_KINDS, CHALLENGES, engagementService, lusakaDay, type ActivityKind, type ChallengeKind } from '../services/engagement.service';
 
 /** Daily check-in streaks. See engagement.service.ts. */
 const router = Router();
@@ -26,6 +27,12 @@ router.post('/activity', async (req: any, res: any) => {
         if (!ACTIVITY_KINDS.includes(kind)) return res.status(400).json({ error: 'Unknown activity' });
         res.json(await engagementService.recordActivity(req.user.id, req.user.organization_id ?? null, kind));
     } catch (e: any) { console.error('[Engagement]', e?.message); res.status(500).json({ error: 'Could not record that' }); }
+});
+
+// Points so far today and this week. For actions the server counts by itself (a budget set, a bill planned), so the app can say what they earned.
+router.get('/points', async (req: any, res: any) => {
+    try { res.json(await pointsNow(req.user.id, lusakaDay())); }
+    catch (e: any) { console.error('[Engagement]', e?.message); res.status(500).json({ error: 'Could not load your points' }); }
 });
 
 // The existing progress picture (level, XP, points, credit, badges) plus this week's recap and the challenge: everything on the Progress screen. Reading it does not count as using the app.

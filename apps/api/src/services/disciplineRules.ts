@@ -7,7 +7,7 @@ import { amountForMonth, type GrowPlanLite } from './progressPush.service';
  *   Grow    up to 500  meeting the Grow plan: spending under target, saving and investing at or above it, income reached
  *   Habits  up to 300  showing up through the month and keeping captured transactions booked
  *
- * Spending more never earns more. Guards, so XP can't be arranged after the fact: budgets must be set in the first 10 days and not
+ * Spending more never earns more. Doing better than the Grow plan adds up to 50 more. Guards, so XP can't be arranged after the fact: budgets must be set in the first 10 days and not
  * changed after the 20th; a Grow plan changed after the 10th counts half; token targets and budgets that leave most spending out
  * count for less.
  */
@@ -15,6 +15,8 @@ export const BUDGET_MAX = 500;
 export const GROW_MAX = 500;
 export const HABIT_MAX = 300;
 export const DISCIPLINE_MAX = BUDGET_MAX + GROW_MAX + HABIT_MAX;
+/** On top, for beating the Grow plan. The month's total still stops at DISCIPLINE_MAX. */
+export const BONUS_MAX = 50;
 const MIN_BUDGETS = 3;
 /** Set by this day of the month to count. */
 export const SET_BY_DAY = 10;
@@ -85,6 +87,31 @@ export function scoreGrow(plan: (GrowPlanLite & { updatedAt?: string; createdAt?
     const met = goals.filter((g) => g.score >= 0.999).map((g) => g.name);
     const note = [met.length ? `On target: ${met.join(', ')}` : final ? 'No targets fully met' : 'Targets still in progress', half ? 'counts half: plan set or changed after the 10th' : ''].filter(Boolean).join(' · ');
     return part(xp, note);
+}
+
+/**
+ * A little extra for doing better than planned, growing with the distance and then stopping: income up to 10% above target, saving and
+ * investing up to 20% above, spending up to 10% under. It is measured against the person's own plan and stops early on purpose, so a big
+ * income or a big deposit is never worth more than a small one. Spending under target only counts once the month is over.
+ */
+export function scoreBonus(plan: (GrowPlanLite & { updatedAt?: string; createdAt?: string }) | null, actuals: Actuals, month: string, final: boolean): Part {
+    const none: Part = { xp: 0, max: BONUS_MAX, note: '' };
+    const base = scoreGrow(plan, actuals, month, final);
+    if (!plan || base.setUp || base.xp === 0) return none;
+    const [y, m] = month.split('-').map(Number);
+    const over = (actual: number, target: number, full: number) => (target > 0 ? clamp((actual / target - 1) / full) : 0);
+    const income = amountForMonth(plan.income, y, m), expense = amountForMonth(plan.expense, y, m), savings = amountForMonth(plan.savings, y, m), investment = amountForMonth(plan.investment, y, m);
+    const real = (t: number) => (income > 0 ? clamp(t / (income * 0.05)) : 1);
+    // Far under a spending target means the target was loose, not that the month was better.
+    const under = final && expense > 0 && actuals.expense >= expense * 0.4 ? clamp((1 - actuals.expense / expense) / 0.1) : 0;
+    const goals = [
+        { name: 'income', points: 10 * over(actuals.income, income, 0.1) },
+        { name: 'spending', points: 10 * under },
+        { name: 'saving', points: 15 * over(actuals.savings, savings, 0.2) * real(savings) },
+        { name: 'investing', points: 15 * over(actuals.investment, investment, 0.2) * real(investment) },
+    ].filter((g) => g.points >= 0.5);
+    const xp = Math.round(goals.reduce((t, g) => t + g.points, 0) * (/counts half/.test(base.note) ? 0.5 : 1));
+    return { xp, max: BONUS_MAX, note: goals.length ? `Better than planned: ${goals.map((g) => g.name).join(', ')}` : '' };
 }
 
 export function scoreHabits(days: string[], captures: { total: number; waiting: number }): Part {
