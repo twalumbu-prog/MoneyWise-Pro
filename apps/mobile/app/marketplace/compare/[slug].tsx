@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Phone, MapPin, Truck } from 'lucide-react-native';
 import { apiJson, formatKwacha } from 'core';
 import { WEB_ORIGIN } from '../../../src/platform/constants';
-import { Screen, Card, Pill, Chip, Btn, Field, Loading, ErrorNote, Notice } from '../../../src/components/marketplace/ui';
+import { Screen, Card, Pill, Chip, Btn, Field, DateField, Loading, ErrorNote, Notice } from '../../../src/components/marketplace/ui';
 import type { CompareResult, Offer } from '../../../src/lib/marketplace';
 import { ageText, unitText } from '../../../src/lib/marketplace';
 import { colors, fonts, radius } from '../../../src/theme/tokens';
@@ -128,7 +128,7 @@ function ReportPrice({ visible, onClose, itemId, itemName, unit, onDone }: { vis
                             ) : null}
                             <Field label="Town" value={town} onChangeText={setTown} placeholder="e.g. Lusaka" />
                             <Field label={`Price per ${unit} (K)`} value={price} onChangeText={(v) => setPrice(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0.00" />
-                            <Field label="Date you saw it" value={seen} onChangeText={setSeen} placeholder="YYYY-MM-DD" hint="Prices up to two weeks old are accepted." />
+                            <DateField label="Date you saw it" value={seen} onChange={setSeen} hint="Prices up to two weeks old are accepted." />
                         </>
                     )}
                 </ScrollView>

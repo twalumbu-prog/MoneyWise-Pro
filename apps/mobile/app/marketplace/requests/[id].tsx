@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Phone } from 'lucide-react-native';
 import { apiJson, formatKwacha } from 'core';
 import { WEB_ORIGIN } from '../../../src/platform/constants';
-import { Screen, Card, Pill, Btn, Field, Loading, ErrorNote, Notice } from '../../../src/components/marketplace/ui';
+import { Screen, Card, Pill, Btn, Field, DateField, Loading, ErrorNote, Notice } from '../../../src/components/marketplace/ui';
 import type { RfqDetail, QuoteView } from '../../../src/lib/marketplace';
 import { RFQ_STATUS, qtyText, shortDay, daysLeft } from '../../../src/lib/marketplace';
 import { colors, fonts } from '../../../src/theme/tokens';
@@ -103,7 +103,7 @@ export default function RequestDetail() {
                             <Text style={styles.title}>Send your quote</Text>
                             <Field label={`Price per ${r.unit} (K)`} value={unitPrice} onChangeText={(v) => setUnitPrice(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" />
                             <Field label="Delivery fee (K, optional)" value={fee} onChangeText={(v) => setFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" />
-                            <Field label="Valid until (optional)" value={valid} onChangeText={setValid} placeholder="YYYY-MM-DD" />
+                            <DateField label="Valid until (optional)" value={valid} onChange={setValid} min={new Date()} clearable />
                             <Field label="Note (optional)" value={note} onChangeText={setNote} multiline />
                             <Text style={styles.sub}>Total for the buyer: {formatKwacha(myTotal)}</Text>
                             <Btn label="Send quote" onPress={send} busy={busy} disabled={!(Number(unitPrice) > 0)} />

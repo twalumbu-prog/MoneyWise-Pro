@@ -3,12 +3,12 @@ import { useRouter } from 'expo-router';
 import { TrendingUp, Landmark, Store } from 'lucide-react-native';
 import { OtherServiceIcon } from '../icons/OtherServiceIcon';
 import { HomeCard } from './HomeCard';
-import { fonts } from '../../theme/tokens';
+import { cardBorder, fonts, type } from '../../theme/tokens';
 
 /** Invest / Loans / Marketplace — the same tiles as the Menu's "Other Services". */
 export const OtherServicesCard: React.FC = () => {
     const router = useRouter();
-    const soon = (name: string) => Alert.alert(name, 'This lands in a later phase of the app rollout. It’s available on the web app now.');
+    const soon = (name: string) => Alert.alert(name, `${name} is on the MoneyWise website for now. Sign in there with the same account to use it.`);
     const items = [
         { icon: TrendingUp, label: 'Invest', go: () => router.push('/apps/invest') },
         { icon: Landmark, label: 'Loans', go: () => soon('Loans') },
@@ -30,6 +30,6 @@ export const OtherServicesCard: React.FC = () => {
 
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', gap: 12 },
-    item: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: '#E4E4E7', gap: 4 },
-    label: { fontFamily: fonts.bodyMedium, fontSize: 12, color: '#000000' },
+    item: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: cardBorder, gap: 4 },
+    label: { fontFamily: fonts.bodyMedium, fontSize: type.caption, color: '#000000' },
 });

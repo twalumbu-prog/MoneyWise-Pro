@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { engagementService } from 'core';
-import type { ActivityKind, ActivityResult } from 'core';
+import type { ActivityKind, ActivityResult, PointsNow } from 'core';
 
 /**
  * Feedback for doing something good with your money. Call `celebrate(...)` where an action succeeds: it gives an instant haptic and a
@@ -16,11 +16,14 @@ export interface CelebrateOptions {
     detail?: string;
     /** Counts toward today's streak. */
     activity?: ActivityKind;
+    /** The server already counted this one when it saved (a budget, a bill, a debt): only ask what it earned. */
+    counted?: boolean;
 }
 
 export type CelebrationEvent =
     | { type: 'toast'; id: number; tier: Tier; title: string; detail?: string }
-    | { type: 'streak'; id: number; result: ActivityResult };
+    | { type: 'streak'; id: number; result: ActivityResult }
+    | { type: 'points'; id: number; now: PointsNow };
 
 type Listener = (e: CelebrationEvent) => void;
 const listeners = new Set<Listener>();
@@ -41,6 +44,8 @@ export function celebrate(opts: CelebrateOptions): void {
     const id = ++seq;
     haptic(tier);
     emit({ type: 'toast', id, tier, title: opts.title, detail: opts.detail });
+    // The server counts after it has answered the save, so give it a moment.
+    if (opts.counted) setTimeout(() => { engagementService.points().then((now) => emit({ type: 'points', id, now })).catch(() => undefined); }, 900);
     if (!opts.activity) return;
     engagementService.activity(opts.activity)
         .then((result) => emit({ type: 'streak', id, result }))

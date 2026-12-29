@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { WalkthroughRoot } from '../src/components/walkthrough/WalkthroughRoot';
 import { BrandSplash } from '../src/components/BrandSplash';
 import { KeyboardDoneBar } from '../src/components/KeyboardDoneBar';
-import { Animated, Easing, StyleSheet } from 'react-native';
+import { Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { Stack, usePathname } from 'expo-router';
 import { trackScreen } from '../src/lib/analytics';
 import { StatusBar } from 'expo-status-bar';
@@ -142,7 +142,6 @@ export default function RootLayout() {
                     <StatusBar style="dark" />
                     <KeyboardDoneBar />
                     <SendResultHost />
-                    <CelebrationHost />
                     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="(auth)" />
@@ -150,6 +149,9 @@ export default function RootLayout() {
                         <Stack.Screen name="business-onboarding" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="(tabs)" />
                         <Stack.Screen name="inbox" options={{ animation: 'slide_from_right' }} />
+                        {/* The system's own bottom sheet: Apple's on iPhone, Material's on Android. */}
+                        <Stack.Screen name="ask" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: Platform.OS === 'android' ? 28 : undefined, contentStyle: { backgroundColor: '#FFFFFF' } }} />
+                        <Stack.Screen name="assistant" options={{ animation: 'slide_from_right' }} />
                         {/* The link a connected service (Gmail) returns to: it only steps back, so it shouldn't slide. */}
                         <Stack.Screen name="integrations-return" options={{ animation: 'none' }} />
                         <Stack.Screen name="requisition/[id]" options={{ animation: 'slide_from_right' }} />
@@ -207,6 +209,8 @@ export default function RootLayout() {
                         <Stack.Screen name="apps/invest/register/[targetId]" options={{ animation: 'slide_from_bottom' }} />
                         <Stack.Screen name="apps/invest/applications" options={{ animation: 'slide_from_right' }} />
                     </Stack>
+                    {/* After the pages, so it is drawn over them. */}
+                    <CelebrationHost />
                     <WalkthroughRoot />
                     <SessionGate />
                     <PushNotificationTapHandler />

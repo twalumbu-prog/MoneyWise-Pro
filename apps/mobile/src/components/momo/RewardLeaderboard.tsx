@@ -42,7 +42,7 @@ function Row({ line, moved, friend, onRemind, busy, unranked }: { line: Line; mo
             <UserAvatar url={line.avatarUrl} name={line.name} size={36} />
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.name} numberOfLines={1}>{line.me ? 'You' : line.name}</Text>
-                {line.me && gain > 0 && <Text style={s.gain}>+{gain} XP just now</Text>}
+                {line.me && gain > 0 && <Text style={s.gain}>+{gain} points just now</Text>}
                 {!!friend && <Text style={s.waiting} numberOfLines={1}>To classify</Text>}
             </View>
             {!!friend && (
@@ -52,7 +52,7 @@ function Row({ line, moved, friend, onRemind, busy, unranked }: { line: Line; mo
                         : <Text style={s.remindText}>Remind</Text>}
                 </Pressable>
             )}
-            <View style={s.xp}><Text style={s.xpText}>{Math.round(xp)}</Text><Text style={s.xpUnit}>XP</Text></View>
+            <View style={s.xp}><Text style={s.xpText}>{Math.round(xp)}</Text><Text style={s.xpUnit}>points</Text></View>
         </Animated.View>
     );
 }
@@ -134,7 +134,7 @@ export function RewardLeaderboard({ before, ready: settled, allClassified, activ
                 </>
             )}
             {!!note && <Text style={s.note}>{note}</Text>}
-            <Text style={s.fine}>Ranked by this week’s XP: up to 20 a day.</Text>
+            <Text style={s.fine}>Ranked by this week’s discipline points, up to 40 a day.</Text>
         </View>
     );
 }

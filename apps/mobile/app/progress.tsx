@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Alert, Platform } from 'react-native';
-import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,7 +9,7 @@ import { Medal, awardArt } from '../src/engagement/Medal';
 import { Records, RECORDS_QUERY_KEY } from '../src/engagement/Records';
 import { DisciplineCard, DISCIPLINE_QUERY_KEY } from '../src/engagement/DisciplineCard';
 import { engagementService, formatKwacha } from 'core';
-import type { ProgressView, BadgeProgress } from 'core';
+import type { ActivityKind, ProgressView, BadgeProgress } from 'core';
 import { useGoBack } from '../src/hooks/useGoBack';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { cardShadow } from '../src/components/home/HomeCard';
@@ -21,6 +21,16 @@ const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const letterOf = (day: string) => DAY_LETTERS[new Date(`${day}T12:00:00Z`).getUTCDay()];
 
 const say = (title: string, body: string) => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(`${title}\n\n${body}`); else Alert.alert(title, body); };
+
+/** Where each kind of action is done, most valuable first. */
+const EARN: { kind: ActivityKind; label: string; href: string }[] = [
+    { kind: 'BUDGET', label: 'Set a budget', href: '/budgets' },
+    { kind: 'SAVE', label: 'Put money into savings', href: '/savings' },
+    { kind: 'PLAN', label: 'Plan a bill', href: '/schedules' },
+    { kind: 'DEBT', label: 'Track a debt', href: '/schedules?view=debts' },
+    { kind: 'CONFIRM', label: 'Categorise a transaction', href: '/inbox' },
+    { kind: 'LOG', label: 'Log money in or out', href: '/manual-entry' },
+];
 
 /**
  * Progress: the leaderboard first, then your own page: level, XP, points and fee credit in one card, personal records, awards and
@@ -39,12 +49,12 @@ export default function ProgressScreen() {
     const refresh = () => { void qc.invalidateQueries({ queryKey: PROGRESS_QUERY_KEY }); };
     const convert = useMutation({
         mutationFn: (xp: number) => engagementService.convertXp(xp),
-        onSuccess: (r) => { refresh(); say('Converted', `${r.converted} XP became ${r.points} point${r.points === 1 ? '' : 's'}.`); },
+        onSuccess: (r) => { refresh(); say('Converted', `${r.converted} discipline points became ${r.points} reward point${r.points === 1 ? '' : 's'}.`); },
         onError: (e: Error) => say('Could not convert', e.message),
     });
     const redeem = useMutation({
         mutationFn: (points: number) => engagementService.redeemPoints(points),
-        onSuccess: (r) => { refresh(); say('Redeemed', `${r.redeemed} points became ${formatKwacha(r.credit)} of fee credit.`); },
+        onSuccess: (r) => { refresh(); say('Redeemed', `${r.redeemed} reward points became ${formatKwacha(r.credit)} of fee credit.`); },
         onError: (e: Error) => say('Could not redeem', e.message),
     });
 
@@ -95,23 +105,39 @@ export default function ProgressScreen() {
                         {/* Level, with points and fee credit in the same blue card */}
                         <LinearGradient colors={['#0B57D0', '#0842A0']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.level}>
                             <Text style={s.levelLabel}>LEVEL {p.level.level}</Text>
-                            <Text style={s.levelTitle}>{p.xp} XP</Text>
+                            <Text style={s.levelTitle}>{p.xp.toLocaleString('en-US')} <Text style={s.levelUnit}>discipline points</Text></Text>
                             <View style={s.bar}><View style={[s.barFill, { width: `${pct}%` }]} /></View>
-                            <Text style={s.levelNote}>{p.level.nextAt === null ? 'Top level reached' : `${p.level.toNext} XP to level ${p.level.level + 1}`}</Text>
+                            <Text style={s.levelNote}>{p.level.nextAt === null ? 'Top level reached' : `${p.level.toNext} points to level ${p.level.level + 1}`}</Text>
                             <View style={s.stats}>
-                                <View style={s.heroStat}><Text style={s.heroValue}>{p.points}</Text><Text style={s.heroLabel}>Points</Text></View>
+                                <View style={s.heroStat}><Text style={s.heroValue}>{p.points}</Text><Text style={s.heroLabel}>Reward points</Text></View>
                                 <View style={s.heroStat}><Text style={s.heroValue}>{formatKwacha(p.credit)}</Text><Text style={s.heroLabel}>Fee credit</Text></View>
                             </View>
                             <Pressable style={[s.heroPrimary, (p.convertedThisMonth || convertXp < p.rates.xpPerPoint || convert.isPending) && s.heroDisabled]} disabled={p.convertedThisMonth || convertXp < p.rates.xpPerPoint || convert.isPending} onPress={() => convert.mutate(convertXp)} accessibilityRole="button">
-                                {convert.isPending ? <ActivityIndicator color={colors.blue} /> : <Text style={s.heroPrimaryText}>{p.convertedThisMonth ? `Convert again from ${p.nextConvertOn ?? 'next month'}` : convertXp >= p.rates.xpPerPoint ? `Convert ${convertXp} XP to ${convertXp / p.rates.xpPerPoint} points` : 'Earn more XP to convert'}</Text>}
+                                {convert.isPending ? <ActivityIndicator color={colors.blue} /> : <Text style={s.heroPrimaryText}>{p.convertedThisMonth ? `Convert again from ${p.nextConvertOn ?? 'next month'}` : convertXp >= p.rates.xpPerPoint ? `Convert ${convertXp} to ${convertXp / p.rates.xpPerPoint} reward points` : 'Nothing to convert yet'}</Text>}
                             </Pressable>
                             <Pressable style={[s.heroSecondary, (redeemPts < p.rates.pointsPerKwacha || redeem.isPending) && s.heroDisabled]} disabled={redeemPts < p.rates.pointsPerKwacha || redeem.isPending} onPress={() => redeem.mutate(redeemPts)} accessibilityRole="button">
-                                {redeem.isPending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.heroSecondaryText}>{redeemPts >= p.rates.pointsPerKwacha ? `Redeem ${redeemPts} points for ${formatKwacha(redeemPts / p.rates.pointsPerKwacha)}` : 'Redeem points for fee credit'}</Text>}
+                                {redeem.isPending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.heroSecondaryText}>{redeemPts >= p.rates.pointsPerKwacha ? `Redeem ${redeemPts} reward points for ${formatKwacha(redeemPts / p.rates.pointsPerKwacha)}` : 'Redeem reward points for fee credit'}</Text>}
                             </Pressable>
-                            <Text style={s.heroFine}>{p.rates.xpPerPoint} XP = 1 point. {p.rates.pointsPerKwacha} points = {formatKwacha(1)} of fee credit. XP can be converted once a month.</Text>
+                            <Text style={s.heroFine}>Points from awards and finished months can be converted once a month: {p.rates.xpPerPoint} make 1 reward point, and {p.rates.pointsPerKwacha} reward points are {formatKwacha(1)} of fee credit. Daily points raise your level and your league.</Text>
                         </LinearGradient>
 
                         <DisciplineCard />
+
+                        {/* What earns points each day */}
+                        {!!p.rates.actions && (
+                            <View style={s.card}>
+                                <View style={s.cardHead}><Text style={s.cardTitle}>Points for today</Text><Text style={s.aside}>{p.recap.pointsToday ?? 0} of {p.rates.dayLimit}</Text></View>
+                                <View>
+                                {EARN.map(({ kind, label, href }) => (
+                                    <Pressable key={kind} style={({ pressed }) => [s.earnRow, pressed && { opacity: 0.6 }]} onPress={() => router.push(href as any)} accessibilityRole="button" accessibilityLabel={`${label}, ${p.rates.actions![kind]} points`}>
+                                        <Text style={s.earnLabel}>{label}</Text>
+                                        <Text style={s.earnPoints}>+{p.rates.actions![kind]}</Text>
+                                    </Pressable>
+                                ))}
+                                </View>
+                                <Text style={s.body}>Plus {p.rates.showUp} for the first thing you do each day. The first of each counts in full, the next three count half.</Text>
+                            </View>
+                        )}
 
                         <Records />
 
@@ -173,6 +199,10 @@ const s = StyleSheet.create({
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 12 },
     level: { borderRadius: 22, padding: 16, gap: 6 },
     levelLabel: { fontFamily: fonts.bodyBold, fontSize: 11, color: 'rgba(255,255,255,0.85)', letterSpacing: 0.8 },
+    levelUnit: { fontFamily: fonts.bodyMedium, fontSize: 13, letterSpacing: 0 },
+    earnRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    earnLabel: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: '#000000' },
+    earnPoints: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.blue },
     levelTitle: { fontFamily: fonts.bodyBold, fontSize: 26, color: '#FFFFFF', letterSpacing: -0.5 },
     bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden', marginTop: 2 },
     barFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },

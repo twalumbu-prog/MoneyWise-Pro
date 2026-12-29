@@ -41,11 +41,11 @@ export function PathView({ onSave }: { /** Used when the path is already on the 
                     <View style={s.current}>
                         <Text style={s.currentTitle}>{step.title}</Text>
                         <View style={s.bar}><View style={[s.barFill, { width: `${Math.round((step.have / step.need) * 100)}%` }]} /></View>
-                        <Text style={s.hint}>{step.have} of {step.need} · +{step.xp} bonus XP{step.chest ? ' and a streak freeze' : ''}</Text>
+                        <Text style={s.hint}>{step.have} of {step.need} · +{step.xp} bonus points{step.chest ? ' and a streak freeze' : ''}</Text>
                         <Pressable style={s.cta} onPress={() => (step.metric === 'SAVE' && onSave ? onSave() : router.push(GO[step.metric] as any))} accessibilityRole="button"><Text style={s.ctaText}>Continue</Text></Pressable>
                     </View>
                 ) : (
-                    <Text style={[s.caption, { marginLeft: SWAY[slot] * 2 }]}>{step.chest ? 'Chest' : step.title} · +{step.xp} XP</Text>
+                    <Text style={[s.caption, { marginLeft: SWAY[slot] * 2 }]}>{step.chest ? 'Chest' : step.title} · +{step.xp} points</Text>
                 )}
             </View>
         );
@@ -53,7 +53,7 @@ export function PathView({ onSave }: { /** Used when the path is already on the 
 
     return (
         <View style={{ gap: 14 }}>
-            <Text style={s.muted}>{p.finished ? 'You walked the whole path.' : `Quarter ${p.current} of ${p.quarters.length}`} · {p.bonusXp} bonus XP earned</Text>
+            <Text style={s.muted}>{p.finished ? 'You walked the whole path.' : `Quarter ${p.current} of ${p.quarters.length}`} · {p.bonusXp} bonus points earned</Text>
             {p.quarters.map((quarter) => {
                 const here = quarter.quarter === p.current && !quarter.done;
                 const expanded = open === null ? here : open === quarter.quarter;
@@ -74,7 +74,7 @@ export function PathView({ onSave }: { /** Used when the path is already on the 
                     </View>
                 );
             })}
-            <Text style={s.fine}>Quarters are stages, not dates: there’s no deadline. Bonus XP counts toward your weekly league.</Text>
+            <Text style={s.fine}>Quarters are stages, not dates: there’s no deadline. Bonus points count toward your weekly league.</Text>
         </View>
     );
 }

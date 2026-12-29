@@ -17,7 +17,8 @@ function useAttentionQuery() {
         queryKey: ['badge-total', organizationId],
         queryFn: async () => {
             const c = await userService.getNotificationCounts();
-            return c.requisitions + c.approvals + c.vouchers + c.disbursements + c.settings;
+            // A number missing from the reply counts as none: iOS closes the app if the badge is set to something that isn't a number.
+            return [c.requisitions, c.approvals, c.vouchers, c.disbursements, c.settings].reduce((t, n) => t + (Number(n) || 0), 0);
         },
         enabled: signedIn,
         refetchInterval: 60_000,

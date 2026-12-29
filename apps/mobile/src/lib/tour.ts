@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { View } from 'react-native';
+import { assistantRoute } from './barState';
 
 /**
  * The guided walkthrough ("spotlight tour"). Each task is a short sequence of steps; a step points at one element
@@ -33,7 +34,7 @@ const BUDGET: TourStep[] = [
     { target: 'budgets-activate', onScreen: exact('/budgets'), route: '/budgets', title: 'Switch budgets on', body: 'Turn this on, enter a monthly target for each category and save. You can edit them anytime.', advance: 'next' },
 ];
 const ASSISTANT: TourStep[] = [
-    { target: 'assistant-composer', onScreen: exact('/bi'), route: '/bi', title: 'Ask anything', body: 'Type a question about your money, such as "How much did I spend on food this month?"', advance: 'next' },
+    { target: 'assistant-composer', onScreen: (path) => path === '/bi' || path === '/assistant', get route() { return assistantRoute(); }, title: 'Ask anything', body: 'Type a question about your money, such as "How much did I spend on food this month?"', advance: 'next' },
 ];
 
 export const TOURS: Record<string, TourStep[]> = {

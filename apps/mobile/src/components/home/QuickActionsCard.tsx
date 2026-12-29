@@ -5,7 +5,7 @@ import { canAuthoriseRequisition, isRequestorRole } from 'core';
 import { useAuth } from '../../context/AuthContext';
 import { OtherServiceIcon } from '../icons/OtherServiceIcon';
 import { HomeCard } from './HomeCard';
-import { fonts } from '../../theme/tokens';
+import { cardBorder, fonts, type } from '../../theme/tokens';
 
 /**
  * The business (Pro) Home shortcuts, after the web dashboard's "Quick actions", limited to the ones the phone has a
@@ -42,8 +42,8 @@ export const QuickActionsCard: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 10 },
-    cell: { width: '33.333%', paddingHorizontal: 5 },
-    item: { alignItems: 'center', paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: '#E4E4E7', gap: 4 },
-    label: { fontFamily: fonts.bodyMedium, fontSize: 12, color: '#000000' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
+    cell: { width: '33.333%', paddingHorizontal: 4 },
+    item: { alignItems: 'center', paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: cardBorder, gap: 4 },
+    label: { fontFamily: fonts.bodyMedium, fontSize: type.caption, color: '#000000' },
 });

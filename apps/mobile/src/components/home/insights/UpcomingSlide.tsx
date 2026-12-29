@@ -5,7 +5,7 @@ import { scheduleService, formatKwacha, type ScheduledItem } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import { usePersonalAccount } from '../../../hooks/usePersonalAccount';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles, TEXT, SUB } from './shared';
+import { slideStyles, TEXT, SUB, SUB_INK } from './shared';
 import { TINTS } from './Opportunities';
 import { GetStartedSlide, startCard } from './GetStartedSlide';
 
@@ -83,14 +83,14 @@ const s = StyleSheet.create({
     next: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 10, paddingRight: 14 },
     tile: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#F4F6FA', alignItems: 'center', justifyContent: 'center' },
     tileBig: { width: 48, height: 50, borderRadius: 13, backgroundColor: '#FFFFFF' },
-    month: { fontFamily: fonts.bodyBold, fontSize: 8.5, letterSpacing: 0.6, lineHeight: 11 },
+    month: { fontFamily: fonts.bodyBold, fontSize: 9, letterSpacing: 0.4, lineHeight: 11 },
     date: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000', lineHeight: 16 },
-    dateBig: { fontSize: 20, lineHeight: 24 },
+    dateBig: { fontSize: 18, lineHeight: 22 },
     nextTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
-    nextWhen: { fontFamily: fonts.bodyMedium, fontSize: 11.5 },
-    nextAmount: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },
+    nextWhen: { fontFamily: fonts.bodyMedium, fontSize: SUB },
+    nextAmount: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000' },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 14 },
     title: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
     amount: { fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
 });

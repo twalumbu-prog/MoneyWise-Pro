@@ -89,7 +89,7 @@ export const GuidedMissionsModal: React.FC<Props> = ({ visible, onClose }) => {
                             <Text style={styles.progressText}>
                                 {completedCount} of {totalCount} missions completed
                             </Text>
-                            <Text style={styles.xpText}>{earnedXp} / {totalXp} XP</Text>
+                            <Text style={styles.xpText}>{earnedXp} / {totalXp} points</Text>
                         </View>
                         <View style={styles.track}>
                             <View style={[styles.fill, { width: `${percentage}%` }]} />
@@ -104,7 +104,7 @@ export const GuidedMissionsModal: React.FC<Props> = ({ visible, onClose }) => {
                                     <Text style={styles.categoryText}>{item.category.replace('_', ' ')}</Text>
                                     <View style={styles.xpBadge}>
                                         <Zap size={11} color="#059669" />
-                                        <Text style={styles.xpBadgeText}>+{item.xp} XP</Text>
+                                        <Text style={styles.xpBadgeText}>+{item.xp} points</Text>
                                     </View>
                                 </View>
 

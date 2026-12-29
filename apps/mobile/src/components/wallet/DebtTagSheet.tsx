@@ -3,6 +3,7 @@ import { Modal, View, Text, Pressable, TextInput, StyleSheet, ScrollView, Activi
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react-native';
 import { apiJson, formatKwacha } from 'core';
+import { celebrate } from '../../engagement/celebrate';
 import { colors, fonts, radius } from '../../theme/tokens';
 
 export interface DebtTagDef { key: string; label: string; hint: string; flow: 'IN' | 'OUT'; side: 'OWE' | 'OWED'; sign: 1 | -1 }
@@ -39,6 +40,7 @@ export const DebtTagSheet: React.FC<{
         try {
             await apiJson('/debts/tag', { method: 'POST', body: JSON.stringify({ entryId: entry.id, tag: tag.key, ...(kind === 'COMPANY' ? { counterpartyOrgId: companyId } : { counterpartyName: name.trim() }) }) });
             setName(''); setCompanyId('');
+            celebrate({ title: 'Debt tracked', detail: tag.label, counted: true });
             onDone(tag.label);
         } catch (e: any) { setErr(e?.message || 'Could not tag it.'); } finally { setBusy(false); }
     };

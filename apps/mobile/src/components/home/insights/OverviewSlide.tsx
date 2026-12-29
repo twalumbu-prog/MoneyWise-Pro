@@ -8,7 +8,7 @@ import { extractEmojiAndName } from '../../../utils/emoji';
 import { budgetBarColor } from '../../../utils/budgetStatus';
 import { AccountGlyph } from '../../AccountGlyph';
 import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles, LEAD, TEXT, SUB } from './shared';
+import { slideStyles, LEAD, TEXT, SUB, SUB_INK } from './shared';
 import { Opportunities, TINTS } from './Opportunities';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -102,5 +102,5 @@ const styles = StyleSheet.create({
     lead: { width: LEAD, alignItems: 'center', justifyContent: 'center' },
     name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: TEXT, color: '#000000' },
     pct: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: SUB, color: colors.textFaint },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
 });

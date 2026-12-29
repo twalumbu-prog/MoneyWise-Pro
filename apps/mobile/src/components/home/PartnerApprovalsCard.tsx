@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, ShieldCheck } from 'lucide-react-native';
 import { coupleService, formatKwacha } from 'core';
 import { useAuth } from '../../context/AuthContext';
-import { colors, fonts } from '../../theme/tokens';
+import { colors, fonts, textQuiet, type } from '../../theme/tokens';
 import { cardShadow } from './HomeCard';
 
 /**
@@ -37,8 +37,8 @@ export const PartnerApprovalsCard: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: colors.blue, paddingHorizontal: 16, paddingVertical: 14, ...cardShadow },
+    card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: colors.blue, paddingHorizontal: 20, paddingVertical: 16, ...cardShadow },
     icon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
-    title: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: 11, color: colors.textMuted, marginTop: 1 },
+    title: { fontFamily: fonts.bodyBold, fontSize: type.body, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: type.caption, color: textQuiet, marginTop: 2 },
 });

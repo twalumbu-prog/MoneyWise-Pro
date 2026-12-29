@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native';
 import { cashbookService, lencoService, lipilaService, groupByDate, isRequestorRole, isPersonalOrgName, onboardingService } from 'core';
 import type { CashbookEntry, MomoCapture } from 'core';
+import { AskSheet } from '../../src/components/assistant/AskSheet';
 import { useAuth } from '../../src/context/AuthContext';
 import {
     WalletCard, AddWalletCard, useCardWidth, CARD_GAP, CARD_HEIGHT,
@@ -437,6 +438,7 @@ export default function WalletScreen() {
                 onClose={() => setReviewing(null)}
                 onConfirm={(choice) => { if (reviewing) book.mutate({ id: reviewing.id, occurredAt: reviewing.occurred_at, ...choice }); setReviewing(null); }}
             />
+            <AskSheet />
         </View>
     );
 }

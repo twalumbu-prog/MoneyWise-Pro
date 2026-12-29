@@ -25,7 +25,7 @@ export function DisciplineCard() {
         const part: DisciplinePart = now[key];
         const href = part.setUp === 'budgets' ? '/budgets' : part.setUp === 'grow' ? '/grow/setup' : key === 'budget' ? '/budgets' : null;
         return (
-            <Pressable key={key} disabled={!href} onPress={() => href && router.push(href as any)} style={({ pressed }) => [s.part, pressed && { opacity: 0.6 }]} accessibilityRole={href ? 'button' : undefined} accessibilityLabel={`${label}: ${part.xp} of ${part.max} XP. ${part.note}`}>
+            <Pressable key={key} disabled={!href} onPress={() => href && router.push(href as any)} style={({ pressed }) => [s.part, pressed && { opacity: 0.6 }]} accessibilityRole={href ? 'button' : undefined} accessibilityLabel={`${label}: ${part.xp} of ${part.max} points. ${part.note}`}>
                 <View style={[s.icon, { backgroundColor: `${ink}18` }]}><Icon size={18} color={ink} /></View>
                 <View style={{ flex: 1, gap: 4 }}>
                     <View style={s.partHead}><Text style={s.partName}>{label}</Text><Text style={s.partXp}>{part.xp}<Text style={s.of}> / {part.max}</Text></Text></View>
@@ -41,19 +41,20 @@ export function DisciplineCard() {
         <View style={s.card}>
             <View style={s.head}>
                 <Text style={s.title}>Money discipline</Text>
-                <Text style={s.total}>{now.total}<Text style={s.of}> / {d.max} XP</Text></Text>
+                <Text style={s.total}>{now.total}<Text style={s.of}> / {d.max} points</Text></Text>
             </View>
-            <Text style={s.hint}>{monthName(now.month)} so far. It’s added on {dayName(d.paysOn)}.</Text>
+            <Text style={s.hint}>{monthName(now.month)} so far. It’s added to your points on {dayName(d.paysOn)}.</Text>
             {row('budget', 'Budget', Wallet, '#0B57D0')}
             {row('grow', 'Grow plan', Sprout, '#16A34A')}
             {row('habits', 'Habits', CalendarCheck, '#F07C12')}
+            {!!now.bonus?.xp && <View style={s.partHead}><Text style={s.note}>{now.bonus.note}</Text><Text style={s.partXp}>+{now.bonus.xp}</Text></View>}
             {d.last && (
                 <View style={s.last}>
-                    <Text style={s.lastText}>{monthName(d.last.month)} earned {d.last.total} XP</Text>
-                    <Text style={s.note}>Budget {d.last.budget.xp} · Grow {d.last.grow.xp} · Habits {d.last.habits.xp}</Text>
+                    <Text style={s.lastText}>{monthName(d.last.month)} earned {d.last.total} points</Text>
+                    <Text style={s.note}>Budget {d.last.budget.xp} · Grow {d.last.grow.xp} · Habits {d.last.habits.xp}{d.last.bonus?.xp ? ` · Better than planned ${d.last.bonus.xp}` : ''}</Text>
                 </View>
             )}
-            <Text style={s.fine}>A month of {d.gifts.good}+ XP also gifts {d.gifts.goodPoints} points, {d.gifts.great}+ gifts {d.gifts.greatPoints}. Spending more never earns more.</Text>
+            <Text style={s.fine}>The closer you are to each target, the more it earns, and doing a little better than planned adds up to 50 more. It is measured against your own plan, never by how much you have. A month of {d.gifts.good}+ also gifts {d.gifts.goodPoints} reward points, {d.gifts.great}+ gifts {d.gifts.greatPoints}.</Text>
         </View>
     );
 }

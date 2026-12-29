@@ -13,25 +13,25 @@ import { MoneywiseMark } from '../icons/MoneywiseMark';
 import { HomeCard } from './HomeCard';
 import { OutlineWalletLogo } from './OutlineWalletLogo';
 import { useUnclassified } from '../../hooks/useUnclassified';
-import { colors, fonts } from '../../theme/tokens';
+import { colors, fonts, textQuiet, type } from '../../theme/tokens';
 
 const MAX_ROWS = 8;
 /** Which accounts the person hid from this card, kept on the phone per workspace. Hiding changes only this card, never the account. */
 const hiddenKey = (orgId: string | null) => `home-accounts-hidden-v1:${orgId ?? ''}`;
 const readHidden = (orgId: string | null): string[] => { try { return JSON.parse(cacheStoreSync.getItem(hiddenKey(orgId)) ?? '[]'); } catch { return []; } };
-const LOGO = 28;
+const LOGO = 32;
 
 /** The MoneyWise wallet's own mark on a soft tile — these are all MoneyWise wallets, so they all carry the MoneyWise logo. */
 const WalletLogo: React.FC = () => (
-    <View style={styles.logo}><MoneywiseMark color={colors.navy} height={13} /></View>
+    <View style={styles.logo}><MoneywiseMark color={colors.navy} height={15} /></View>
 );
 
 /** An outside account's company mark in black outline (MTN, Airtel, banks, cash, cards); see OutlineWalletLogo. */
 const ExternalLogo: React.FC<{ name: string; providerType?: string | null; providerName?: string | null }> = (p) => (
-    <OutlineWalletLogo name={p.name} providerType={p.providerType} providerName={p.providerName} size={32} />
+    <OutlineWalletLogo name={p.name} providerType={p.providerType} providerName={p.providerName} size={LOGO} />
 );
 
-/** Accounts: the person's MoneyWise wallets (main first), then their outside accounts (banks, Airtel, MTN, cash), each with its logo and balance; "See all" opens the Wallet tab. */
+/** Accounts: the person's MoneyWise wallets (main first), then their outside accounts (banks, Airtel, MTN, cash), each with its logo and balance. */
 export const AccountsCard: React.FC = () => {
     const router = useRouter();
     const insets = useSafeAreaInsets();
@@ -63,20 +63,19 @@ export const AccountsCard: React.FC = () => {
         if (!isHidden && all.filter((a) => !hidden.includes(a.id)).length <= 1) return;
         saveHidden(isHidden ? hidden.filter((h) => h !== id) : [...hidden, id]);
     };
-    const goWallets = () => router.navigate('/wallet');
     // A warning sign beside an account with transactions still to classify (captured or booked without a category); tapping it opens that account.
     const unclassified = useUnclassified();
     const openAccount = (w: { id: string; external: boolean }) => router.navigate({ pathname: '/wallet', params: { group: w.external ? 'EXTERNAL' : 'MONEYWISE', account: w.id } });
 
     return (
         <>
-        <HomeCard title="Accounts" actionLabel="See All" onAction={goWallets}>
+        <HomeCard title="Accounts">
             {isLoading ? (
                 <ActivityIndicator color={colors.blue} style={{ paddingVertical: 12 }} />
             ) : rows.length === 0 ? (
                 <Text style={styles.empty}>No accounts yet.</Text>
             ) : (
-                <View style={{ gap: 14 }}>
+                <View style={{ gap: 16 }}>
                     {rows.map((w) => (
                         <Pressable key={w.id} onPress={() => openAccount(w)} onLongPress={openPicker} delayLongPress={350} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button"
                             accessibilityLabel={`${w.name}, ${formatKwacha(w.balance)}${unclassified.count(w.id) > 0 ? `, ${unclassified.count(w.id)} to classify` : ''}`}>
@@ -123,22 +122,20 @@ export const AccountsCard: React.FC = () => {
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     logo: { width: LOGO, height: LOGO, borderRadius: 9, backgroundColor: colors.tabActiveBg, alignItems: 'center', justifyContent: 'center' },
-    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
+    name: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: type.body, color: '#000000' },
     nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-    nameText: { flexShrink: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
-    amount: { fontFamily: fonts.bodyMedium, fontSize: 13, color: '#000000' },
-    visaTile: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4E4E7' },
-    visa: { fontSize: 9.5, fontStyle: 'italic', fontWeight: '900', color: '#1A1F71', letterSpacing: -0.4 },
+    nameText: { flexShrink: 1, fontFamily: fonts.bodyMedium, fontSize: type.body, color: '#000000' },
+    amount: { fontFamily: fonts.bodyMedium, fontSize: type.body, color: '#000000' },
     sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20 },
     handle: { width: 48, height: 5, borderRadius: 3, backgroundColor: colors.border, alignSelf: 'center', marginTop: 10, marginBottom: 12 },
-    sheetTitle: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.navy },
-    sheetHint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, marginTop: 4, marginBottom: 10 },
+    sheetTitle: { fontFamily: fonts.bodyBold, fontSize: type.heading, color: colors.navy },
+    sheetHint: { fontFamily: fonts.body, fontSize: type.body, color: textQuiet, marginTop: 4, marginBottom: 10 },
     pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
     box: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: '#C9CED6', alignItems: 'center', justifyContent: 'center' },
     boxOn: { backgroundColor: colors.blue, borderColor: colors.blue },
     sheetActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12 },
-    link: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
+    link: { fontFamily: fonts.bodyBold, fontSize: type.title, color: colors.blue },
     done: { backgroundColor: colors.blue, borderRadius: 999, paddingHorizontal: 28, paddingVertical: 12 },
-    doneText: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#FFFFFF' },
-    empty: { fontFamily: fonts.body, fontSize: 13, color: colors.textFaint },
+    doneText: { fontFamily: fonts.bodyBold, fontSize: type.title, color: '#FFFFFF' },
+    empty: { fontFamily: fonts.body, fontSize: type.body, color: textQuiet },
 });

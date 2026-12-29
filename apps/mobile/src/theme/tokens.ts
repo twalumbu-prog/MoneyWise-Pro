@@ -36,6 +36,15 @@ export const radius = { sm: 8, md: 16, lg: 24, xl: 28, pill: 999 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
+/** The text sizes Home is set in. Pick one of these; nothing in between, and nothing smaller than 12. */
+export const type = { caption: 12, body: 13, title: 14, heading: 16, page: 30 } as const;
+
+/** Second lines and placeholders on white: dark enough to read in sunlight (6:1), still clearly quieter than the first line. */
+export const textQuiet = '#5B6472';
+
+/** The Home cards' shared outline. */
+export const cardBorder = '#E5E7EB';
+
 /**
  * Advercase is the display face on web but ships only as .woff2, which React
  * Native cannot load — the .ttf/.otf originals and an embedding licence are

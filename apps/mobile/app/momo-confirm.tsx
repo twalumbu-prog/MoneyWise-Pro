@@ -11,10 +11,10 @@ import type { CashbookEntry } from 'core';
 import { isUnclassified } from '../src/hooks/useUnclassified';
 import type { Boards } from '../src/components/momo/RewardLeaderboard';
 import { useAuth } from '../src/context/AuthContext';
-import type { MomoCapture, ActivityResult, ProgressView, Account } from 'core';
+import type { MomoCapture, ActivityResult, DisciplineView, ProgressView, Account } from 'core';
 import { MomoReviewForm, type MomoReviewChoice } from '../src/components/momo/MomoReviewForm';
 import type { ReviewDraft } from '../src/components/momo/reviewDraft';
-import { ConfirmReward, POINTS_PER_ACTION } from '../src/components/momo/ConfirmReward';
+import { ConfirmReward } from '../src/components/momo/ConfirmReward';
 import { PointsCounter, PointsGain } from '../src/components/momo/PointsCounter';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY } from '../src/lib/momoCapture';
@@ -117,6 +117,10 @@ export default function MomoConfirmScreen() {
     const [after, setAfter] = useState<ProgressView | null>(null);
     const [results, setResults] = useState<ActivityResult[]>([]);
     useEffect(() => { engagementService.progress().then(setBefore).catch(() => undefined); }, []);
+    const [beforeMonth, setBeforeMonth] = useState<DisciplineView | null>(null);
+    useEffect(() => { engagementService.discipline().then(setBeforeMonth).catch(() => undefined); }, []);
+    // What the server says this sitting has earned. It limits each day, so later ones can earn less.
+    const earned = results.reduce((t, r) => t + (r.points?.earned ?? 0), 0);
     const [beforeBoards, setBeforeBoards] = useState<Boards | null>(null);
     useEffect(() => {
         Promise.all([engagementService.leaderboard('friends'), engagementService.leaderboard('everyone')])
@@ -145,8 +149,8 @@ export default function MomoConfirmScreen() {
     };
 
     /**
-     * Everything is done (or the last one was skipped): show the reward at once. The points are known here (10 for each one),
-     * so nothing is waited for; the figures that depend on the bookings fill in behind it.
+     * Everything is done (or the last one was skipped): show the reward at once. Nothing is waited for;
+     * the points and the figures that depend on the bookings fill in behind it.
      */
     const finish = async () => {
         if (phase !== 'work') return;
@@ -279,8 +283,8 @@ export default function MomoConfirmScreen() {
                 </Pressable>
                 </View>
                 <Text style={styles.pageTitle} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your Transaction'}</Text>
-                {/* Ten for each one categorised here; one that fails to save comes off again. */}
-                <View style={[styles.side, { alignItems: 'flex-end' }]}><PointsCounter points={booked.length * POINTS_PER_ACTION} /></View>
+                {/* Goes up as each one is saved. */}
+                <View style={[styles.side, { alignItems: 'flex-end' }]}><PointsCounter points={earned} /></View>
             </View>
 
             {phase === 'reward' && summary ? (
@@ -291,6 +295,7 @@ export default function MomoConfirmScreen() {
                     after={after}
                     results={results}
                     learned={summary.learned}
+                    beforeMonth={beforeMonth}
                     done={summary.done}
                     beforeBoards={beforeBoards}
                     settled={settled}
@@ -354,7 +359,7 @@ export default function MomoConfirmScreen() {
                 </>
             )}
             {/* The main button is 51 high above the home-indicator space; on the reward screen it spans the width. */}
-            <PointsGain points={booked.length * POINTS_PER_ACTION} lift={Math.max(insets.bottom, 12) + 92} shift={phase === 'reward' ? 0 : 89} />
+            <PointsGain points={earned} lift={Math.max(insets.bottom, 12) + 92} shift={phase === 'reward' ? 0 : 89} />
         </KeyboardAvoidingView>
     );
 }

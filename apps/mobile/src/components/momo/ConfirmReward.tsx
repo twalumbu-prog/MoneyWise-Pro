@@ -5,17 +5,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowRight } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { engagementService } from 'core';
-import type { ActivityResult, ProgressView } from 'core';
+import type { ActivityResult, DisciplineView, ProgressView } from 'core';
 import { SuccessMark } from '../payments/SuccessMark';
 import { cardShadow } from '../home/HomeCard';
 import { StackBar, useCountUp } from './rewardParts';
 import { RewardImpact } from './RewardImpact';
 import { RewardLeaderboard, type Boards } from './RewardLeaderboard';
 import { hapticSuccess } from '../../lib/haptics';
+import { DISCIPLINE_QUERY_KEY } from '../../engagement/DisciplineCard';
+import { monthMove, signed } from '../../engagement/monthMove';
 import { colors, fonts, radius } from '../../theme/tokens';
 
-/** Discipline points: 10 for every good thing done with your money (an action the streak already counts). Not money, not XP. */
-export const POINTS_PER_ACTION = 10;
 const WEEK_STEP = 100; // a milestone every 100 points
 const AUTO_ADVANCE_MS = 6500; // as the card on Home
 const SLIDE_MS = 450; // long enough for the push onto the copy of the first slide to finish
@@ -45,7 +45,7 @@ function DoneTick() {
  * MoneyWise learned from it, and where it leaves you on the leaderboard, with a reminder for friends who still have
  * transactions to classify.
  */
-export function ConfirmReward({ confirmed, left, before, after, results, learned, done, beforeBoards, settled, onDone }: {
+export function ConfirmReward({ confirmed, left, before, after, results, learned, done, beforeBoards, beforeMonth, settled, onDone }: {
     confirmed: number;
     /** Still waiting after this session. */
     left: number;
@@ -57,18 +57,23 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
     done: { captureIds?: string[]; entryIds?: string[] };
     /** The leaderboard as it stood before this sitting. */
     beforeBoards: Boards | null;
+    /** This month's score as it stood before this sitting. */
+    beforeMonth: DisciplineView | null;
     /** The bookings are through: until then the changes and the leaderboard are not read. */
     settled: boolean;
     onDone: () => void;
 }) {
     const insets = useSafeAreaInsets();
-    const gained = confirmed * POINTS_PER_ACTION;
+    // What the server says each one earned: the day has a limit, so later ones can earn less.
+    const gained = results.reduce((t, r) => t + (r.points?.earned ?? 0), 0);
+    const month = useQuery<DisciplineView>({ queryKey: DISCIPLINE_QUERY_KEY, queryFn: () => engagementService.discipline(), enabled: settled, staleTime: 0, refetchOnMount: 'always', retry: 1 });
+    const move = month.isFetching || !settled ? null : monthMove(beforeMonth, month.data);
     const impact = useQuery({ queryKey: ['classify-impact', done], queryFn: () => engagementService.classifyImpact(done), enabled: settled, staleTime: Infinity, gcTime: 0, retry: 1 });
 
     // This week's points: what was there already, and what this sitting added.
-    const weekBefore = (before?.recap.actions ?? Math.max(0, (after?.recap.actions ?? confirmed) - confirmed)) * POINTS_PER_ACTION;
+    const weekBefore = before?.recap.points ?? Math.max(0, (after?.recap.points ?? 0) - gained);
     // Shown straight away from what was confirmed here; the server's total can only add to it (a figure must not drop).
-    const weekAfter = Math.max(weekBefore + gained, (after?.recap.actions ?? 0) * POINTS_PER_ACTION);
+    const weekAfter = Math.max(weekBefore + gained, after?.recap.points ?? 0);
     const added = weekAfter - weekBefore;
     const milestone = (Math.floor(weekAfter / WEEK_STEP) + 1) * WEEK_STEP;
     const weekShown = Math.round(useCountUp(weekBefore, weekAfter, 500, 1100));
@@ -146,12 +151,22 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
                 </View>
 
                 <View style={s.card}>
-                    <View style={s.head}><Text style={s.eyebrow}>POINTS THIS WEEK</Text><Text style={s.headRight}>{weekShown} points</Text></View>
+                    <View style={s.head}><Text style={s.eyebrow}>DISCIPLINE POINTS THIS WEEK</Text><Text style={s.headRight}>{weekShown} points</Text></View>
                     <StackBar base={weekBefore / milestone} added={added / milestone} baseColor={POINTS_BEFORE} addedColor={POINTS_NEW} trackColor="#F4F5F8" delay={500} />
                     <View style={s.legend}>
                         <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_BEFORE }]} /><Text style={s.note}>{weekBefore} already</Text></View>
                         <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_NEW }]} /><Text style={[s.note, s.addedNote]}>+{added} just now</Text></View>
                     </View>
+                    {settled && confirmed > 0 && added === 0 && !!after?.rates.dayLimit && <Text style={s.note}>You’ve had today’s points for this. Confirming still keeps your month on track.</Text>}
+                    {!!move && (
+                        <View style={s.move} accessible accessibilityLabel={`${move.month} score ${move.to} of ${move.max}`}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={s.moveTitle}>{move.month} score</Text>
+                                <Text style={s.note} numberOfLines={2}>{move.parts.length ? move.parts.map((x) => `${x.label} ${signed(x.change)}`).join(' · ') : 'From your budgets, Grow plan and habits'}</Text>
+                            </View>
+                            <Text style={s.moveTo}>{move.from !== null && move.from !== move.to ? `${move.from} → ${move.to}` : move.to}<Text style={s.note}> of {move.max}</Text></Text>
+                        </View>
+                    )}
                 </View>
 
                 <View style={[s.card, s.swipeCard]} onTouchStart={() => setTouched(true)}>
@@ -202,6 +217,9 @@ const s = StyleSheet.create({
     lesson: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F9FAFB', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
     lessonWho: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text },
     lessonLabel: { maxWidth: '45%', fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text },
+    move: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 10, marginTop: 2 },
+    moveTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: '#000000' },
+    moveTo: { fontFamily: fonts.bodyBold, fontSize: 15, color: '#000000' },
     legend: { flexDirection: 'row', gap: 18 },
     key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     swatch: { width: 8, height: 8, borderRadius: 4 },

@@ -1,14 +1,15 @@
 import { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
-import { colors, fonts } from '../../../theme/tokens';
+import { fonts, textQuiet, type } from '../../../theme/tokens';
 
 /** Every slide sits in the same minimum height so the card doesn't jump as it moves between them. */
 export const SLIDE_MIN_HEIGHT = 96;
 /** One type scale, row gap and leading-icon column for every slide, so the rows line up from slide to slide. */
-export const ROW_GAP = 10;
+export const ROW_GAP = 12;
 export const LEAD = 24;
-export const TEXT = 12;
-export const SUB = 10;
+export const TEXT = type.body;
+export const SUB = type.caption;
+export const SUB_INK = textQuiet;
 
 export const slideStyles = StyleSheet.create({
     /**
@@ -18,8 +19,8 @@ export const slideStyles = StyleSheet.create({
      */
     body: { flex: 1, justifyContent: 'flex-start', gap: ROW_GAP },
     centre: { minHeight: SLIDE_MIN_HEIGHT - 8, alignItems: 'center', justifyContent: 'center', gap: 6 },
-    empty: { fontFamily: fonts.body, fontSize: 13, color: colors.textFaint, textAlign: 'center', lineHeight: 18 },
-    emptyTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: '#000000', textAlign: 'center' },
+    empty: { fontFamily: fonts.body, fontSize: type.body, color: textQuiet, textAlign: 'center', lineHeight: 18 },
+    emptyTitle: { fontFamily: fonts.bodyBold, fontSize: type.title, color: '#000000', textAlign: 'center' },
     track: { height: 6, backgroundColor: '#E5E5E5', borderRadius: 12, overflow: 'hidden' },
     fill: { height: 6, backgroundColor: '#3B82F6', borderRadius: 60 },
 });

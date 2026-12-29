@@ -1,8 +1,8 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, type LucideIcon } from 'lucide-react-native';
-import { colors, fonts } from '../../../theme/tokens';
-import { slideStyles, TEXT, SUB } from './shared';
+import { fonts } from '../../../theme/tokens';
+import { slideStyles, TEXT, SUB, SUB_INK } from './shared';
 
 export interface Opportunity { title: string; sub: string; href: string; Icon: LucideIcon; ink: string; tint: string }
 
@@ -35,9 +35,9 @@ export const TINTS = {
 };
 
 const s = StyleSheet.create({
-    lead: { fontFamily: fonts.bodyMedium, fontSize: SUB + 1, color: colors.textMuted },
+    lead: { fontFamily: fonts.bodyMedium, fontSize: SUB, color: SUB_INK },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 9 },
     icon: { width: 32, height: 32, borderRadius: 11, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-    title: { fontFamily: fonts.bodyBold, fontSize: TEXT + 0.5, color: '#000000' },
-    sub: { fontFamily: fonts.body, fontSize: SUB + 0.5, color: colors.textMuted },
+    title: { fontFamily: fonts.bodyBold, fontSize: TEXT, color: '#000000' },
+    sub: { fontFamily: fonts.body, fontSize: SUB, color: SUB_INK },
 });

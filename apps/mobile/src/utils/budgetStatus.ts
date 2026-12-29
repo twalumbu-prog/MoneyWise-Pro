@@ -5,23 +5,30 @@ import { colors } from '../theme/tokens';
  * How an account is doing against its budget or target, in two parts that each say one thing:
  * the bar shows how much (one blue; muted red only once a spending limit is passed), the label says whether that is good or bad.
  *
- * The labels are soft tags: a pale fill with a deeper ink of the same hue, from the owner's reference palette. Every ink is at least
- * 4.5:1 on its fill. The words and icon carry the meaning, not the colour.
+ * The labels are quiet: desaturated inks on a barely tinted fill, and no fill at all where there is nothing to judge, so a long list
+ * doesn't turn into a wall of colour. Every ink is at least 4.5:1 on its fill. The words and icon carry the meaning, not the colour.
  */
 export type BudgetTone = 'good' | 'progress' | 'watch' | 'caution' | 'over' | 'neutral';
 
 export const BUDGET_TONES: Record<BudgetTone, { ink: string; fill: string }> = {
-    good: { ink: '#1B7030', fill: '#E1FAE7' },
-    progress: { ink: '#1F5FA8', fill: '#E5F3FE' },
-    watch: { ink: '#875712', fill: '#FCF5DB' },
-    caution: { ink: '#A0541A', fill: '#FFF4EE' },
-    over: { ink: '#B03A32', fill: '#FDEFEE' },
-    neutral: { ink: '#5A5A5A', fill: '#F1F1F1' },
+    good: { ink: '#3F6B52', fill: '#EDF3EF' },
+    progress: { ink: '#47617F', fill: '#EDF1F6' },
+    watch: { ink: '#76602F', fill: '#F6F1E6' },
+    caution: { ink: '#85573A', fill: '#F7EFE9' },
+    over: { ink: '#91504B', fill: '#F7ECEB' },
+    neutral: { ink: '#5B6472', fill: 'transparent' },
 };
 
 export interface BudgetStatus { label: string; tone: BudgetTone; Icon: LucideIcon }
 
-export const BUDGET_BAR = { normal: colors.blue, over: '#CA5556', track: '#EEF1F6' } as const;
+export const BUDGET_BAR = { normal: colors.blue, over: '#BC6A66', track: '#EEF1F6' } as const;
+
+/** What the Reporting filter sorts the labels into. */
+export type StatusGroup = 'look' | 'track' | 'none';
+export function statusGroup(status: BudgetStatus | null): StatusGroup {
+    if (!status || status.label === 'No Target') return 'none';
+    return status.tone === 'over' || status.tone === 'caution' || status.tone === 'watch' ? 'look' : 'track';
+}
 
 /** 1,240 rather than 1,240.00; under K1 keeps the ngwee so it never reads "K0". */
 const short = (n: number) => `K${n < 1 ? n.toFixed(2) : Math.round(n).toLocaleString('en-US')}`;

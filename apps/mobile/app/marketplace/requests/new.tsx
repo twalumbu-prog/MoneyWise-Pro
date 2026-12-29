@@ -2,12 +2,10 @@ import { useEffect, useState } from 'react';
 import { Text, Pressable, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { apiJson } from 'core';
-import { Screen, Card, Btn, Field, Notice } from '../../../src/components/marketplace/ui';
+import { Screen, Card, Btn, Field, DateField, Notice } from '../../../src/components/marketplace/ui';
 import type { CatalogBrowse, CatalogItem, CompareResult } from '../../../src/lib/marketplace';
 import { unitText } from '../../../src/lib/marketplace';
 import { colors, fonts } from '../../../src/theme/tokens';
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Ask suppliers for a price for a quantity of something. Suppliers quote; you accept one. */
 export default function NewRequest() {
@@ -74,7 +72,7 @@ export default function NewRequest() {
             <Field label="Delivery town" value={town} onChangeText={setTown} placeholder="e.g. Kabwe" />
             <Field label="Province (optional)" value={province} onChangeText={setProvince} placeholder="e.g. Central" />
             <Field label="Address or landmark (optional)" value={address} onChangeText={setAddress} />
-            <Field label="Needed by (optional)" value={neededBy} onChangeText={setNeededBy} placeholder={`YYYY-MM-DD, e.g. ${today()}`} />
+            <DateField label="Needed by (optional)" value={neededBy} onChange={setNeededBy} min={new Date()} clearable />
             <Field label="Anything else suppliers should know" value={details} onChangeText={setDetails} multiline />
             <Field label="Your phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" hint="Shared only with the supplier whose quote you accept." />
             <Field label="Keep it open for (days)" value={days} onChangeText={(v) => setDays(v.replace(/\D/g, ''))} keyboardType="numeric" />
