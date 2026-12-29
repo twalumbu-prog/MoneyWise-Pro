@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ChevronRight, Clock, Flame, Globe, Lock, Minus, Share2, Shield, UserPlus, Users, Check } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ChevronRight, Clock, Flame, Globe, Lock, Minus, Search, Share2, Shield, UserPlus, Users, Check } from 'lucide-react-native';
 import { LEAGUE_METALS, Medal } from './Medal';
 import { LinkAccounts } from './LinkAccounts';
 import { FriendRequests } from './FriendRequests';
@@ -21,6 +21,7 @@ const timeLeft = (endsAt: string) => {
 };
 /** What today has done to your place. */
 const todayLine = (b: Board) => {
+    if (b.league.viewing !== b.league.index) return 'You’re looking at another league';
     if (b.me.rank == null) return 'You’re hidden from this board.';
     if (b.me.moved > 0) return `Up ${b.me.moved} place${b.me.moved === 1 ? '' : 's'} today`;
     if (b.me.moved < 0) return `Down ${-b.me.moved} place${b.me.moved === -1 ? '' : 's'} today`;
@@ -33,13 +34,49 @@ const AUDIENCES: { value: LeaderboardVisibility; label: string; hint: string; Ic
     { value: 'PRIVATE', label: 'Private', hint: 'Nobody sees your streak or records. You can still see theirs.', Icon: Lock },
 ];
 
+/** Find people by name and open their profile, where the friend request is sent. Only people who chose to be seen by everyone appear. */
+function FriendSearch() {
+    const router = useRouter();
+    const [text, setText] = useState('');
+    const [term, setTerm] = useState('');
+    useEffect(() => { const t = setTimeout(() => setTerm(text.trim()), 350); return () => clearTimeout(t); }, [text]);
+    const r = useQuery({ queryKey: ['friend-search', term], queryFn: () => engagementService.searchPeople(term), enabled: term.length >= 2, staleTime: 30_000, retry: false });
+    return (
+        <View style={{ gap: 8 }}>
+            <View style={s.search}>
+                <Search size={16} color={colors.textMuted} />
+                <TextInput style={s.searchInput} value={text} onChangeText={setText} placeholder="Search for a friend by name" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search for a friend by name" />
+            </View>
+            {term.length >= 2 && (r.isPending ? <ActivityIndicator color={colors.blue} /> : r.isError ? <Text style={s.muted}>Couldn’t search just now.</Text> : r.data!.people.length === 0 ? (
+                <Text style={s.muted}>Nobody found. They may have chosen to keep their profile to friends, or you can send them an invite code.</Text>
+            ) : (
+                <View style={s.card}>
+                    {r.data!.people.map((p) => (
+                        <Pressable key={p.userId} style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]} onPress={() => router.push(`/people/${p.userId}` as any)} accessibilityRole="button" accessibilityLabel={`See ${p.name}’s profile`}>
+                            <UserAvatar url={p.avatarUrl} name={p.name} size={40} />
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={s.name} numberOfLines={1}>{p.name}</Text>
+                                <Text style={s.sub} numberOfLines={1}>Level {p.level} · {p.league} League</Text>
+                            </View>
+                            <Text style={s.found}>{p.friend ? 'Friends' : p.request === 'SENT' ? 'Requested' : p.request === 'RECEIVED' ? 'Wants to be friends' : 'View'}</Text>
+                            <ChevronRight size={14} color="#000000" />
+                        </Pressable>
+                    ))}
+                </View>
+            ))}
+        </View>
+    );
+}
+
 /** The streak leaderboard: everyone or just friends, who can see you, and a friendly nudge for a friend who hasn't been in today. */
 export function Leaderboard() {
     const router = useRouter();
     const qc = useQueryClient();
     const [scope, setScope] = useState<LeaderboardScope>('everyone');
     const [note, setNote] = useState<string | null>(null);
-    const q = useQuery<Board>({ queryKey: [...LEADERBOARD_QUERY_KEY, scope], queryFn: () => engagementService.leaderboard(scope), staleTime: 30_000, retry: false });
+    // null = your own league; a number = another league you opened to look at.
+    const [viewing, setViewing] = useState<number | null>(null);
+    const q = useQuery<Board>({ queryKey: [...LEADERBOARD_QUERY_KEY, scope, viewing], queryFn: () => engagementService.leaderboard(scope, scope === 'everyone' && viewing !== null ? viewing : undefined), staleTime: 30_000, retry: false, placeholderData: (prev) => prev });
     const refresh = () => { void qc.invalidateQueries({ queryKey: LEADERBOARD_QUERY_KEY }); };
     const visibility = useMutation({
         mutationFn: (v: LeaderboardVisibility) => engagementService.setLeaderboardVisibility(v),
@@ -86,10 +123,16 @@ export function Leaderboard() {
             {league && scope === 'everyone' && (
                 <View style={s.league}>
                     <View style={s.shields}>
-                        {league.all.map((n, i) => <Medal key={n} shape="shield" metal={LEAGUE_METALS[i]} Icon={Shield} size={i === league.index ? 66 : 38} locked={i > league.index} />)}
+                        {league.all.map((n, i) => (
+                            <Pressable key={n} onPress={() => setViewing(i === league.index ? null : i)} accessibilityRole="button" accessibilityLabel={`See the ${n} league`} accessibilityState={{ selected: i === league.viewing }}>
+                                <Medal shape="shield" metal={LEAGUE_METALS[i]} Icon={Shield} size={i === league.viewing ? 66 : 38} locked={i > league.index} />
+                            </Pressable>
+                        ))}
                     </View>
-                    <Text style={s.leagueName}>{league.name} League</Text>
-                    <Text style={s.hint}>{league.index < league.all.length - 1 ? `Top ${league.promoteTop} with ${league.promoteMinXp}+ XP move up on Monday` : 'The top league'}</Text>
+                    <Text style={s.leagueName}>{league.viewingName} League</Text>
+                    {league.viewing !== league.index && <Text style={s.hint}>You’re looking at another league. Tap your own shield to come back.</Text>}
+                    <Text style={s.hint}>{[league.promoteXp != null ? `${league.promoteXp}+ XP this week moves you up` : 'The top league', league.stayXp != null ? `under ${league.stayXp} XP moves you down` : 'you can’t fall from here'].join(' · ')}</Text>
+                    <Text style={s.hint}>Tap a shield to see how the other leagues are doing.</Text>
                 </View>
             )}
             {b && league && (
@@ -101,6 +144,7 @@ export function Leaderboard() {
                     <View style={s.timer}><Clock size={13} color="#041E49" /><Text style={s.timerText}>{timeLeft(league.endsAt)}</Text></View>
                 </View>
             )}
+            <FriendSearch />
             <View style={s.toggle}>
                 {(['everyone', 'friends'] as const).map((v) => (
                     <Pressable key={v} style={[s.toggleBtn, scope === v && s.toggleOn]} onPress={() => { setScope(v); setNote(null); }} accessibilityRole="button" accessibilityState={{ selected: scope === v }}>
@@ -128,7 +172,7 @@ export function Leaderboard() {
 
                     <View style={s.card}>
                         {b.entries.length === 0 || (scope === 'friends' && b.friendCount === 0) ? (
-                            <Text style={s.muted}>{scope === 'friends' ? 'Add a friend to compare streaks and cheer each other on.' : 'Nobody has earned XP in this league yet. Yours could be the first.'}</Text>
+                            <Text style={s.muted}>{scope === 'friends' ? 'Add a friend to compare streaks and cheer each other on.' : 'Nobody has earned XP in this league yet.'}</Text>
                         ) : b.entries.map((e) => (
                             <View key={e.userId}>
                                 {e.userId === firstDown && <Text style={[s.zone, { color: '#DC2626' }]}>▼ Drop zone</Text>}
@@ -138,7 +182,7 @@ export function Leaderboard() {
                         ))}
                         {scope === 'everyone' && !b.entries.some((e) => e.me) && (
                             b.me.rank != null ? <>{b.entries.length > 0 && <View style={s.gap} />}{Row({ ...b.me, rank: b.me.rank })}</>
-                                : <Text style={s.hint}>You’re not shown to everyone. Your week: {b.me.xp} XP.</Text>
+                                : league && league.viewing !== league.index ? null : <Text style={s.hint}>You’re not shown to everyone. Your week: {b.me.xp} XP.</Text>
                         )}
                     </View>
 
@@ -147,7 +191,7 @@ export function Leaderboard() {
                         <Pressable style={s.action} onPress={() => router.push('/couple' as any)} accessibilityRole="button"><UserPlus size={16} color={colors.blue} /><Text style={s.actionText}>Add a friend</Text></Pressable>
                     </View>
 
-                    <Text style={s.fine}>Weekly XP: 10 for each day you log, confirm, save or check in, plus 2 for each action, up to 20 a day.</Text>
+                    <Text style={s.fine}>Weekly XP: 10 for each day you log, confirm, save, check in, set a budget, plan a bill or track a debt, plus 3 for each of those actions, up to 34 a day. Reach the number for your league to move up; a quiet week can move you down.</Text>
 
                     <LinkAccounts onChanged={refresh} />
 
@@ -175,6 +219,9 @@ const s = StyleSheet.create({
     toggleOn: { backgroundColor: '#D3E3FD' },
     toggleText: { fontFamily: fonts.bodyBold, fontSize: 12.5, color: colors.textMuted },
     toggleTextOn: { color: '#041E49' },
+    search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F1F3F4', borderRadius: radius.pill, paddingHorizontal: 14, minHeight: 44 },
+    searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: '#000000', paddingVertical: 8 },
+    found: { fontFamily: fonts.bodyBold, fontSize: 11.5, color: colors.blue },
     note: { fontFamily: fonts.bodyMedium, fontSize: 12.5, color: colors.blue, textAlign: 'center' },
     muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, textAlign: 'center', paddingVertical: 8 },
     hint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, lineHeight: 18 },

@@ -1,6 +1,6 @@
 import { apiJson } from '../api/apiFetch';
 
-export type ActivityKind = 'LOG' | 'CONFIRM' | 'SAVE' | 'CHECKIN';
+export type ActivityKind = 'LOG' | 'CONFIRM' | 'SAVE' | 'CHECKIN' | 'BUDGET' | 'PLAN' | 'DEBT';
 export type ProgressTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 
 export interface StreakView {
@@ -97,7 +97,12 @@ export interface LeaderboardEntry {
     zone: 'UP' | 'DOWN' | 'STAY';
 }
 
-export interface LeagueInfo { index: number; name: string; all: string[]; size: number; endsAt: string; promoteTop: number; promoteMinXp: number }
+export interface LeagueInfo {
+    index: number; name: string; all: string[]; size: number; endsAt: string;
+    /** The league being looked at (yours unless you opened another), and the weekly XP that moves people up (null at the top) or down (null at the bottom) from it. */
+    viewing: number; viewingName: string; promoteXp: number | null; stayXp: number | null;
+}
+export interface PersonResult { userId: string; name: string; avatarUrl: string | null; level: number; league: string; friend: boolean; request: 'SENT' | 'RECEIVED' | null }
 
 /** The most a person has ever done. */
 export interface PersonalRecords {
@@ -187,8 +192,12 @@ export const engagementService = {
     progress(): Promise<ProgressView> {
         return apiJson('/engagement/progress');
     },
-    leaderboard(scope: LeaderboardScope): Promise<Leaderboard> {
-        return apiJson(`/engagement/leaderboard?scope=${scope}`);
+    leaderboard(scope: LeaderboardScope, league?: number): Promise<Leaderboard> {
+        return apiJson(`/engagement/leaderboard?scope=${scope}${league === undefined ? '' : `&league=${league}`}`);
+    },
+    /** Find people by name to send a friend request. Only people who chose to be seen by everyone appear. */
+    searchPeople(q: string): Promise<{ people: PersonResult[] }> {
+        return apiJson(`/engagement/friends/search?q=${encodeURIComponent(q)}`);
     },
     setLeaderboardVisibility(visibility: LeaderboardVisibility): Promise<{ visibility: LeaderboardVisibility }> {
         return apiJson('/engagement/leaderboard/visibility', { method: 'PUT', body: JSON.stringify({ visibility }) });

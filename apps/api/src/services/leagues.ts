@@ -4,14 +4,15 @@
  */
 export const LEAGUES = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Diamond'] as const;
 export const DAY_XP = 10;
-export const ACTION_XP = 2;
-export const ACTIONS_COUNTED = 5;
-export const PROMOTE_TOP = 3;
-export const PROMOTE_MIN_XP = 40;
-export const DROP_BOTTOM = 3;
-export const DROP_GROUP_MIN = 10;
-export const DROP_BELOW_XP = 20;
-
+export const ACTION_XP = 3;
+export const ACTIONS_COUNTED = 8;
+/**
+ * Where a week ends. Reach PROMOTE_XP[league] and you move up; fall under STAY_XP[league] and you move down; in between you stay.
+ * It is about your own week, not your rank, so a league of three still moves people both ways. Bronze can't fall and Diamond can't climb.
+ * A full week of daily habits is about 200 XP, so moving up takes most of a week's effort and a quiet week costs a place.
+ */
+export const PROMOTE_XP = [110, 140, 170, 200];
+export const STAY_XP = [0, 50, 70, 90, 110];
 /** XP for one day with this many actions (across all of a person's accounts). */
 export const dayXp = (actions: number) => (actions > 0 ? DAY_XP + ACTION_XP * Math.min(actions, ACTIONS_COUNTED) : 0);
 
@@ -29,9 +30,9 @@ export function rankByXp<T extends Standing>(list: T[]): (T & { rank: number })[
     return sorted.map((x, i) => { if (i === 0 || x.xp !== sorted[i - 1].xp || x.streak !== sorted[i - 1].streak) rank = i + 1; return { ...x, rank }; });
 }
 
-/** Where a place stands as the week closes: up, down or staying. */
-export function zoneOf(rank: number, xp: number, size: number, league: number): 'UP' | 'DOWN' | 'STAY' {
-    if (league < LEAGUES.length - 1 && rank <= PROMOTE_TOP && xp >= PROMOTE_MIN_XP) return 'UP';
-    if (league > 0 && size >= DROP_GROUP_MIN && rank > size - DROP_BOTTOM && xp < DROP_BELOW_XP) return 'DOWN';
+/** Where a person stands as the week closes: up, down or staying. */
+export function zoneOf(xp: number, league: number): 'UP' | 'DOWN' | 'STAY' {
+    if (league < LEAGUES.length - 1 && xp >= PROMOTE_XP[league]) return 'UP';
+    if (league > 0 && xp < STAY_XP[league]) return 'DOWN';
     return 'STAY';
 }

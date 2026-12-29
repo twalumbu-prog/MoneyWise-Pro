@@ -8,7 +8,7 @@ import { levelFor, lusakaDay } from './progress.service';
 import { accountsOf, allLinks } from './linkedAccounts.service';
 import { ownPictures } from './pictures.service';
 import { awardedDiscipline } from './disciplineXp';
-import { LEAGUES, PROMOTE_MIN_XP, PROMOTE_TOP, dayXp, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
+import { LEAGUES, PROMOTE_XP, STAY_XP, dayXp, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
 
 /**
  * The streak leaderboard and the friendly messages around it. "Friends" are a person's partners and friends (an active Couple/Friend
@@ -170,7 +170,7 @@ export async function facesOf(list: Person[]) {
 const competes = (p: Person) => p.visibility === 'EVERYONE' && (p.xp > 0 || p.streak > 0);
 
 export const leaderboardService = {
-    async board(userId: string, scope: BoardScope) {
+    async board(userId: string, scope: BoardScope, viewLeague?: number) {
         const today = lusakaDay();
         const own = await accountsOf(userId);
         const [friendIds, { data: nudged }] = await Promise.all([
@@ -185,12 +185,14 @@ export const leaderboardService = {
         friends.delete(meId);
         const nudgedSet = new Set((nudged ?? []).map((n: any) => personOf(n.to_user)));
 
+        // Any league can be looked at (read-only); the default is your own.
+        const shown = scope === 'everyone' && Number.isInteger(viewLeague) && viewLeague! >= 0 && viewLeague! < LEAGUES.length ? viewLeague! : me.league;
         const pool = scope === 'friends'
             ? [...friends].map((id) => people.get(id)!).filter((p) => p && p.visibility !== 'PRIVATE')
-            : [...people.values()].filter((p) => p.id !== meId && p.league === me.league && competes(p));
+            : [...people.values()].filter((p) => p.id !== meId && p.league === shown && competes(p));
         const faces = await facesOf([...pool, me]);
         const others = pool.filter((p) => { const f = faces.get(p.id); return f?.active && (scope === 'friends' || !f.test); });
-        const includeMe = scope === 'friends' || me.visibility === 'EVERYONE';
+        const includeMe = scope === 'friends' || (me.visibility === 'EVERYONE' && shown === me.league);
         const list = includeMe ? [...others, me] : others;
 
         const now = rankByXp(list.map((p) => ({ p, xp: p.xp, streak: p.streak })));
@@ -208,7 +210,7 @@ export const leaderboardService = {
                 xp: p.xp, streak: p.streak, best: p.best, doneToday: p.doneToday, me: isMe, friend, rank,
                 /** Places gained (+) or lost (-) today. */
                 moved: monday ? 0 : (before.get(p.id) ?? rank) - rank,
-                zone: scope === 'everyone' ? zoneOf(rank, p.xp, list.length, me.league) : ('STAY' as const),
+                zone: scope === 'everyone' ? zoneOf(p.xp, shown) : ('STAY' as const),
                 nudgedToday: nudgedSet.has(p.id), canNudge: friend && !isMe && !p.doneToday && !nudgedSet.has(p.id),
             };
         };
@@ -217,7 +219,11 @@ export const leaderboardService = {
         const mine = all.find((e) => e.me) ?? { ...entry(me, 0), rank: null, moved: 0, zone: 'STAY' as const };
         return {
             scope, visibility: me.visibility, chosen: me.chosen, friendCount: friends.size, entries, me: mine,
-            league: { index: me.league, name: LEAGUES[me.league], all: [...LEAGUES], size: list.length, endsAt: weekEndsAt(today), promoteTop: PROMOTE_TOP, promoteMinXp: PROMOTE_MIN_XP },
+            league: {
+                index: me.league, name: LEAGUES[me.league], all: [...LEAGUES], size: list.length, endsAt: weekEndsAt(today),
+                /** The league being looked at (yours unless another was asked for), and the XP that moves people up or down from it. */
+                viewing: shown, viewingName: LEAGUES[shown], promoteXp: shown < LEAGUES.length - 1 ? PROMOTE_XP[shown] : null, stayXp: shown > 0 ? STAY_XP[shown] : null,
+            },
         };
     },
 
@@ -357,13 +363,13 @@ export async function runLeagueRollover(budgetMs = 45_000) {
     const stats = { checked: 0, up: 0, down: 0, errors: 0 };
     const { people } = await loadPeople(lastSunday);
     for (let league = 0; league < LEAGUES.length; league++) {
-        // Last week's board: who earned something, or was keeping a streak.
-        const group = [...people.values()].filter((p) => p.league === league && p.visibility === 'EVERYONE' && (p.xp > 0 || p.streak > 0));
+        // Everyone in the league is judged on their own week, including people who did nothing: a quiet week costs a place.
+        const group = [...people.values()].filter((p) => p.league === league);
         for (const x of rankByXp(group.map((p) => ({ p, xp: p.xp, streak: p.streak })))) {
             if (Date.now() > deadline) return stats;
             if (x.p.rolledWeek === thisWeek) continue;
             stats.checked++;
-            const zone = zoneOf(x.rank, x.xp, group.length, league);
+            const zone = zoneOf(x.xp, league);
             const next = zone === 'UP' ? league + 1 : zone === 'DOWN' ? league - 1 : league;
             const { error } = await supabase.from('user_progress').update({ league: next, best_league: Math.max(x.p.bestLeague, next), league_rolled_week: thisWeek }).in('user_id', x.p.accounts);
             if (error) { stats.errors++; console.error('[League]', error.message); continue; }
