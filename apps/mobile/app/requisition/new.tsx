@@ -27,9 +27,11 @@ import { useGoBack } from '../../src/hooks/useGoBack';
 import { showSendResult } from '../../src/lib/sendResult';
 import { ContactSuggestions, ContactPickerSheet, useContactBook } from '../../src/components/payments/ContactPicker';
 import { InlineSearchSelect } from '../../src/components/InlineSearchSelect';
-import { SavedRecipientsList, FavoriteStar, useSavedRecipients, sameRecipient, RECIPIENTS_QUERY_KEY } from '../../src/components/payments/SavedRecipients';
+import { SavedRecipientsList, FavoriteLink, useSavedRecipients, sameRecipient, RECIPIENTS_QUERY_KEY } from '../../src/components/payments/SavedRecipients';
 import { AmountDisplay, Keypad } from '../../src/components/payments/AmountPad';
 import { WalletDropdown } from '../../src/components/payments/WalletDropdown';
+import { AccountTag, type AccountKind } from '../../src/components/payments/AccountTag';
+import { SparkleMark } from '../../src/components/icons/SparkleMark';
 import { StepHeader } from '../../src/components/payments/StepHeader';
 import { StepTransition } from '../../src/components/payments/StepTransition';
 import { PrimaryButton } from '../../src/components/payments/PrimaryButton';
@@ -64,7 +66,6 @@ const METHODS: { value: Method; label: string }[] = [
     { value: 'bank', label: 'Bank' },
 ];
 
-const networkName = (code: string) => (!code ? 'Mobile money' : code === 'MTN' ? 'MTN' : `${code[0]}${code.slice(1).toLowerCase()}`);
 
 /** "K1,250" on buttons; the cents only when there are any. */
 const short = (n: number) => formatKwacha(n).replace(/\.00$/, '');
@@ -509,6 +510,20 @@ export default function NewRequisitionScreen() {
         ? !!selectedRecipient
         : !confirmingName && !!resolvedName && resolvedName !== 'Name not confirmed' && (paymentMethod === 'mobile' ? phoneNumber.length >= 10 : accountNumber.length >= 5 && !!bankId);
 
+    // Someone is chosen or entered: the favourites and recents have done their job and step aside.
+    const chosen = paymentMethod === 'moneywise' ? !!selectedRecipient
+        : paymentMethod === 'mobile' ? phoneNumber.length >= 10
+            : accountNumber.length >= 5 && !!bankId;
+    const clearEntry = () => {
+        hapticTick();
+        setError(null);
+        setResolvedName('');
+        setConfirmingName(false);
+        lookupSeq.current++; // a name still on its way belongs to the old number
+        if (paymentMethod === 'mobile') { setMomoText(''); setContactQuery(''); setPickedContactName(''); onPhoneChange(''); }
+        else { setAccountNumber(''); setBankId(''); setSwiftCode(''); setHolderPhone(''); }
+    };
+
     const goTo = (next: Step) => { Keyboard.dismiss(); setError(null); setStep(next); };
     const back = () => {
         if (submitting) return;
@@ -656,12 +671,18 @@ export default function NewRequisitionScreen() {
     const recipientName = useMyAccount
         ? (paymentInfo?.mobile_money_name || paymentInfo?.bank_account_name || 'My account')
         : paymentMethod === 'moneywise' ? (selectedRecipient?.name ?? '') : resolvedName;
-    const recipientLine = useMyAccount
-        ? (paymentInfo?.mobile_money_number ? `${paymentInfo.mobile_money_provider} · ${paymentInfo.mobile_money_number}` : `${paymentInfo?.bank_name ?? 'Bank'} · ${paymentInfo?.bank_account_number ?? ''}`)
+    // Where the money goes: the number or account on one line, and how it gets there as a label under it.
+    const bankNameOf = (id: string) => banks.find((b: any) => String(b.id ?? b.code) === id)?.name;
+    const destination = useMyAccount
+        ? (paymentInfo?.mobile_money_number || paymentInfo?.bank_account_number || '')
         : paymentMethod === 'moneywise'
-            ? `MoneyWise · ${selectedRecipient?.username ? `@${selectedRecipient.username}` : (selectedRecipient?.organization_name ?? '')}`
-            : paymentMethod === 'mobile' ? `${networkName(momoOperator)} · ${phoneNumber}`
-                : `${banks.find((b: any) => String(b.id ?? b.code) === bankId)?.name ?? 'Bank'} · ${accountNumber}`;
+            ? (selectedRecipient?.username ? `@${selectedRecipient.username}` : (selectedRecipient?.organization_name ?? ''))
+            : paymentMethod === 'mobile' ? phoneNumber : accountNumber;
+    const reviewKind: AccountKind = useMyAccount
+        ? (paymentInfo?.mobile_money_number ? { method: 'MOBILE', bankCode: paymentInfo.mobile_money_provider } : { method: 'BANK', bankName: paymentInfo?.bank_name })
+        : paymentMethod === 'moneywise' ? { method: 'MONEYWISE' }
+            : paymentMethod === 'mobile' ? { method: 'MOBILE', bankCode: momoOperator }
+                : { method: 'BANK', bankCode: bankId, bankName: bankNameOf(bankId) };
     const hasMyAccount = !!(paymentInfo?.mobile_money_number || paymentInfo?.bank_account_number);
     const methods = isCardWallet ? METHODS.filter((m) => m.value !== 'moneywise') : METHODS;
 
@@ -704,7 +725,7 @@ export default function NewRequisitionScreen() {
                         {useItems && (
                             <Pressable onPress={() => goTo('items')} hitSlop={10}><Text style={styles.link}>Total of your items · Edit</Text></Pressable>
                         )}
-                        <WalletDropdown wallets={wallets} selectedId={selectedWalletId} balance={selectedWalletBalance} onSelect={chooseWallet} />
+                        <WalletDropdown onAddWallet={userRole === 'REQUESTOR' ? undefined : () => router.push('/wallet/new?kind=MONEYWISE')} wallets={wallets} selectedId={selectedWalletId} balance={selectedWalletBalance} onSelect={chooseWallet} />
                         {shortBy > 0 && <Text style={styles.over}>{formatKwacha(shortBy)} more than this wallet has</Text>}
                     </View>
                     <Keypad value={amount} onChange={setAmount} onRefused={() => setShake((n) => n + 1)} disabled={useItems} />
@@ -736,10 +757,10 @@ export default function NewRequisitionScreen() {
                                         {selectedRecipient ? (
                                             <RecipientCard
                                                 name={selectedRecipient.name}
-                                                line={`${selectedRecipient.username ? `@${selectedRecipient.username}` : (selectedRecipient.email || selectedRecipient.phone)} · ${selectedRecipient.organization_name}`}
+                                                kind={{ method: 'MONEYWISE' }}
+                                                line={selectedRecipient.username ? `@${selectedRecipient.username}` : (selectedRecipient.email || selectedRecipient.phone || selectedRecipient.organization_name)}
                                                 logoUrl={selectedRecipient.logo_url}
                                                 state="verified"
-                                                action={currentRecipient ? <FavoriteStar on={isFavorite} busy={starBusy} onPress={() => { void toggleFavoriteOf(currentRecipient, isFavorite); }} /> : null}
                                                 onClear={handleClearRecipient}
                                             />
                                         ) : (
@@ -868,18 +889,22 @@ export default function NewRequisitionScreen() {
                                 </View>
                             </>
                         )}
-                        </AnimatedTabContent>
 
                         {paymentMethod !== 'moneywise' && (paymentMethod === 'mobile' ? phoneNumber.length >= 10 : accountNumber.length >= 5) && (
                             <RecipientCard
                                 name={resolvedName || 'Waiting for valid details…'}
-                                line={paymentMethod === 'mobile' ? `${networkName(momoOperator)} · ${phoneNumber}` : `${banks.find((b: any) => String(b.id ?? b.code) === bankId)?.name ?? 'Choose the bank'} · ${accountNumber}`}
+                                kind={paymentMethod === 'mobile' ? { method: 'MOBILE', bankCode: momoOperator } : bankId ? { method: 'BANK', bankCode: bankId, bankName: banks.find((b: any) => String(b.id ?? b.code) === bankId)?.name } : undefined}
+                                line={paymentMethod === 'mobile' ? phoneNumber : accountNumber}
                                 state={confirmingName ? 'checking' : recipientReady ? 'verified' : 'problem'}
-                                action={currentRecipient && recipientReady ? <FavoriteStar on={isFavorite} busy={starBusy} onPress={() => { void toggleFavoriteOf(currentRecipient, isFavorite); }} /> : null}
+                                onClear={clearEntry}
                             />
                         )}
 
-                        {!isPersonal && (hasMyAccount ? (
+                        {chosen && currentRecipient && (paymentMethod === 'moneywise' || recipientReady) && (
+                            <FavoriteLink on={isFavorite} busy={starBusy} onPress={() => { void toggleFavoriteOf(currentRecipient, isFavorite); }} />
+                        )}
+
+                        {!chosen && !isPersonal && (hasMyAccount ? (
                             <Pressable style={styles.myAccount} onPress={() => { hapticImpact('Light'); setUseMyAccount(true); goTo('review'); }} accessibilityRole="button" accessibilityLabel="Pay to my account">
                                 <View style={styles.circle}><User size={20} color={colors.blue} /></View>
                                 <View style={{ flex: 1 }}>
@@ -892,14 +917,16 @@ export default function NewRequisitionScreen() {
                             <Text style={styles.quiet}>To pay yourself, add your bank or mobile money details in Settings → My Profile.</Text>
                         ) : null)}
 
-                        {saved.data && (
+                        {!chosen && saved.data && (
                             <SavedRecipientsList
+                                bankNames={Object.fromEntries(banks.map((b: any) => [String(b.id ?? b.code), String(b.name)]))}
                                 favorites={saved.data.favorites}
                                 recents={saved.data.recents}
                                 onPick={(r) => { void pickSaved(r); }}
                                 onToggleFavorite={(r) => { void toggleFavoriteOf({ method: r.method, account: r.account, bankCode: r.bankCode, name: r.name }, r.favorite); }}
                             />
                         )}
+                        </AnimatedTabContent>
                     </ScrollView>
                     <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
                         <PrimaryButton label={recipientReady ? 'Next' : 'Choose who to pay'} disabled={!recipientReady} onPress={() => goTo('review')} />
@@ -914,18 +941,12 @@ export default function NewRequisitionScreen() {
                         <View style={styles.hero}>
                             <Text style={styles.heroAmount} adjustsFontSizeToFit numberOfLines={1}>{formatKwacha(total)}</Text>
                             <Text style={styles.heroTo}>to {recipientName}</Text>
-                            <Text style={styles.quiet}>{recipientLine}</Text>
+                            {!!destination && <Text style={styles.quiet}>{destination}</Text>}
+                            <View style={styles.heroTag}><AccountTag {...reviewKind} /></View>
                         </View>
 
                         <View style={styles.field}>
                             <Text style={styles.label}>What is it for?</Text>
-                            <View style={styles.chips}>
-                                {notes.map((n) => (
-                                    <Pressable key={n} onPress={() => { hapticTick(); setDescription(n); setNoteMissing(false); setError(null); }} style={styles.chip} accessibilityRole="button" accessibilityLabel={`Use ${n}`}>
-                                        <Text style={styles.chipText}>{n}</Text>
-                                    </Pressable>
-                                ))}
-                            </View>
                             <View style={[fieldStyles.box, noteMissing && styles.boxError]}>
                                 <PenLine size={FIELD_ICON} color={noteMissing ? '#B42318' : colors.textFaint} />
                                 <TextInput
@@ -939,6 +960,20 @@ export default function NewRequisitionScreen() {
                                 />
                             </View>
                             {noteMissing && <Text style={styles.over} accessibilityRole="alert">Say what this is for. It is how the payment gets accounted for.</Text>}
+                            {notes.length > 0 && (
+                                <>
+                                    <View style={styles.suggestedRow}>
+                                        <SparkleMark />
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsScroll} contentContainerStyle={styles.chips}>
+                                        {notes.map((n) => (
+                                            <Pressable key={n} onPress={() => { hapticTick(); setDescription(n); setNoteMissing(false); setError(null); }} style={styles.chip} accessibilityRole="button" accessibilityLabel={`Use ${n}`}>
+                                                <Text style={styles.chipText}>{n}</Text>
+                                            </Pressable>
+                                        ))}
+                                    </ScrollView>
+                                    </View>
+                                </>
+                            )}
                         </View>
 
                         {useDepartments && (
@@ -950,7 +985,7 @@ export default function NewRequisitionScreen() {
                         )}
 
                         {!useMyAccount && (
-                            <WalletDropdown align="stretch" wallets={paymentMethod === 'moneywise' ? wallets.filter((w) => !w.is_card_wallet) : wallets} selectedId={selectedWalletId} balance={selectedWalletBalance} onSelect={chooseWallet} />
+                            <WalletDropdown onAddWallet={userRole === 'REQUESTOR' ? undefined : () => router.push('/wallet/new?kind=MONEYWISE')} align="stretch" wallets={paymentMethod === 'moneywise' ? wallets.filter((w) => !w.is_card_wallet) : wallets} selectedId={selectedWalletId} balance={selectedWalletBalance} onSelect={chooseWallet} />
                         )}
                         {cardFee > 0 && <Text style={styles.quiet}>Paid from your Card Wallet. A payout charge of {formatKwacha(cardFee)} is added.</Text>}
                         {paymentMethod === 'moneywise' && !useMyAccount && <Text style={styles.quiet}>Arrives at once. No fee.</Text>}
@@ -1172,8 +1207,12 @@ const styles = StyleSheet.create({
     circle: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EAF1FF', alignItems: 'center', justifyContent: 'center' },
     hero: { alignItems: 'center', gap: 4, paddingVertical: 8 },
     heroAmount: { fontFamily: fonts.bodyBold, fontSize: 48, color: colors.navy, fontVariant: ['tabular-nums'] },
+    heroTag: { flexDirection: 'row', justifyContent: 'center', marginTop: 4 },
     heroTo: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text, textAlign: 'center' },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    suggestedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 16 },
+    // Bleeds to the screen edges so a cut-off chip shows there is more to scroll to.
+    chipsScroll: { flex: 1, marginRight: -20, flexGrow: 1 },
+    chips: { flexDirection: 'row', gap: 8, paddingRight: 20 },
     chip: { minHeight: 36, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
     chipText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.borderStrong },

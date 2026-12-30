@@ -51,6 +51,7 @@ export default function NewWalletScreen() {
                   }),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
+            qc.invalidateQueries({ queryKey: ['wallets'] });
             safeBack();
         },
         onError: (e: Error) => Alert.alert('Could not create it', e.message),
