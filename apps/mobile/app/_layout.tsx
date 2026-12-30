@@ -12,10 +12,10 @@ import { useIsRestoring } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
 import {
     useFonts,
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_700Bold,
-} from '@expo-google-fonts/dm-sans';
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_700Bold,
+} from '@expo-google-fonts/figtree';
 
 import { initCore } from '../src/platform';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
@@ -117,9 +117,9 @@ const MomoCaptureFlush: React.FC = () => {
 
 export default function RootLayout() {
     const [fontsLoaded, fontError] = useFonts({
-        DMSans_400Regular,
-        DMSans_500Medium,
-        DMSans_700Bold,
+        Figtree_400Regular,
+        Figtree_500Medium,
+        Figtree_700Bold,
         'Advercase-Bold': require('../assets/fonts/Advercase-Bold.ttf'),
         'Advercase-Regular': require('../assets/fonts/Advercase-Regular.ttf'),
     });
@@ -156,6 +156,8 @@ export default function RootLayout() {
                         <Stack.Screen name="integrations-return" options={{ animation: 'none' }} />
                         <Stack.Screen name="requisition/[id]" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="requisition/new" options={{ animation: 'slide_from_bottom' }} />
+                        <Stack.Screen name="bills/index" options={{ animation: 'slide_from_bottom' }} />
+                        <Stack.Screen name="bills/pay" options={{ animation: 'slide_from_right' }} />
                         <Stack.Screen name="requisition/new-loan" options={{ animation: 'slide_from_bottom' }} />
                         <Stack.Screen name="requisition/new-advance" options={{ animation: 'slide_from_bottom' }} />
                         <Stack.Screen name="requisition/new-invest" options={{ animation: 'slide_from_bottom' }} />

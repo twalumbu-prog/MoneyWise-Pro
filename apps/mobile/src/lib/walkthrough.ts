@@ -131,7 +131,7 @@ export const BUSINESS_TASKS: WalkthroughTask[] = [
         blurb: 'Raise a request to pay for an expense, a supplier or a purchase.',
         achieved: 'made your first payment request',
         why: 'Every payment goes through a request, so there is always a record of who asked, who approved and what it was for.',
-        how: ['Tap + on Inbox and choose a request.', 'Describe the expense, add the amount and who to pay.', 'Submit it, then approve and pay. It is categorised for your reports automatically.'],
+        how: ['Tap + on Inbox and choose a request.', 'Enter the amount and who to pay, then say what it is for.', 'Submit it, then approve and pay. It is categorised for your reports automatically.'],
         cta: 'Create a request', route: '/requisition/new',
     },
     {
