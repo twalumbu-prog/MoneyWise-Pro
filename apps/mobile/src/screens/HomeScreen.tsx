@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Inbox, ArrowDownToLine, ArrowLeftRight, Sprout, Settings, Users } from 'lucide-react-native';
+import { Inbox, ArrowDownToLine, ArrowLeftRight, Sprout, Settings, Users, ReceiptText } from 'lucide-react-native';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
 import { GrowPanel, useGrowSettings } from '../components/grow/GrowPanel';
 import { useGrowNews } from '../components/grow/useGrowSeen';
@@ -38,6 +38,8 @@ import { GlassDock } from '../components/home/GlassDock';
 import { DailyBrief } from '../components/home/DailyBrief';
 import { cardBorder, colors, fonts, radius, type } from '../theme/tokens';
 import { useGrowRequest } from '../lib/goToGrow';
+import { hapticImpact } from '../lib/haptics';
+import { useBillsStatus } from '../components/bills/shared';
 
 type HomeMode = 'home' | 'grow';
 
@@ -62,6 +64,9 @@ export function HomeScreen() {
     const { state: profileState } = usePersonalOnboarding();
     const myAvatar = logoUrl ?? profileState?.profile.avatarUrl ?? profileState?.profile.providerPhotoUrl ?? null;
     const myName = [profileState?.profile.firstName, profileState?.profile.lastName].filter(Boolean).join(' ') || userName || 'You';
+    const bills = useBillsStatus().data;
+    // Shown where bills can be paid; without a wallet yet, the Bills screen says how to get one.
+    const showBills = !!(bills?.available || bills?.needsWallet);
     const [receiveOpen, setReceiveOpen] = useState(false);
     const [quickAddOpen, setQuickAddOpen] = useState(false);
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -178,23 +183,33 @@ export function HomeScreen() {
                 <AccountsCard />
 
                 <View style={styles.quick}>
-                    <Pressable onPress={() => setReceiveOpen(true)} style={({ pressed }) => [styles.quickHalf, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Receive money">
-                        <ArrowDownToLine size={16} color="#000000" strokeWidth={1.8} />
-                        <Text style={styles.quickText}>Receive Money</Text>
+                    <Pressable onPress={() => { hapticImpact('Light'); setReceiveOpen(true); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={'Deposit or receive money'}>
+                        <ArrowDownToLine size={18} color="#000000" strokeWidth={1.8} />
+                        <Text style={styles.quickText} numberOfLines={1}>Deposit</Text>
                     </Pressable>
                     <View style={styles.quickDivider} />
                     <TourTarget id="inbox-new" style={{ flex: 1 }}>
-                        <Pressable onPress={() => router.push('/requisition/new')} style={({ pressed }) => [styles.quickHalf, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={isPro ? 'New request' : 'Send money'}>
-                            <ArrowLeftRight size={16} color="#000000" strokeWidth={1.8} />
-                            <Text style={styles.quickText}>{isPro ? 'New Request' : 'Send Money'}</Text>
+                        <Pressable onPress={() => { hapticImpact('Light'); router.push('/requisition/new'); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={isPro ? 'New request' : 'Send money'}>
+                            <ArrowLeftRight size={18} color="#000000" strokeWidth={1.8} />
+                            <Text style={styles.quickText} numberOfLines={1}>{isPro ? 'Request' : 'Send'}</Text>
                         </Pressable>
                     </TourTarget>
+                    {showBills && (
+                        <>
+                            <View style={styles.quickDivider} />
+                            <Pressable onPress={() => { hapticImpact('Light'); router.push('/bills' as any); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={"Pay bills"}>
+                                <ReceiptText size={18} color="#000000" strokeWidth={1.8} />
+                                <Text style={styles.quickText} numberOfLines={1}>Bills</Text>
+                            </Pressable>
+                        </>
+                    )}
                 </View>
 
                 {!isPro && <PartnerApprovalsCard />}
 
                 <HomeInsightsCard />
-                {isPro ? <QuickActionsCard /> : <OtherServicesCard />}
+                {isPro ? <QuickActionsCard /> : null}
+                <OtherServicesCard billsOnly={isPro} />
             </ScrollView>
 
             {!dock && !systemBar && (
@@ -248,7 +263,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1, borderColor: cardBorder, minHeight: 64,
         ...cardShadow,
     },
-    quickHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 20 },
+    quickAction: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 20 },
     quickText: { fontFamily: fonts.bodyMedium, fontSize: type.body, color: '#000000' },
     quickDivider: { width: 1, height: 24, backgroundColor: cardBorder },
     assistantWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },

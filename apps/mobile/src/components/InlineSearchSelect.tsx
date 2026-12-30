@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Keyboard } from 'react-native';
 import { ChevronDown, Search, Check } from 'lucide-react-native';
 import { colors, fonts, radius } from '../theme/tokens';
+import { fieldStyles } from './payments/fields';
 
 export interface InlineItem { id: string; label: string }
 
@@ -20,7 +21,10 @@ export const InlineSearchSelect: React.FC<{
     onOpen?: () => void;
     onQueryChange?: () => void;
     maxVisible?: number;
-}> = ({ items, selectedId, placeholder, searchPlaceholder = 'Type to search…', onSelect, renderIcon, onOpen, onQueryChange, maxVisible = 6 }) => {
+    /** The payment screens' field look, with its icon. */
+    pill?: boolean;
+    leftIcon?: React.ReactNode;
+}> = ({ pill, leftIcon, items, selectedId, placeholder, searchPlaceholder = 'Type to search…', onSelect, renderIcon, onOpen, onQueryChange, maxVisible = 6 }) => {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const inputRef = useRef<TextInput>(null);
@@ -39,10 +43,10 @@ export const InlineSearchSelect: React.FC<{
 
     if (!open) {
         return (
-            <Pressable style={styles.field} onPress={begin} accessibilityRole="button" accessibilityLabel={selected ? selected.label : placeholder}>
+            <Pressable style={[styles.field, pill && fieldStyles.box]} onPress={begin} accessibilityRole="button" accessibilityLabel={selected ? selected.label : placeholder}>
                 <View style={styles.main}>
-                    {!!selected && renderIcon?.(selected.label)}
-                    <Text style={[styles.text, !selected && styles.placeholder]} numberOfLines={1}>{selected?.label || placeholder}</Text>
+                    {selected && renderIcon ? renderIcon(selected.label) : leftIcon}
+                    <Text style={[styles.text, pill && fieldStyles.text, !selected && styles.placeholder]} numberOfLines={1}>{selected?.label || placeholder}</Text>
                 </View>
                 <ChevronDown size={16} color={colors.textFaint} />
             </Pressable>
@@ -51,12 +55,12 @@ export const InlineSearchSelect: React.FC<{
 
     return (
         <View>
-            <View style={[styles.field, styles.fieldOpen]}>
+            <View style={[styles.field, pill && fieldStyles.box, styles.fieldOpen]}>
                 <Search size={16} color={colors.blue} />
                 <TextInput
                     ref={inputRef}
                     autoFocus
-                    style={styles.input}
+                    style={[styles.input, pill && fieldStyles.text]}
                     value={query}
                     onChangeText={(t) => { setQuery(t); onQueryChange?.(); }}
                     placeholder={searchPlaceholder}

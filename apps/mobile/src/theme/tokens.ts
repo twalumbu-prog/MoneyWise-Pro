@@ -48,16 +48,16 @@ export const cardBorder = '#E5E7EB';
 /**
  * Advercase is the display face on web but ships only as .woff2, which React
  * Native cannot load — the .ttf/.otf originals and an embedding licence are
- * still outstanding (PLAN.md §4.1). Until then the app falls back to the DM Sans
- * stack, which is already the web body face.
+ * still outstanding (PLAN.md §4.1). Until then the app falls back to the Figtree
+ * stack, the app's body face. (The web app still uses DM Sans.)
  */
 export const fonts = {
     advercase: 'Advercase-Bold',
     advercaseRegular: 'Advercase-Regular',
-    display: 'DMSans_700Bold',
-    body: 'DMSans_400Regular',
-    bodyMedium: 'DMSans_500Medium',
-    bodyBold: 'DMSans_700Bold',
+    display: 'Figtree_700Bold',
+    body: 'Figtree_400Regular',
+    bodyMedium: 'Figtree_500Medium',
+    bodyBold: 'Figtree_700Bold',
 } as const;
 
 /** Bottom tab bar height, matching the web mobile nav (88px). */
