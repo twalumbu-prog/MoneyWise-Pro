@@ -6,7 +6,7 @@ import { ownWorkspaceId } from './pictures.service';
 import { firstNameOf } from './emailPersonal';
 import { boardName, friendIdsOf, tell, LeaderboardError } from './leaderboard.service';
 import { lusakaDay } from './progress.service';
-import { dayXp } from './leagues';
+import { dayTotal } from './disciplinePoints';
 import { addedByAccount, categoryChanges, reminderMessage, type CategoryChange, type ChartAccount, type FiledEntry } from './classifyRewardRules';
 
 /**
@@ -124,11 +124,11 @@ export const classifyRewardService = {
         }
         const [{ data: sender }, { data: days }] = await Promise.all([
             supabase.from('users').select('name, first_name, email').eq('id', fromId).maybeSingle(),
-            supabase.from('engagement_days').select('kinds, actions').in('user_id', mine).eq('day', today),
+            supabase.from('engagement_days').select('*').in('user_id', mine).eq('day', today),
         ]);
         const message = reminderMessage(firstNameOf(sender as any) ?? 'A friend', {
             classifiedToday: (days ?? []).some((d: any) => (d.kinds ?? []).includes('CONFIRM')),
-            xpToday: dayXp((days ?? []).reduce((t: number, d: any) => t + (Number(d.actions) || 0), 0)),
+            xpToday: dayTotal((days ?? []) as any[]),
         });
         // A tap opens the confirm screen, on the queue that has something in it.
         const delivered = await tell(to, message, undefined, {

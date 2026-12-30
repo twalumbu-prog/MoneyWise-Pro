@@ -50,8 +50,8 @@ export function reminderMessage(who: string, sender: { classifiedToday: boolean;
     if (sender.classifiedToday && sender.xpToday > 0) {
         return {
             title: `${who} classified their money today 🎉`,
-            body: `They earned ${sender.xpToday} XP and sent you a reminder. Classify yours and keep up with them.`,
+            body: `They earned ${sender.xpToday} discipline points and sent you a reminder. Classify yours and keep up with them.`,
         };
     }
-    return { title: `${who} sent you a reminder 👋`, body: 'You have transactions waiting to be classified. A minute is enough, and it earns you XP.' };
+    return { title: `${who} sent you a reminder 👋`, body: 'You have transactions waiting to be classified. A minute is enough, and it earns you discipline points.' };
 }

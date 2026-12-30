@@ -1753,7 +1753,9 @@ ALTER TABLE public.user_progress ADD COLUMN IF NOT EXISTS counts JSONB NOT NULL 
 CREATE TABLE IF NOT EXISTS public.engagement_days (user_id UUID NOT NULL, day DATE NOT NULL, kinds TEXT[] NOT NULL DEFAULT '{}', actions INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, day));
 CREATE TABLE IF NOT EXISTS public.user_challenges (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE', goal_days INTEGER NOT NULL, days_done INTEGER NOT NULL DEFAULT 0, last_day DATE, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ);
 CREATE UNIQUE INDEX IF NOT EXISTS user_challenges_active_uq ON public.user_challenges (user_id, kind) WHERE status = 'ACTIVE';
-ALTER TABLE public.engagement_days ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.engagement_days ADD COLUMN IF NOT EXISTS tally JSONB;
+ALTER TABLE public.engagement_days ADD COLUMN IF NOT EXISTS points INTEGER;
+ALTER TABLE public.engagement_days ENABLE ROW LEVEL SECURITY; -- its functions: 20261229100000_discipline_points.sql
 ALTER TABLE public.user_challenges ENABLE ROW LEVEL SECURITY;
 
 -- Favourite and recent recipients for Send money (20261213100000_saved_recipients.sql)

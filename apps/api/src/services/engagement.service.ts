@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { pushService } from './push.service';
 import * as progress from './progress.service';
 import { advancePath, ensureQuest } from './path.service';
+import { countAction, pointsNow } from './disciplinePoints.service';
 
 /**
  * The mobile "keep coming back" layer, built ON the existing progress system (progress.service.ts), which owns the streak, XP, levels,
@@ -93,10 +94,8 @@ export const engagementService = {
     /** Something good happened with the person's money. Safe to call many times a day: only the first one moves the streak. */
     async recordActivity(userId: string, orgId: string | null, kind: ActivityKind) {
         const today = lusakaDay();
-        // The day's tally (which kinds, how many), kept for the week strip and the recap.
-        const { data: existing } = await supabase.from('engagement_days').select('kinds, actions').eq('user_id', userId).eq('day', today).maybeSingle();
-        const kinds = Array.from(new Set([...(existing?.kinds ?? []), kind]));
-        await supabase.from('engagement_days').upsert({ user_id: userId, day: today, kinds, actions: (existing?.actions ?? 0) + 1 }, { onConflict: 'user_id,day' });
+        // The day's tally (which kinds, how many), kept for the week strip and the recap, and what it earned.
+        const counted = await countAction(userId, today, kind);
 
         let challenge: ChallengeView | null, challengeCompleted = false;
         if (kind === 'SAVE') { const adv = await advanceChallenge(userId, 'TINY_SAVE_7', today); challenge = adv.challenge; challengeCompleted = adv.completed; }
@@ -104,14 +103,16 @@ export const engagementService = {
 
         // The path must have its starting point before this action is counted, so the action counts.
         await ensureQuest(userId).catch(() => null);
-        const r = await progress.recordActivity(userId, orgId, kind, challengeCompleted ? [CHALLENGES.TINY_SAVE_7.badge] : []);
+        const r = await progress.recordActivity(userId, orgId, kind, challengeCompleted ? [CHALLENGES.TINY_SAVE_7.badge] : [], counted.earned);
         const quest = await advancePath(userId).catch((e) => { console.error('[Path]', e?.message); return null; });
+        const now = await pointsNow(userId, today).catch(() => null);
         return {
             ...streakView(r, await weekOf(userId, today, r.streak)),
             ...r.activity,
             milestone: r.activity.extended && EXTRA_MILESTONES.includes(r.streak.current) ? r.streak.current : null,
             xp: r.xp, level: r.level.level, levelUp: r.levelUp, newlyEarned: r.newlyEarned,
             challenge, challengeCompleted, quest,
+            points: { earned: counted.earned, today: now?.today ?? counted.today, week: now?.week ?? counted.today },
         };
     },
 
@@ -121,15 +122,16 @@ export const engagementService = {
         // If last month is due its discipline XP, add it before the totals are read.
         await ensureScored(userId).catch((e) => console.error('[Discipline]', e?.message));
         const snap = await progress.snapshot(userId, orgId);
-        const [week, { data: days }, challenge] = await Promise.all([
+        const [week, { data: days }, challenge, now] = await Promise.all([
             weekOf(userId, today, snap.streak),
             supabase.from('engagement_days').select('actions').eq('user_id', userId).gte('day', dayMinus(today, 6)).lte('day', today),
             currentChallenge(userId, 'TINY_SAVE_7', today),
+            pointsNow(userId, today).catch(() => null),
         ]);
         return {
             ...snap,
             week,
-            recap: { daysActive: week.filter((d) => d.done).length, actions: (days ?? []).reduce((t: number, d: any) => t + (d.actions ?? 0), 0) },
+            recap: { daysActive: week.filter((d) => d.done).length, actions: (days ?? []).reduce((t: number, d: any) => t + (d.actions ?? 0), 0), points: now?.week ?? null, pointsToday: now?.today ?? null },
             challenge,
         };
     },

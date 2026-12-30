@@ -46,7 +46,7 @@ export const AchievementUnlockedOverlay: React.FC = () => {
                     {/* Celebration Header */}
                     <div className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full mb-2">
                         <Zap size={14} className="fill-emerald-500 text-emerald-500" />
-                        {tier ? `${tier.label.toUpperCase()} BADGE` : 'MISSION COMPLETE'} • +{recentlyUnlocked.xp} XP
+                        {tier ? `${tier.label.toUpperCase()} BADGE` : 'MISSION COMPLETE'} • +{recentlyUnlocked.xp} points
                     </div>
 
                     <h2 className="text-2xl font-black text-[#1F1F1F] tracking-tight mb-1">

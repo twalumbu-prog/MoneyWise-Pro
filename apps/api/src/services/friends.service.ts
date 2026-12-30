@@ -148,7 +148,7 @@ export const friendsService = {
         if (access === 'LIMITED') return { ...base, limited: true as const, stats: null, records: null, highlights: null, awards: [] };
 
         const [{ data: days }, { data: progress }, { data: badges }, { data: bonuses }] = await Promise.all([
-            supabase.from('engagement_days').select('day, actions').in('user_id', person.accounts).order('day', { ascending: false }).limit(1000),
+            supabase.from('engagement_days').select('*').in('user_id', person.accounts).order('day', { ascending: false }).limit(1000),
             supabase.from('user_progress').select('best_streak, active_days, best_league, counts').in('user_id', person.accounts),
             supabase.from('user_badges').select('badge_id').in('user_id', person.accounts),
             supabase.from('quest_rewards').select('day, xp').in('user_id', person.accounts),

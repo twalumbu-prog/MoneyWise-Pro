@@ -897,7 +897,7 @@ export const Reporting: React.FC = () => {
                                         <div className="w-full py-4 px-6 flex justify-between items-center border-b border-gray-100">
                                             <div className="flex flex-col">
                                                 <div className="text-gray-500 text-xs font-normal uppercase tracking-wider mb-1">
-                                                    {reportView === 'PROFIT_LOSS' ? 'Total Profit' : 'Net Worth'}
+                                                    {reportView === 'PROFIT_LOSS' ? (isPersonal ? 'Left over' : 'Total Profit') : 'Net Worth'}
                                                 </div>
                                                 <div className="text-black text-3xl font-bold font-['DM_Sans'] leading-none">
                                                     K{(reportView === 'PROFIT_LOSS' ? totals.totalProfit : totals.netWorth).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -1054,7 +1054,7 @@ export const Reporting: React.FC = () => {
                                             <div className="w-full h-24 p-5 bg-gradient-to-r from-[#001533] to-[#003580] rounded-2xl flex justify-between items-center overflow-hidden">
                                                 <div className="flex flex-col justify-start items-start gap-2">
                                                     <div className="text-white text-[10px] font-normal font-['Figtree'] uppercase tracking-wider text-white/70">
-                                                        {reportView === 'PROFIT_LOSS' ? 'Total Profit' : 'Net Worth'}
+                                                        {reportView === 'PROFIT_LOSS' ? (isPersonal ? 'Left over' : 'Total Profit') : 'Net Worth'}
                                                     </div>
                                                     <div className="text-white text-3xl font-bold font-['DM_Sans'] leading-none">
                                                         K {(reportView === 'PROFIT_LOSS' ? totals.totalProfit : totals.netWorth).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
@@ -1392,7 +1392,7 @@ export const Reporting: React.FC = () => {
                         <>
                             <div className="flex items-center justify-between mb-1">
                                 <p className="font-figtree text-xs font-normal uppercase tracking-wide leading-4 text-white">
-                                    Total Profit
+                                    {isPersonal ? 'Left over' : 'Total Profit'}
                                 </p>
                                 <button
                                     onClick={openChart}

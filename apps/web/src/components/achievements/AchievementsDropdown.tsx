@@ -51,7 +51,7 @@ export const AchievementsDropdown: React.FC = () => {
                     {/* Progress Bar & XP */}
                     <div className="flex items-center justify-between text-xs font-semibold mb-2.5">
                         <span className="text-gray-600">{completedCount} of {totalCount} missions completed</span>
-                        <span className="text-gray-400 font-medium">{earnedXp} / {totalXp} XP</span>
+                        <span className="text-gray-400 font-medium">{earnedXp} / {totalXp} points</span>
                     </div>
                     <div className="w-full bg-[#E9EEF6] h-1.5 rounded-full overflow-hidden">
                         <div
@@ -119,7 +119,7 @@ export const AchievementsDropdown: React.FC = () => {
                                             <span className="text-gray-200 text-[9px]">&bull;</span>
                                             <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-0.5">
                                                 <Zap size={10} className="fill-emerald-500 text-emerald-500" />
-                                                +{item.xp} XP
+                                                +{item.xp} points
                                             </span>
                                         </div>
                                         <h4 className="text-xs font-bold text-gray-900 leading-snug">{item.title}</h4>
@@ -155,7 +155,7 @@ export const AchievementsDropdown: React.FC = () => {
                 {/* Footer Note */}
                 <div className="p-3 bg-[#F8FAFD] border-t border-[rgba(116,119,117,0.22)] text-center">
                     <p className="text-[10px] font-medium text-gray-400">
-                        Earn badges, build a streak, and turn your XP into rewards.
+                        Earn badges, build a streak, and turn your points into rewards.
                     </p>
                 </div>
             </div>

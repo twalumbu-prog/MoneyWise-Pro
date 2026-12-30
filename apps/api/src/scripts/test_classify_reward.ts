@@ -32,7 +32,7 @@ test('a report that lags never shows a total smaller than the addition', () => {
     assert.equal(categoryChanges(new Map([['food', -5]]), chart, new Map()).length, 0);
 });
 test('the reminder only claims the sender classified when they did today', () => {
-    assert.match(reminderMessage('Mary', { classifiedToday: true, xpToday: 20 }).body, /earned 20 XP/);
+    assert.match(reminderMessage('Mary', { classifiedToday: true, xpToday: 20 }).body, /earned 20 discipline points/);
     const plain = reminderMessage('Mary', { classifiedToday: false, xpToday: 12 });
     assert.equal(plain.title, 'Mary sent you a reminder 👋');
     assert.doesNotMatch(plain.body, /earned \d/);

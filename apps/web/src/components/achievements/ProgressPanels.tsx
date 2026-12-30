@@ -26,7 +26,7 @@ const BadgeTile: React.FC<{ b: ServerBadge }> = ({ b }) => {
                     <p className="mt-1 text-[9px] font-semibold text-gray-400">{b.progress.have.toLocaleString()} / {b.progress.need.toLocaleString()}</p>
                 </div>
             )}
-            {!b.earned && !b.progress && <p className="mt-1.5 text-[9px] font-semibold text-gray-400">+{b.xp} XP</p>}
+            {!b.earned && !b.progress && <p className="mt-1.5 text-[9px] font-semibold text-gray-400">+{b.xp} points</p>}
             {b.gift > 0 && <p className="mt-1 flex items-center justify-center gap-0.5 text-[9px] font-bold" style={{ color: t.ink }}><Gift size={10} /> {b.earned ? 'Gift received' : `Gift: ${b.gift} points`}</p>}
         </div>
     );
@@ -78,31 +78,31 @@ export const RewardsTab: React.FC = () => {
             <div className="rounded-2xl bg-gradient-to-br from-[#0B57D0] to-[#4F46E5] p-4 text-white">
                 <div className="flex items-baseline justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-white/80">Level {level.level}</span>
-                    <span className="text-xs font-semibold text-white/80">{progress.xp} XP</span>
+                    <span className="text-xs font-semibold text-white/80">{progress.xp} discipline points</span>
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} /></div>
-                <p className="mt-1.5 text-[11px] font-semibold text-white/85">{level.nextAt ? `${level.toNext} XP to level ${level.level + 1}` : 'Top level reached'}</p>
+                <p className="mt-1.5 text-[11px] font-semibold text-white/85">{level.nextAt ? `${level.toNext} points to level ${level.level + 1}` : 'Top level reached'}</p>
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-2xl border border-gray-100 p-3"><Flame size={16} className="mx-auto text-orange-500" /><p className="mt-1 text-lg font-bold text-gray-900">{progress.streak.current}</p><p className="text-[10px] font-semibold text-gray-400">day streak</p></div>
-                <div className="rounded-2xl border border-gray-100 p-3"><Sparkles size={16} className="mx-auto text-amber-500" /><p className="mt-1 text-lg font-bold text-gray-900">{progress.points}</p><p className="text-[10px] font-semibold text-gray-400">points</p></div>
+                <div className="rounded-2xl border border-gray-100 p-3"><Sparkles size={16} className="mx-auto text-amber-500" /><p className="mt-1 text-lg font-bold text-gray-900">{progress.points}</p><p className="text-[10px] font-semibold text-gray-400">reward points</p></div>
                 <div className="rounded-2xl border border-gray-100 p-3"><Gift size={16} className="mx-auto text-emerald-600" /><p className="mt-1 text-lg font-bold text-gray-900">{kwacha(progress.credit)}</p><p className="text-[10px] font-semibold text-gray-400">fee credit</p></div>
             </div>
             <p className="text-[11px] text-gray-500">Best streak {progress.streak.best} days. Use MoneyWise Pro every day to keep it going.</p>
 
             <div className="rounded-2xl border border-gray-100 p-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-bold text-gray-900"><Zap size={13} className="text-emerald-600" /> Turn XP into points</h4>
-                <p className="mt-1 text-[11px] text-gray-500">{rates.xpPerPoint} XP = 1 point, and you can convert once a month. Your level stays the same.</p>
-                <button disabled={busy || !canConvert} onClick={() => run(() => convertXp(convertible), `Converted ${convertible} XP into ${convertible / rates.xpPerPoint} points.`)}
+                <h4 className="flex items-center gap-1.5 text-xs font-bold text-gray-900"><Zap size={13} className="text-emerald-600" /> Turn discipline points into reward points</h4>
+                <p className="mt-1 text-[11px] text-gray-500">{rates.xpPerPoint} discipline points from awards and finished months = 1 reward point. You can convert once a month, and your level stays the same.</p>
+                <button disabled={busy || !canConvert} onClick={() => run(() => convertXp(convertible), `Converted ${convertible} discipline points into ${convertible / rates.xpPerPoint} reward points.`)}
                     className="mt-3 w-full rounded-xl bg-[#0B57D0] py-2.5 text-xs font-bold text-white transition hover:bg-[#0842A0] disabled:opacity-40">
-                    {progress.convertedThisMonth ? `Converted this month. Next: ${progress.nextConvertOn}` : convertible >= rates.xpPerPoint ? `Convert ${convertible} XP to ${convertible / rates.xpPerPoint} points` : 'No XP to convert yet'}
+                    {progress.convertedThisMonth ? `Converted this month. Next: ${progress.nextConvertOn}` : convertible >= rates.xpPerPoint ? `Convert ${convertible} to ${convertible / rates.xpPerPoint} reward points` : 'Nothing to convert yet'}
                 </button>
             </div>
 
             <div className="rounded-2xl border border-gray-100 p-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-bold text-gray-900"><Gift size={13} className="text-emerald-600" /> Points to fee credit</h4>
-                <p className="mt-1 text-[11px] text-gray-500">{rates.pointsPerKwacha} points = K1 of fee credit, in whole kwacha.</p>
+                <h4 className="flex items-center gap-1.5 text-xs font-bold text-gray-900"><Gift size={13} className="text-emerald-600" /> Reward points to fee credit</h4>
+                <p className="mt-1 text-[11px] text-gray-500">{rates.pointsPerKwacha} reward points = K1 of fee credit, in whole kwacha.</p>
                 <button disabled={busy || redeemable < 1} onClick={() => run(() => redeemPoints(redeemable), `Added ${kwacha(redeemK)} of fee credit.`)}
                     className="mt-3 w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">
                     {redeemable >= 1 ? `Redeem ${redeemable} points for ${kwacha(redeemK)}` : `Need ${rates.pointsPerKwacha} points to redeem`}

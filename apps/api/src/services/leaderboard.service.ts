@@ -8,7 +8,9 @@ import { levelFor, lusakaDay } from './progress.service';
 import { accountsOf, allLinks } from './linkedAccounts.service';
 import { ownPictures } from './pictures.service';
 import { awardedDiscipline } from './disciplineXp';
-import { LEAGUES, PROMOTE_XP, STAY_XP, dayXp, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
+import { dayTotal, type DayPoints } from './disciplinePoints';
+import { actionPointsOf } from './disciplinePoints.service';
+import { LEAGUES, PROMOTE_XP, STAY_XP, rankByXp, weekEndsAt, weekStart, zoneOf } from './leagues';
 
 /**
  * The streak leaderboard and the friendly messages around it. "Friends" are a person's partners and friends (an active Couple/Friend
@@ -85,7 +87,7 @@ export interface Person {
 const STRICT: Record<Visibility, number> = { EVERYONE: 0, FRIENDS: 1, PRIVATE: 2 };
 
 /** Folds accounts into people. The most private choice of any of a person's accounts is the one honoured. */
-export function toPeople(rows: ProgressRow[], links: Map<string, string>, days: { user_id: string; day: string; actions: number }[], today: string, bonuses: { user_id: string; day: string; xp: number }[] = []): Map<string, Person> {
+export function toPeople(rows: ProgressRow[], links: Map<string, string>, days: (DayPoints & { user_id: string; day: string })[], today: string, bonuses: { user_id: string; day: string; xp: number }[] = []): Map<string, Person> {
     const people = new Map<string, Person>();
     const personOf = (userId: string) => links.get(userId) ?? userId;
     for (const r of rows) {
@@ -103,15 +105,16 @@ export function toPeople(rows: ProgressRow[], links: Map<string, string>, days: 
         if (r.last_active && (!p.lastActive || r.last_active > p.lastActive)) p.lastActive = r.last_active;
         people.set(id, p);
     }
-    // Actions on the same day from different accounts are added before the daily cap applies.
-    const perDay = new Map<string, number>();
-    for (const d of days) { const k = personOf(d.user_id) + '|' + d.day; perDay.set(k, (perDay.get(k) ?? 0) + (Number(d.actions) || 0)); }
-    for (const [k, actions] of perDay) {
+    // The same day on different accounts is added up before the daily limit applies.
+    const perDay = new Map<string, DayPoints[]>();
+    for (const d of days) { const k = personOf(d.user_id) + '|' + d.day; perDay.set(k, [...(perDay.get(k) ?? []), d]); }
+    for (const [k, rows] of perDay) {
         const [id, day] = k.split('|');
         const p = people.get(id);
         if (!p) continue;
-        p.xp += dayXp(actions);
-        if (day < today) p.xpBeforeToday += dayXp(actions);
+        const earned = dayTotal(rows);
+        p.xp += earned;
+        if (day < today) p.xpBeforeToday += earned;
     }
     // Bonus XP from the challenge path is on top of the daily cap.
     for (const b of bonuses) {
@@ -126,7 +129,7 @@ export function toPeople(rows: ProgressRow[], links: Map<string, string>, days: 
 /** Everyone's standing for the week that holds `day`, counted up to `day`. */
 export async function loadPeople(day: string, extraIds: string[] = []) {
     const links = await allLinks();
-    const days = await everyRow<{ user_id: string; day: string; actions: number }>((a, b) => supabase.from('engagement_days').select('user_id, day, actions').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').range(a, b));
+    const days = await everyRow<DayPoints & { user_id: string; day: string }>((a, b) => supabase.from('engagement_days').select('*').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').range(a, b));
     const rows = await everyRow<ProgressRow>((a, b) => supabase.from('user_progress').select(COLS).order('user_id').range(a, b));
     const bonuses = await everyRow<{ user_id: string; day: string; xp: number }>((a, b) => supabase.from('quest_rewards').select('user_id, day, xp').gte('day', weekStart(day)).lte('day', day).order('day').order('user_id').order('step').range(a, b));
     // A finished month's discipline score also counts toward the league in the week it lands, at a tenth so one day doesn't decide it.
@@ -141,7 +144,7 @@ export async function loadPeople(day: string, extraIds: string[] = []) {
 export async function facesOf(list: Person[]) {
     const ids = Array.from(new Set(list.flatMap((p) => p.accounts)));
     const users: any[] = [], badges: any[] = [];
-    const [pictures, monthly] = await Promise.all([ownPictures(ids), awardedDiscipline(ids)]);
+    const [pictures, monthly, actions] = await Promise.all([ownPictures(ids), awardedDiscipline(ids), actionPointsOf(ids)]);
     for (const part of chunks(ids)) {
         const [u, b] = await Promise.all([
             supabase.from('users').select('id, name, first_name, last_name, email, avatar_url, status, organization_id').in('id', part),
@@ -159,7 +162,7 @@ export async function facesOf(list: Person[]) {
         for (const b of badges) if (p.accounts.includes(b.user_id)) earned.set(b.badge_id, Number(b.xp) || 0);
         const picture = mine.map((u) => pictures.get(u.id)?.url).find(Boolean) ?? null;
         out.set(p.id, {
-            name: boardName(lead), avatarUrl: picture, level: levelFor([...earned.values()].reduce((t, x) => t + x, 0) + monthly.filter((m) => p.accounts.includes(m.user_id)).reduce((t, m) => t + Number(m.total_xp), 0)).level,
+            name: boardName(lead), avatarUrl: picture, level: levelFor([...earned.values()].reduce((t, x) => t + x, 0) + monthly.filter((m) => p.accounts.includes(m.user_id)).reduce((t, m) => t + Number(m.total_xp), 0) + p.accounts.reduce((t, id) => t + (actions.get(id) ?? 0), 0)).level,
             active: mine.some((u) => !u.status || u.status === 'ACTIVE'), test: mine.every((u) => TEST_ACCOUNT.test(String(u.email ?? '').split('@')[0])),
         });
     }

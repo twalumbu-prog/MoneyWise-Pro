@@ -1,14 +1,17 @@
 import { shareStreak } from './linkedAccounts.service';
 import { disciplineXpOf } from './disciplineXp';
 import { supabase } from '../lib/supabase';
+import { actionPointsOf } from './disciplinePoints.service';
+import { ACTION_POINTS, DAY_LIMIT, SHOW_UP } from './disciplinePoints';
 
 /**
  * Progress: tiered badges, a daily-use streak, XP, spendable points and fee credit.
  *
  *   badges   bronze / silver / gold / platinum; each is earned once per person. Four kinds: easy "just open this page" badges, guided missions,
  *            consistent use (a streak of days) and money movement (how many entries and how much money, from the account's real ledger).
- *   XP       not stored twice: the XP of the badges earned plus the money discipline XP of each finished month (discipline.service).
- *   points   XP the person chooses to convert (XP_PER_POINT XP = 1 point, once a month), plus gifts for gold and platinum badges.
+ *   XP       shown to people as "discipline points". Not stored twice: the XP of the badges earned, the score of each finished month
+ *            (discipline.service) and what daily actions earned (disciplinePoints.service). Only the first two can be converted.
+ *   points   shown as "reward points": XP the person chooses to convert (XP_PER_POINT XP = 1 point, once a month), plus gifts for gold and platinum badges.
  *   credit   points redeemed into kwacha of fee credit (POINTS_PER_KWACHA points = K1, redeemed in whole kwacha). The credit is a balance on the ledger; applying it to a fee
  *            is a separate step (see docs/ROADMAP.md).
  * The catalogue lives here so the server is the one source of truth; the apps ask for it.
@@ -202,8 +205,10 @@ export async function snapshot(userId: string, orgId: string | null) {
         moneyStats(orgId),
     ]);
     const earnedMap = new Map((earned ?? []).map((e: any) => [e.badge_id, e]));
-    const discipline = await disciplineXpOf(userId);
-    const xp = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0) + discipline;
+    // Awards and finished months can be turned into fee credit; points from daily actions raise the total and the level only.
+    const [discipline, fromActions] = await Promise.all([disciplineXpOf(userId), actionPointsOf([userId]).then((m) => m.get(userId) ?? 0)]);
+    const convertible = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0) + discipline;
+    const xp = convertible + fromActions;
     const spentXp = (ledger ?? []).reduce((s: number, l: any) => s + num(l.xp_spent), 0);
     const monthNow = lusakaDay().slice(0, 7);
     const convertedThisMonth = (ledger ?? []).some((l: any) => l.kind === 'CONVERT' && lusakaDay(new Date(l.created_at)).slice(0, 7) === monthNow);
@@ -223,14 +228,14 @@ export async function snapshot(userId: string, orgId: string | null) {
     return {
         level: levelFor(xp),
         xp,
-        convertibleXp: Math.max(0, xp - spentXp),
+        convertibleXp: Math.max(0, convertible - spentXp),
         convertedThisMonth,
         nextConvertOn: convertedThisMonth ? firstOfNextMonth() : null,
         points,
         credit,
         streak: { current: streakNow, best: num(prog?.best_streak), activeDays: num(prog?.active_days), freezes, doneToday: prog?.last_active === today, atRisk: live && prog?.last_active !== today },
         money,
-        rates: { xpPerPoint: XP_PER_POINT, pointsPerKwacha: POINTS_PER_KWACHA, giftPoints: GIFT_POINTS },
+        rates: { xpPerPoint: XP_PER_POINT, pointsPerKwacha: POINTS_PER_KWACHA, giftPoints: GIFT_POINTS, actions: ACTION_POINTS, showUp: SHOW_UP, dayLimit: DAY_LIMIT },
         badges: CATALOGUE.map((b) => ({ id: b.id, name: b.name, description: b.description, tier: b.tier, xp: b.xp, family: b.family, earned: earnedMap.has(b.id), earnedAt: earnedMap.get(b.id)?.earned_at ?? null, progress: progressOf(b), gift: GIFT_POINTS[b.tier] })),
         history: (ledger ?? []).slice(0, 20),
     };
@@ -254,11 +259,11 @@ export async function record(userId: string, orgId: string | null, event?: Progr
 /**
  * Something good happened with the person's money in the app: they logged, confirmed, saved or checked in. Counts the day (streak, with
  * freezes), counts the action, awards whatever badges that earns (and `extraMissions`, e.g. a finished challenge), and says whether XP carried
- * them to a new level. XP is only ever badge XP, so there is one system and nothing to drift.
+ * them to a new level. `justEarned` is what this action itself was worth, already counted by the time this runs.
  */
-export async function recordActivity(userId: string, orgId: string | null, kind: string, extraMissions: string[] = []) {
+export async function recordActivity(userId: string, orgId: string | null, kind: string, extraMissions: string[] = [], justEarned = 0) {
     const { data: before } = await supabase.from('user_badges').select('xp').eq('user_id', userId);
-    const xpBefore = (before ?? []).reduce((t: number, e: any) => t + num(e.xp), 0) + (await disciplineXpOf(userId));
+    const xpBefore = (before ?? []).reduce((t: number, e: any) => t + num(e.xp), 0) + (await disciplineXpOf(userId)) + ((await actionPointsOf([userId])).get(userId) ?? 0);
     const s = await touch(userId, kind);
     const money = await moneyStats(orgId);
     const earnedNow: Badge[] = badgesFromStats({ streak: s.streak, txnCount: money.txnCount, volume: money.volume, actions: s.counts });
@@ -267,7 +272,7 @@ export async function recordActivity(userId: string, orgId: string | null, kind:
     const xpAfter = xpBefore + fresh.reduce((t, b) => t + b.xp, 0);
     return {
         activity: { extended: s.changed, freezeUsed: s.freezeUsed, freezeEarned: s.freezeEarned, restarted: s.restarted },
-        levelUp: levelFor(xpAfter).level > levelFor(xpBefore).level,
+        levelUp: levelFor(xpAfter).level > levelFor(Math.max(0, xpBefore - justEarned)).level,
         newlyEarned: fresh.map((b) => ({ id: b.id, name: b.name, tier: b.tier, xp: b.xp, gift: GIFT_POINTS[b.tier] })),
         ...(await snapshot(userId, orgId)),
     };
@@ -276,12 +281,12 @@ export async function recordActivity(userId: string, orgId: string | null, kind:
 /** Turns XP into points (XP_PER_POINT XP each), once a calendar month. Done in the database under a lock so two taps can't spend the same XP twice. */
 export async function convertXp(userId: string, xp: number) {
     const amount = Math.floor(Number(xp));
-    if (!Number.isFinite(amount) || amount <= 0 || amount % XP_PER_POINT !== 0) throw new ProgressError(`Convert a multiple of ${XP_PER_POINT} XP.`, 400, 'BAD_AMOUNT');
+    if (!Number.isFinite(amount) || amount <= 0 || amount % XP_PER_POINT !== 0) throw new ProgressError(`Convert a multiple of ${XP_PER_POINT} points.`, 400, 'BAD_AMOUNT');
     // (the once-a-month rule is enforced in the database)
     const { data: earned } = await supabase.from('user_badges').select('xp').eq('user_id', userId);
     const total = (earned ?? []).reduce((s: number, e: any) => s + num(e.xp), 0) + (await disciplineXpOf(userId));
     const { error } = await supabase.rpc('progress_convert', { p_user: userId, p_xp: amount, p_xp_per_point: XP_PER_POINT, p_xp_earned: total });
-    if (error) throw new ProgressError(/ALREADY_CONVERTED_THIS_MONTH/.test(error.message) ? `You can convert XP once a month. You can convert again from ${firstOfNextMonth()}.` : /NOT_ENOUGH_XP/.test(error.message) ? 'You don’t have that much XP to convert.' : /BAD_AMOUNT/.test(error.message) ? 'That amount can’t be converted.' : error.message, 409, 'CONVERT');
+    if (error) throw new ProgressError(/ALREADY_CONVERTED_THIS_MONTH/.test(error.message) ? `You can convert discipline points once a month. You can convert again from ${firstOfNextMonth()}.` : /NOT_ENOUGH_XP/.test(error.message) ? 'You don’t have that many discipline points to convert.' : /BAD_AMOUNT/.test(error.message) ? 'That amount can’t be converted.' : error.message, 409, 'CONVERT');
     return { converted: amount, points: amount / XP_PER_POINT };
 }
 

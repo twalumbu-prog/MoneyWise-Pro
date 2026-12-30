@@ -37,7 +37,7 @@ export const AchievementsMobileModal: React.FC = () => {
 
                 <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200/60 px-3 py-1 rounded-full">
                     <Zap size={14} className="fill-emerald-500 text-emerald-500" />
-                    <span className="text-xs font-black text-emerald-700">{earnedXp} XP</span>
+                    <span className="text-xs font-black text-emerald-700">{earnedXp} points</span>
                 </div>
             </div>
 
@@ -82,7 +82,7 @@ export const AchievementsMobileModal: React.FC = () => {
                                     <p className="text-sm font-black text-white">{completedCount}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] text-blue-200 font-medium">Total XP</p>
+                                    <p className="text-[10px] text-blue-200 font-medium">Total points</p>
                                     <p className="text-sm font-black text-emerald-300">{earnedXp}</p>
                                 </div>
                             </div>
@@ -147,7 +147,7 @@ export const AchievementsMobileModal: React.FC = () => {
                                         <span className="text-gray-200 text-[9px]">&bull;</span>
                                         <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
                                             <Zap size={11} className="fill-emerald-500 text-emerald-500" />
-                                            +{item.xp} XP
+                                            +{item.xp} points
                                         </span>
                                     </div>
 
