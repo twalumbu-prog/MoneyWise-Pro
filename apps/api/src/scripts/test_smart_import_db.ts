@@ -10,6 +10,7 @@ delete process.env.OPENROUTER_API_KEY;
 import { supabase } from '../lib/supabase';
 import { cashbookService } from '../services/cashbook.service';
 import { auditOrganization } from '../services/ledgerIntegrity.service';
+import { memoryService } from '../services/ai/memory.service';
 import * as si from '../services/smartImport/session.service';
 import type { Op } from '../services/smartImport/types';
 
@@ -44,10 +45,11 @@ const balanceSheet = { name: 'Balance sheet', rows: [
     ['Capital', '8,000', '12,000'],
 ] };
 
-async function main() {
+/** Each part has its own throwaway organisation, so the two run side by side. */
+async function run(part: 'cash' | 'balance') {
     const { data: anyUser } = await supabase.from('users').select('id').limit(1).maybeSingle();
     const userId = (anyUser as any)?.id; must(userId, 'no user available');
-    const stamp = Date.now();
+    const stamp = `${Date.now()}-${part}`;
     const { data: org, error } = await supabase.from('organizations').insert({ name: `ZZ Smart Import Test ${stamp}`, slug: `zz-smart-import-${stamp}` }).select('id').single();
     must(org && !error, `could not create the test organization: ${error?.message}`);
     const orgId = (org as any).id as string;
@@ -58,6 +60,9 @@ async function main() {
     try {
         let sid = '';
         let batch1 = '';
+        let bsSession = '';
+        let bsBatch = '';
+        if (part === 'cash') {
         await step('create: a cash book is read, labelled and saved as a draft', async () => {
             const v = await si.createSession(orgId, userId, { fileName: 'daily-book.xlsx', fileType: 'xlsx', sheets: [cashBook] });
             sid = v.session.id;
@@ -96,6 +101,24 @@ async function main() {
             must(moves.every((r: any) => r.status !== 'ready' || r.description.startsWith('Stock')), `statuses ${moves.map((r: any) => r.status).join(',')}`);
             await si.discard(orgId, v.session.id);
         });
+        await step('undo: the cash book import is removed and the wallet is back to zero', async () => {
+            await si.undoImport(orgId, userId, batch1);
+            const bal = await cashbookService.getCurrentBalance(orgId, 'CASH');
+            near(bal, 0, 'cash balance after undo');
+            const v = await si.getSession(orgId, sid);
+            must(v.session.status === 'DRAFT', 'back to draft');
+        });
+        await step('undo: a wallet the import created goes too, and the draft imports again', async () => {
+            const made = async () => (await supabase.from('external_wallets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId)).count;
+            await si.applyChanges(orgId, sid, [{ op: 'map_wallet', label: 'Cash', wallet: 'NEW:mobile:Test Money' }]);
+            const r = await si.commit(orgId, userId, sid, { mode: 'ready' });
+            must(await made() === 1, `one wallet created, got ${await made()}`);
+            await si.undoImport(orgId, userId, r.batchId);
+            must(await made() === 0, 'created wallet removed');
+            const again = await si.commit(orgId, userId, sid, { mode: 'ready' });
+            must(again.posted === r.posted && await made() === 1, `second import posted ${again.posted} of ${r.posted}`);
+        });
+        } else {
         await step('balance sheet: partial import (history only), then the rest after answering', async () => {
             const v = await si.createSession(orgId, userId, { fileName: 'bs.xlsx', fileType: 'xlsx', sheets: [balanceSheet] });
             const id = v.session.id;
@@ -108,6 +131,7 @@ async function main() {
             must(create, 'a create-them-all answer');
             await si.applyChanges(orgId, id, create!.suggestions[0].ops);
             const r2 = await si.commit(orgId, userId, id, { mode: 'all' });
+            bsSession = id; bsBatch = r2.batchId;
             must(r2.done && r2.posted === 4, `posted ${r2.posted} opening lines`);
             const { data: j } = await supabase.from('journal_entries').select('id').eq('organization_id', orgId).like('reference_number', `${r2.batchId}-OB`);
             must(j?.length === 1, 'one opening journal');
@@ -115,15 +139,27 @@ async function main() {
             const y23 = sum.find((g: any) => g.end === '2023-12-31');
             near(y23.totals.netWorth, 8000, '2023 net worth');
         });
-        await step('undo: the cash book import is removed and the wallet is back to zero', async () => {
-            await si.undoImport(orgId, userId, batch1);
-            const bal = await cashbookService.getCurrentBalance(orgId, 'CASH');
-            near(bal, 0, 'cash balance after undo');
-            const v = await si.getSession(orgId, sid);
-            must(v.session.status === 'DRAFT', 'back to draft');
+        await step('undo: accounts the import created go too, even with learned categories, and the draft imports again', async () => {
+            const made = async () => ((await supabase.from('accounts').select('id').eq('organization_id', orgId).like('code', 'SI91%')).data ?? []) as { id: string }[];
+            const before = await made();
+            must(before.length === 4, `4 created accounts, got ${before.length}`);
+            await memoryService.learn({ organizationId: orgId, description: 'delivery bike repairs', accountId: before[0].id, authoritative: true, source: 'smart_import' });
+            const learned = async () => (await supabase.from('ai_transaction_memory').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('system_account_id', before[0].id)).count;
+            must(await learned() === 1, 'the category was learned');
+            await memoryService.learn({ organizationId: orgId, description: 'market stall sales', accountId: (sales as any).id, authoritative: true, source: 'smart_import' });
+            await si.undoImport(orgId, userId, bsBatch);
+            must((await si.getSession(orgId, bsSession)).session.status === 'PARTIAL', 'the first run still stands, so partly imported');
+            must((await made()).length === 0, 'created accounts removed');
+            must(await learned() === 0, 'its learned category removed');
+            const { count: kept } = await supabase.from('ai_transaction_memory').select('id', { count: 'exact', head: true }).eq('organization_id', orgId);
+            must(kept === 1, `categories learned for other accounts are kept, got ${kept}`);
+            const again = await si.commit(orgId, userId, bsSession, { mode: 'all' });
+            must(again.done && again.posted === 4, `second import posted ${again.posted}`);
+            must((await made()).length === 4, 'accounts created again');
         });
+        }
     } finally {
-        for (const t of ['historical_figures', 'import_batches', 'import_sessions']) await supabase.from(t).delete().eq('organization_id', orgId);
+        for (const t of ['ai_transaction_memory', 'historical_figures', 'import_batches', 'import_sessions']) await supabase.from(t).delete().eq('organization_id', orgId);
         const { data: heads } = await supabase.from('journal_entries').select('id').eq('organization_id', orgId);
         for (const h of heads ?? []) await supabase.from('journal_lines').delete().eq('journal_entry_id', (h as any).id);
         await supabase.from('journal_entries').delete().eq('organization_id', orgId);
@@ -134,6 +170,13 @@ async function main() {
         const { error: delErr } = await supabase.from('organizations').delete().eq('id', orgId);
         console.log(delErr ? `\n(could not delete the test organization: ${delErr.message})` : '\ntest organization deleted');
     }
+    const { data: left } = await supabase.from('organizations').select('id').eq('id', orgId);
+    if (left?.length) results.push({ name: 'cleanup: the test organization is removed', ok: false });
+}
+
+async function main() {
+    const runs = await Promise.allSettled([run('cash'), run('balance')]);
+    for (const x of runs) if (x.status === 'rejected') results.push({ name: 'run', ok: false, detail: String(x.reason?.message ?? x.reason) }), console.error(x.reason);
     const failed = results.filter((r) => !r.ok);
     console.log(`\n${results.length - failed.length}/${results.length} passed`);
     if (failed.length) process.exit(1);

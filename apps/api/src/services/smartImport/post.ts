@@ -270,7 +270,38 @@ async function postOpening(orgId: string, userId: string, state: SessionState, l
 function walletFilter(key: string) { const t = walletTarget(key); return t.wallet_id ? { account_type: t.account_type, wallet_id: t.wallet_id } : { account_type: t.account_type }; }
 
 /** Removes everything a batch wrote. Wallet balances are recalculated; accounts and wallets it created go if nothing else uses them. */
+/** What an undo deleted, by id, with the choice that would create it again, so the draft can go back to that choice. */
+export interface UndoneCreations { accounts: Map<string, { type: string }>; wallets: Map<string, string> }
+
+/** Learned categories ("ZESCO units" → Electricity) hold on to their account. With the account going, they go too. */
+async function deleteCreatedAccount(orgId: string, id: string): Promise<boolean> {
+    const remove = () => supabase.from('accounts').delete().eq('id', id).eq('organization_id', orgId);
+    let { error } = await remove();
+    if (error?.message.includes('ai_transaction_memory')) {
+        await supabase.from('ai_transaction_memory').delete().eq('organization_id', orgId).eq('system_account_id', id);
+        ({ error } = await remove());
+    }
+    if (error) console.warn(`[SmartImport] undo kept account ${id}: ${error.message}`);
+    return !error;
+}
+
+/** Points a draft back at "create it" for everything an undo deleted, so the same draft can be imported again. */
+export function forgetUndone(state: SessionState, gone: UndoneCreations) {
+    for (const [key, m] of Object.entries(state.accounts)) {
+        const a = m.accountId ? gone.accounts.get(m.accountId) : undefined;
+        if (a) state.accounts[key] = { create: { type: a.type } };
+    }
+    for (const [label, key] of Object.entries(state.wallets)) {
+        const again = key.startsWith('EXT:') ? gone.wallets.get(key.slice(4)) : undefined;
+        if (again) state.wallets[label] = again;
+    }
+    state.rules = state.rules.filter((r) => !gone.accounts.has(r.accountId));
+    for (const e of Object.values(state.recordEdits)) if (e.accountId && gone.accounts.has(e.accountId)) delete e.accountId;
+    for (const [key, s] of Object.entries(state.suggestions)) if (gone.accounts.has(s.accountId)) delete state.suggestions[key];
+}
+
 export async function undoBatchWrites(orgId: string, batch: BatchRow) {
+    const gone: UndoneCreations = { accounts: new Map(), wallets: new Map() };
     const out = { entries: 0, journals: 0, figures: 0, records: 0, accounts: 0, wallets: 0 };
     // Wallet entries (and their ledger journals).
     const touched = new Map<string, { date: string; wallet_id: string | null; account_type: string }>();
@@ -307,11 +338,18 @@ export async function undoBatchWrites(orgId: string, batch: BatchRow) {
             supabase.from('journal_lines').select('id', { count: 'exact', head: true }).eq('account_id', id),
             supabase.from('cashbook_entries').select('id', { count: 'exact', head: true }).eq('account_id', id),
         ]);
-        if (!lines && !entries) { const { error } = await supabase.from('accounts').delete().eq('id', id).eq('organization_id', orgId); if (!error) out.accounts++; }
+        if (lines || entries) continue;
+        const { data: acct } = await supabase.from('accounts').select('type').eq('id', id).eq('organization_id', orgId).maybeSingle();
+        if (acct && await deleteCreatedAccount(orgId, id)) { out.accounts++; gone.accounts.set(id, { type: (acct as any).type }); }
     }
     for (const id of batch.refs.wallets ?? []) {
         const { count: n } = await supabase.from('cashbook_entries').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('account_type', id);
-        if (!n) { const { error } = await supabase.from('external_wallets').delete().eq('id', id).eq('organization_id', orgId); if (!error) out.wallets++; }
+        if (n) continue;
+        const { data: w } = await supabase.from('external_wallets').select('name, provider_type').eq('id', id).eq('organization_id', orgId).maybeSingle();
+        if (!w) continue;
+        const { error } = await supabase.from('external_wallets').delete().eq('id', id).eq('organization_id', orgId);
+        const kind = (w as any).provider_type === 'BANK' ? 'bank' : (w as any).provider_type === 'MOBILE_MONEY' ? 'mobile' : 'other';
+        if (!error) { out.wallets++; gone.wallets.set(id, `NEW:${kind}:${(w as any).name}`); }
     }
-    return out;
+    return { removed: out, gone };
 }

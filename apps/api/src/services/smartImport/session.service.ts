@@ -6,7 +6,7 @@ import { initialState, upgradeState, applyOp, describeOp, OpError } from './stat
 import { normalise, summarise } from './normalise';
 import { loadContext } from './context';
 import { aiLabelSheet, aiSuggestCategories, aiAssistant, readDocument, aiAvailable } from './ai';
-import { createChosenAccounts, createChosenWallets, newBatchId, postSome, undoBatchWrites, BatchRow } from './post';
+import { createChosenAccounts, createChosenWallets, newBatchId, forgetUndone, postSome, undoBatchWrites, BatchRow } from './post';
 import { clean, r2 } from './parse';
 import { prepareGrid } from './prepare';
 import { readLocally } from './readDocument';
@@ -329,10 +329,16 @@ export async function undoImport(orgId: string, userId: string, batchId: string)
     if (!data) throw new SmartImportError('Unknown import.', 404);
     const batch = data as BatchRow;
     if (batch.undone_at) throw new SmartImportError('That import was already undone.', 409);
-    const removed = await undoBatchWrites(orgId, batch);
+    const { removed, gone } = await undoBatchWrites(orgId, batch);
+    if (gone.accounts.size || gone.wallets.size) {
+        const row = await load(orgId, batch.session_id);
+        forgetUndone(row.state, gone);
+        await save(row, { state: row.state });
+    }
     await supabase.from('import_batches').update({ undone_at: new Date().toISOString(), undone_by: userId }).eq('id', batchId);
     const { data: others } = await supabase.from('import_batches').select('id').eq('session_id', batch.session_id).is('undone_at', null).limit(1);
-    if (!others?.length) await supabase.from('import_sessions').update({ status: 'DRAFT', updated_at: new Date().toISOString() }).eq('id', batch.session_id);
+    // Another run of the same file may still stand: then it is partly imported, and what was undone can be imported again.
+    await supabase.from('import_sessions').update({ status: others?.length ? 'PARTIAL' : 'DRAFT', updated_at: new Date().toISOString() }).eq('id', batch.session_id);
     return { removed, sessionId: batch.session_id };
 }
 
