@@ -8,14 +8,14 @@ export interface InvestProduct {
     type: InvestProductType;
     price: string;
     priceUnit: string;
-    ytd: string;
-    performance: string;
-    lastUpdated: string;
-    reviews: string;
-    investors: string;
     description: string;
-    expectedReturn: string;
     risk: InvestRisk;
+    /** The risk in the company's own words, such as "Moderate risk". */
+    riskText?: string;
+    /** The smallest amount the company accepts, when it has told us. */
+    minDeposit?: number | null;
+    /** The prices are made up, for showing how Invest works. */
+    demo?: boolean;
     isNew?: boolean;
     trending?: boolean;
 }
@@ -25,8 +25,6 @@ export interface InvestProvider {
     name: string;
     description: string;
     logo: string;
-    reviews: string;
-    investors: string;
     products: InvestProduct[];
     /** Set for a real (non-demo) provider — funding it moves real money. */
     isReal?: boolean;
@@ -87,8 +85,6 @@ export function toRealInvestProvider(target: RealTarget): InvestProvider {
         name: target.displayName,
         description: target.description || target.category || 'Deposit directly into this organization\'s MoneyWise account.',
         logo: target.logoUrl || 'default',
-        reviews: '',
-        investors: '',
         isReal: true,
         organizationId: target.organizationId,
         walletId: target.walletId,
@@ -105,10 +101,10 @@ export function toRealInvestProvider(target: RealTarget): InvestProvider {
  * written here. They come from the prices each company really sends (see useInvestProviders), so nothing on screen is invented, as on the web.
  */
 export const INVEST_PROVIDERS: InvestProvider[] = [
-    { id: 'longhorn', name: 'Longhorn Investment Associates', description: 'High-yield equity funds and diversified capital portfolios.', logo: 'longhorn', reviews: '', investors: '', products: [] },
-    { id: 'hobbiton', name: 'Hobbiton Investments', description: 'Real estate trusts, agri-business and infrastructure funds.', logo: 'hobbiton', reviews: '', investors: '', products: [] },
-    { id: 'aflife', name: 'Aflife Investments', description: 'Life savings plans, education trusts and balanced growth funds.', logo: 'aflife', reviews: '', investors: '', products: [] },
-    { id: 'abc', name: 'ABC Asset Management', description: 'Money market, government bonds and diversified equity solutions.', logo: 'abc', reviews: '', investors: '', products: [] },
+    { id: 'longhorn', name: 'Longhorn Investment Associates', description: 'High-yield equity funds and diversified capital portfolios.', logo: 'longhorn', products: [] },
+    { id: 'hobbiton', name: 'Hobbiton Investments', description: 'Real estate trusts, agri-business and infrastructure funds.', logo: 'hobbiton', products: [] },
+    { id: 'aflife', name: 'Aflife Investments', description: 'Life savings plans, education trusts and balanced growth funds.', logo: 'aflife', products: [] },
+    { id: 'abc', name: 'ABC Asset Management', description: 'Money market, government bonds and diversified equity solutions.', logo: 'abc', products: [] },
 ];
 
 export function findProduct(

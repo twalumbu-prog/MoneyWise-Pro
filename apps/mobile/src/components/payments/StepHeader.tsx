@@ -29,7 +29,7 @@ export function AccountAvatar() {
 }
 
 /** The top of a payment step: close or back on the left, the title in the middle, the account on the right. */
-export function StepHeader({ title, onBack, close }: { title: string; onBack: () => void; close?: boolean }) {
+export function StepHeader({ title, onBack, close, right }: { title: string; onBack: () => void; close?: boolean; /** In place of the account picture. */ right?: React.ReactNode }) {
     const insets = useSafeAreaInsets();
     const Icon = close ? X : ArrowLeft;
     return (
@@ -38,7 +38,7 @@ export function StepHeader({ title, onBack, close }: { title: string; onBack: ()
                 <Icon size={20} color={colors.navy} strokeWidth={2.2} />
             </GlassButton>
             <Text style={styles.title} numberOfLines={1}>{title}</Text>
-            <AccountAvatar />
+            {right ?? <AccountAvatar />}
         </View>
     );
 }

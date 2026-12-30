@@ -172,7 +172,7 @@ export { lencoService } from './services/lenco.service';
 export { billsService } from './services/bills.service';
 export type { BillProduct, BillPayment, BillsStatus } from './services/bills.service';
 export { investmentService } from './services/investment.service';
-export type { Portfolio, PortfolioHolding } from './services/investment.service';
+export type { Portfolio, PortfolioHolding, FundPosition, FundPurchase } from './services/investment.service';
 export { savingsService } from './services/savings.service';
 export { coupleService } from './services/couple.service';
 export { recipientsService } from './services/recipients.service';

@@ -32,8 +32,20 @@ export interface PortfolioHolding {
     valuedAt: string | null;
 }
 
+/** One time money was put into a fund. `confirmed` is false while the units are our own estimate. */
+export interface FundPurchase { date: string; amount: number; units: number; price: number; confirmed: boolean }
+
+/** What the person holds in one fund, worked out from the fund's real prices. */
+export interface FundPosition {
+    fundId: string; targetId: string; name: string; units: number; invested: number; averagePrice: number; latestNav: number; asOf: string; stale: boolean;
+    value: number; gain: number; gainPct: number;
+    /** Missing from servers older than December 2026. */
+    purchases?: FundPurchase[];
+}
+
 export interface Portfolio {
     holdings: PortfolioHolding[];
+    positions?: FundPosition[];
     totals: { invested: number; currentValue: number; gain: number; gainPct: number };
 }
 

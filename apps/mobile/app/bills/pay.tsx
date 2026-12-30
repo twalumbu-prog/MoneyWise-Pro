@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { AlertCircle, BookUser, Check, Clock, Copy, Share2, X } from 'lucide-react-native';
-import { billsService, formatKwacha, lencoService } from 'core';
+import { billsService, detectMobileNetwork, formatKwacha, lencoService } from 'core';
 import type { BillPayment, BillProduct } from 'core';
 import { AmountDisplay, Keypad } from '../../src/components/payments/AmountPad';
 import { PurchaseRow, PurchaseSection } from '../../src/components/bills/PurchaseRow';
 import { NameCheck } from '../../src/components/bills/NameCheck';
+import { ProviderCards } from '../../src/components/bills/ProviderCards';
 import { ProviderMark } from '../../src/components/payments/ProviderMark';
 import { useAuth } from '../../src/context/AuthContext';
 import { fieldStyles, FIELD_ICON } from '../../src/components/payments/fields';
@@ -27,7 +28,15 @@ import { hapticImpact, hapticSuccess, hapticTick } from '../../src/lib/haptics';
 import type { ContactNumber } from '../../src/lib/contacts';
 import { colors, fonts } from '../../src/theme/tokens';
 
-type Step = 'who' | 'amount' | 'review';
+type Step = 'provider' | 'product' | 'who' | 'amount' | 'review';
+/** Data is chosen by network and bundle before the number. Water and TV start with the company. */
+const STEPS: Record<Category, Step[]> = {
+    airtime: ['who', 'amount', 'review'],
+    data: ['provider', 'product', 'who', 'amount', 'review'],
+    electricity: ['who', 'amount', 'review'],
+    water: ['provider', 'who', 'amount', 'review'],
+    tv: ['provider', 'who', 'amount', 'review'],
+};
 const QUICK_AMOUNTS = [10, 20, 50, 100, 200];
 /** ZESCO only names a meter against an amount. Nothing is charged by looking, and the review checks again with the real one. */
 const METER_CHECK_AMOUNT = 20;
@@ -38,19 +47,27 @@ const localNumber = (number: string) => {
     return d.startsWith('260') ? `0${d.slice(3)}` : d.length === 9 ? `0${d}` : d;
 };
 
-/** The network a Zambian mobile number belongs to. */
-const networkOf = (number: string) => {
-    const clean = number.replace(/\D/g, '');
-    const n = clean.startsWith('260') ? `0${clean.slice(3)}` : clean;
-    if (/^0[79]7/.test(n)) return 'airtel';
-    if (/^0[79]6/.test(n)) return 'mtn';
-    if (/^0[79]5/.test(n)) return 'zamtel';
-    return '';
-};
+const NETWORKS = ['Airtel', 'MTN', 'Zamtel'] as const;
+/** Companies people look for that our payment provider doesn't sell yet. Each card gives way to the real one as soon as it is on sale. */
+const NOT_YET: Partial<Record<Category, string[]>> = { tv: ['DStv', 'GOtv'], data: ['Liquid Telecom'] };
+const NUMBER_HINT: Record<string, string> = { Airtel: '097XXXXXXX', MTN: '096XXXXXXX', Zamtel: '095XXXXXXX' };
+/** The network a Zambian mobile number belongs to, from the number alone. */
+const networkOf = (number: string): string => NETWORKS.find((n) => n.toUpperCase() === detectMobileNetwork(localNumber(number))) ?? '';
+/** Who sells a product. Networks are found in either name, because the seller's own wording varies ("Airtel Zambia", "MTN Zambia Pinless"). */
+const sellerOf = (p: BillProduct, phone: boolean): string => (phone && NETWORKS.find((n) => `${p.provider} ${p.name}`.toLowerCase().includes(n.toLowerCase()))) || p.provider;
+/** "Zambia Daily 1GB" and "MTN Daily 1GB" both read "Daily 1GB" under the network's own heading. */
+const shortName = (p: BillProduct, seller: string) => p.name.replace(p.provider, '').replace(new RegExp(`^\\s*${seller}\\s*`, 'i'), '').trim() || p.name;
 
 /** Paying one bill: who it is for, how much, check it, done. */
 export default function PayBillScreen() {
-    const params = useLocalSearchParams<{ category?: string; account?: string; productId?: string; amount?: string }>();
+    const params = useLocalSearchParams<Params>();
+    // A different bill opened from a link starts over, instead of taking on the last one's step and number.
+    return <PayBill key={[params.category, params.account, params.productId, params.amount].join('|')} params={params} />;
+}
+
+type Params = { category?: string; account?: string; productId?: string; amount?: string };
+
+function PayBill({ params }: { params: Params }) {
     const category = (categoryOf(params.category)?.value ?? 'airtime') as Category;
     const cat = categoryOf(category)!;
     const insets = useSafeAreaInsets();
@@ -66,7 +83,9 @@ export default function PayBillScreen() {
 
     // "Pay again" arrives with the number, the product and the amount, and goes straight to the check.
     const repeat = !!params.account && !!params.productId;
-    const [step, setStep] = useState<Step>(repeat ? 'review' : 'who');
+    const [step, setStep] = useState<Step>(repeat ? 'review' : STEPS[category][0]);
+    const [trail, setTrail] = useState<Step[]>([]);
+    const go = (next: Step) => { setError(null); setTrail((t) => (t.includes(next) ? t.slice(0, t.indexOf(next)) : [...t, step])); setStep(next); };
     const [account, setAccount] = useState(params.account ?? '');
     const [typed, setTyped] = useState(params.account ?? '');
     const [contactName, setContactName] = useState('');
@@ -82,29 +101,44 @@ export default function PayBillScreen() {
     const [error, setError] = useState<string | null>(null);
     const [result, setResult] = useState<BillPayment | null>(null);
 
-    const providers = useMemo(() => [...new Set(list.map((p) => p.provider))].sort(), [list]);
-    const choices = useMemo(() => list.filter((p) => p.provider === provider), [list, provider]);
+    const providers = useMemo(() => [...new Set(list.map((p) => sellerOf(p, isPhone(category))))].sort(), [list, category]);
+    const choices = useMemo(() => list.filter((p) => sellerOf(p, isPhone(category)) === provider), [list, provider, category]);
     const product = list.find((p) => p.id === productId) ?? null;
+    // All three networks are always shown, so a missing one is explained rather than gone.
+    const cards = isPhone(category)
+        ? [...NETWORKS.map((name) => ({ name: name as string, available: providers.includes(name) })), ...providers.filter((p) => !(NETWORKS as readonly string[]).includes(p)).map((name) => ({ name, available: true }))]
+        : providers.map((name) => ({ name, available: true }));
+    const notYet = (NOT_YET[category] ?? [])
+        .filter((name) => !list.some((p) => `${p.provider} ${p.name}`.toLowerCase().includes(name.split(' ')[0].toLowerCase())))
+        .map((name) => ({ name, available: false, note: 'Not available yet' }));
     const fixed = product?.amountType === 'fixed';
     const total = fixed ? Number(product?.amount ?? 0) : Number(amount) || 0;
     const validAccount = isPhone(category) ? /^(\+?260|0)?\d{9}$/.test(account.replace(/\s/g, '')) : account.trim().length >= 4;
 
     // A repeat names a product; its provider follows.
-    useEffect(() => { if (product && product.provider !== provider) setProvider(product.provider); }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    // The number says which network it is; one provider needs no choosing.
+    useEffect(() => { if (product) setProvider(sellerOf(product, isPhone(category))); }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    // For airtime the number says which network it is. One provider needs no choosing.
+    const network = isPhone(category) && validAccount ? networkOf(account) : '';
     useEffect(() => {
+        if (category !== 'airtime') { if (!provider && providers.length === 1 && category === 'electricity') setProvider(providers[0]); return; }
         if (productId && product) return;
-        const network = isPhone(category) && validAccount ? networkOf(account) : '';
-        const match = network ? providers.find((p) => p.toLowerCase().includes(network)) : undefined;
         setChangeNetwork(false);
-        if (match) setProvider(match);
-        else if (providers.length === 1) setProvider(providers[0]);
-        else if (isPhone(category)) setProvider('');
+        setProvider(network ? (providers.includes(network) ? network : '') : providers.length === 1 ? providers[0] : '');
     }, [account, providers]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The number's network has nothing on sale here: said plainly, instead of a Next button that never wakes up.
+    const notSold = category === 'airtime' && !!network && !provider && !changeNetwork;
+    // A bundle for one network, a number on another.
+    const mismatch = category === 'data' && !!network && !!provider && network !== provider;
+    // The keyboard would hide these notices, and they matter before Next is pressed.
+    useEffect(() => { if (validAccount && (mismatch || notSold)) Keyboard.dismiss(); }, [validAccount, mismatch, notSold]);
     // With only one product there is nothing to choose. Data always shows its list, so the bundle is seen.
     useEffect(() => { if (category !== 'data' && provider && !productId && choices.length === 1) setProductId(choices[0].id); }, [choices, provider, productId]);
 
-    const pickProvider = (p: string) => { hapticTick(); setProvider(p); setProductId(''); setChangeNetwork(false); };
+    const pickProvider = (p: string) => {
+        setProvider(p); setChangeNetwork(false);
+        if (p !== provider) { setProductId(''); if (category === 'water' || category === 'tv') { setAccount(''); setTyped(''); } }
+        if (step === 'provider') go(category === 'data' ? 'product' : 'who');
+    };
 
     const contactBook = useContactBook();
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -112,7 +146,7 @@ export default function PayBillScreen() {
     const onType = (v: string) => {
         setContactName('');
         setTyped(v);
-        setProductId('');
+        if (category !== 'data') setProductId('');
         if (isPhone(category) && /[A-Za-z]/.test(v)) { setQuery(v); setAccount(''); }
         else { setQuery(''); setAccount(v); }
     };
@@ -122,7 +156,7 @@ export default function PayBillScreen() {
         setTyped(c.number);
         setAccount(c.number);
         setContactName(c.name);
-        setProductId('');
+        if (category !== 'data') setProductId('');
     };
 
     // Who this is, looked up as soon as the number is complete.
@@ -130,30 +164,54 @@ export default function PayBillScreen() {
     const [settled, setSettled] = useState(account);
     useEffect(() => { const t = setTimeout(() => setSettled(account), 600); return () => clearTimeout(t); }, [account]);
     const ready = validAccount && settled === account;
-    const operator = isPhone(category) ? provider.toUpperCase() : '';
+    // The name is looked up on the number's own network, whatever is on sale.
+    const operator = isPhone(category) ? (network || (NETWORKS.find((n) => n === provider) ?? '')).toUpperCase() : '';
     const owner = useQuery({
         queryKey: ['bills', 'owner', localNumber(settled), operator, organizationId],
         queryFn: () => lencoService.resolveMobileMoney(localNumber(settled), operator, organizationId ?? undefined),
         enabled: ready && !!operator, retry: false, staleTime: 5 * 60_000,
     });
     const meterProduct = !isPhone(category) ? choices.find((p) => p.needsLookup) : undefined;
+    // Meter numbers are long; water and TV accounts can be short, so those are checked as soon as typing stops.
+    const longEnough = (v: string) => v.trim().length >= (category === 'electricity' ? 8 : 4);
     const meter = useQuery({
         queryKey: ['bills', 'holder', meterProduct?.id, settled.trim(), organizationId],
         queryFn: () => billsService.lookup({ productId: meterProduct!.id, accountNumber: settled.trim(), amount: category === 'electricity' ? METER_CHECK_AMOUNT : undefined }),
-        enabled: ready && !!meterProduct && settled.trim().length >= 8, retry: false, staleTime: 5 * 60_000,
+        enabled: ready && !!meterProduct && longEnough(settled), retry: false, staleTime: 5 * 60_000,
     });
     const found = meter.data ? describeAccount(meter.data) : '';
     const ownerName: string = isPhone(category)
         ? owner.data?.accountName || owner.data?.account_name || owner.data?.name || ''
         : found === 'Account found' ? '' : found;
-    const checkingName = validAccount && (isPhone(category) ? !!operator && (!ready || owner.isFetching) : !!meterProduct && account.trim().length >= 8 && (!ready || meter.isFetching));
-    const showName = validAccount && (isPhone(category) ? !!operator : !!meterProduct && account.trim().length >= 8);
+    const checkingName = validAccount && (isPhone(category) ? !!operator && (!ready || owner.isFetching) : !!meterProduct && longEnough(account) && (!ready || meter.isFetching));
+    const showName = validAccount && (isPhone(category) ? !!operator : !!meterProduct && longEnough(account));
 
     // Electricity lists every purchase, not one per meter, so that each token can be found again.
     const saved = useMemo(() => {
         const mine = (history.data ?? []).filter((p) => p.category === category);
         return category === 'electricity' ? mine.filter((p) => p.status === 'SUCCESSFUL').slice(0, 5) : payAgain(mine, 5);
     }, [history.data, category]);
+
+    /** The seller of something already bought, if it is still sold. */
+    const sellerOfPast = (p: BillPayment) => {
+        const known = list.find((x) => x.id === p.product_id);
+        return known ? sellerOf(known, isPhone(category)) : (isPhone(category) ? networkOf(p.account_number) : '');
+    };
+    // After the company is chosen, only what was paid to it is offered.
+    const shown = STEPS[category][0] === 'provider' && step === 'who' ? saved.filter((p) => sellerOfPast(p) === provider) : saved;
+    const reuse = (p: BillPayment) => {
+        hapticTick();
+        setTyped(p.account_number); setAccount(p.account_number); setContactName(''); setQuery('');
+        const known = list.find((x) => x.id === p.product_id);
+        // Data picked its bundle first, so only the number is taken here.
+        if (step === 'who' && category === 'data') return;
+        const seller = sellerOfPast(p);
+        setProductId(known ? p.product_id : '');
+        if (step !== 'provider') return;
+        if (providers.includes(seller)) setProvider(seller);
+        if (known) go(category === 'data' && known.amountType === 'fixed' ? 'review' : 'amount');
+        else if (category === 'data' && providers.includes(seller)) go('product');
+    };
 
     // The account is looked up when the check screen opens, so the name shown is the one being paid right now.
     const lookup = useRef(0);
@@ -174,9 +232,10 @@ export default function PayBillScreen() {
 
     const back = () => {
         if (busy) return;
-        if (result || step === 'who' || (repeat && step === 'review')) return goBack();
+        if (result || !trail.length) return goBack();
         setError(null);
-        setStep(step === 'review' ? 'amount' : 'who');
+        setStep(trail[trail.length - 1]);
+        setTrail(trail.slice(0, -1));
     };
     const backRef = useRef(back);
     backRef.current = back;
@@ -208,7 +267,27 @@ export default function PayBillScreen() {
     const short = status.data?.fromWallet && typeof available === 'number' ? Math.max(0, total - available) : 0;
     const overMax = max > 0 && total > max;
 
-    const title = step === 'who' ? cat.label : step === 'review' ? 'Review' : category === 'data' || choices.length > 1 ? cat.label : `${cat.label} · ${account}`;
+    const title = step === 'provider' || (step === 'who' && STEPS[category][0] === 'who') ? cat.label
+        : step === 'review' ? 'Review'
+        : step === 'product' || step === 'who' ? (category === 'data' ? `${provider} data` : provider) : category === 'data' || choices.length > 1 ? cat.label : `${cat.label} · ${account}`;
+
+    const recents = shown.length > 0 && (
+        <View style={{ marginTop: 16 }}>
+            <PurchaseSection title="Recent transactions">
+                {shown.map((p, i) => (
+                    <PurchaseRow
+                        key={p.id}
+                        payment={p}
+                        title={holderOf(p) ?? p.account_number}
+                        subtitle={`${p.product_name} · ${formatKwacha(Number(p.amount))} · ${shortDateTime(p.created_at)}`}
+                        mark={category === 'water' || category === 'tv' ? <ProviderMark provider={p.product_name} size={40} fallback={cat.Icon} /> : null}
+                        trailing={step === 'who' && !tokenOf(p) && account === p.account_number && shown.findIndex((x) => x.account_number === account) === i ? <Check size={18} color={colors.blue} /> : null}
+                        onPress={() => reuse(p)}
+                    />
+                ))}
+            </PurchaseSection>
+        </View>
+    );
 
     if (result) return <Receipt result={result} onDone={goBack} topInset={insets.top} bottomInset={insets.bottom} />;
 
@@ -217,7 +296,7 @@ export default function PayBillScreen() {
             <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />
             <StepHeader title={title} onBack={back} />
 
-            <StepTransition step={step} index={['who', 'amount', 'review'].indexOf(step)}>
+            <StepTransition step={step} index={STEPS[category].indexOf(step)}>
             {products.isLoading ? <ActivityIndicator style={{ marginTop: 60 }} color={colors.textFaint} />
                 : products.isError ? (
                     <View style={styles.centre}>
@@ -226,9 +305,33 @@ export default function PayBillScreen() {
                     </View>
                 ) : status.data && !status.data.canBuy ? (
                     <View style={styles.centre}><Text style={styles.quiet}>Only a workspace admin can pay bills.</Text></View>
+                ) : step === 'provider' ? (
+                    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
+                        <Text style={styles.label}>Choose a {cat.provider.toLowerCase().replace('tv', 'TV')}</Text>
+                        {providers.length || notYet.length ? <ProviderCards providers={[...cards, ...notYet]} value={provider} onPick={pickProvider} fallback={cat.Icon} />
+                            : <Text style={styles.quiet}>Nothing to buy here right now. Please try again later.</Text>}
+                        {recents}
+                    </ScrollView>
+                ) : step === 'product' ? (
+                    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
+                        <Text style={styles.label}>Choose a bundle</Text>
+                        {choices.map((p) => (
+                            <Pressable key={p.id} onPress={() => { hapticImpact('Light'); setProductId(p.id); go('who'); }} style={({ pressed }) => [styles.option, p.id === productId && styles.chipOn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+                                <Text style={styles.optionName}>{shortName(p, provider)}</Text>
+                                <Text style={styles.optionPrice}>{p.amountType === 'fixed' ? formatKwacha(Number(p.amount)) : 'Any amount'}</Text>
+                            </Pressable>
+                        ))}
+                    </ScrollView>
                 ) : step === 'who' ? (
                     <>
                         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+                            {category === 'data' && product && (
+                                <View style={styles.picked}>
+                                    <ProviderMark provider={provider} size={36} fallback={cat.Icon} />
+                                    <Text style={styles.optionName}>{shortName(product, provider)}</Text>
+                                    <Text style={styles.optionPrice}>{fixed ? formatKwacha(total) : 'Any amount'}</Text>
+                                </View>
+                            )}
                             <Text style={styles.label}>{cat.account}</Text>
                             <View style={[fieldStyles.box, isPhone(category) && { paddingRight: 4 }]}>
                                 <cat.Icon size={FIELD_ICON} color={colors.textFaint} />
@@ -236,13 +339,13 @@ export default function PayBillScreen() {
                                     style={fieldStyles.input}
                                     value={typed}
                                     onChangeText={onType}
-                                    placeholder={isPhone(category) ? `${cat.hint} or a contact’s name` : cat.hint}
+                                    placeholder={isPhone(category) ? `${NUMBER_HINT[provider] ?? cat.hint} or a contact’s name` : cat.hint}
                                     placeholderTextColor={colors.textFaint}
                                     autoCorrect={false}
                                     autoCapitalize="none"
-                                    autoFocus={!saved.length}
+                                    autoFocus={!shown.length}
                                 />
-                                {isPhone(category) && !!provider && (
+                                {category === 'airtime' && !!provider && (
                                     <Pressable onPress={() => { hapticTick(); setChangeNetwork((v) => !v); }} style={styles.network} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Network: ${provider}. Change`}>
                                         <View style={styles.networkBadge}><Text style={styles.networkText}>{provider.toUpperCase()}</Text></View>
                                     </Pressable>
@@ -256,7 +359,7 @@ export default function PayBillScreen() {
                             {!!query && <ContactSuggestions query={query} book={contactBook} onPick={pickContact} />}
                             {showName ? (
                                 <NameCheck
-                                    mark={<ProviderMark provider={provider} size={36} fallback={cat.Icon} />}
+                                    mark={<ProviderMark provider={isPhone(category) ? operator : provider} size={36} fallback={cat.Icon} />}
                                     caption={isPhone(category) ? 'Number registered to' : 'Account holder'}
                                     name={ownerName}
                                     checking={checkingName}
@@ -264,41 +367,31 @@ export default function PayBillScreen() {
                                 />
                             ) : !!contactName && <Text style={styles.quiet}>{contactName}</Text>}
 
-                            {providers.length > 1 && (!isPhone(category) || changeNetwork || (validAccount && !provider)) && (
+                            {notSold && (
+                                <View style={styles.notice}>
+                                    <Text style={styles.noticeText}>{network} airtime can’t be bought here right now.{providers.length ? ` You can buy ${providers.join(' and ')} airtime.` : ''} Nothing is wrong with the number.</Text>
+                                    <Pressable onPress={() => { void products.refetch(); }} hitSlop={8} accessibilityRole="button"><Text style={styles.alertLink}>{products.isFetching ? 'Checking…' : 'Check again'}</Text></Pressable>
+                                </View>
+                            )}
+                            {mismatch && (
+                                <View style={styles.notice}>
+                                    <Text style={styles.noticeText}>This looks like {network === 'Zamtel' ? 'a' : 'an'} {network} number, but you chose {provider} data.</Text>
+                                    {providers.includes(network) && <Pressable onPress={() => { setProvider(network); setProductId(''); go('product'); }} hitSlop={8} accessibilityRole="button"><Text style={styles.alertLink}>See {network} bundles</Text></Pressable>}
+                                </View>
+                            )}
+                            {category === 'airtime' && providers.length > 0 && (changeNetwork || (validAccount && !network && !provider)) && (
                                 <View style={styles.group}>
-                                    <Text style={styles.label}>{cat.provider}</Text>
-                                    <View style={styles.chips}>
-                                        {providers.map((p) => (
-                                            <Pressable key={p} onPress={() => pickProvider(p)} style={[styles.chip, p === provider && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: p === provider }}>
-                                                <Text style={[styles.chipText, p === provider && styles.chipTextSelected]}>{p}</Text>
-                                            </Pressable>
-                                        ))}
-                                    </View>
+                                    <Text style={styles.label}>Choose a network</Text>
+                                    <ProviderCards providers={cards} value={provider} onPick={pickProvider} fallback={cat.Icon} />
                                 </View>
                             )}
 
-                            {saved.length > 0 && (
-                                <View style={{ marginTop: 16 }}>
-                                    <PurchaseSection title="Recent transactions">
-                                        {saved.map((p, i) => (
-                                            <PurchaseRow
-                                                key={p.id}
-                                                payment={p}
-                                                title={holderOf(p) ?? p.account_number}
-                                                subtitle={`${p.product_name} · ${formatKwacha(Number(p.amount))} · ${shortDateTime(p.created_at)}`}
-                                                mark={category === 'water' || category === 'tv' ? <ProviderMark provider={p.product_name} size={40} fallback={cat.Icon} /> : null}
-                                                trailing={!tokenOf(p) && account === p.account_number && saved.findIndex((x) => x.account_number === account) === i ? <Check size={18} color={colors.blue} /> : null}
-                                                onPress={() => { setTyped(p.account_number); setAccount(p.account_number); setContactName(''); setQuery(''); setProductId(p.product_id); }}
-                                            />
-                                        ))}
-                                    </PurchaseSection>
-                                </View>
-                            )}
+                            {recents}
                         </ScrollView>
-                        <Footer bottom={insets.bottom} label={!validAccount ? `Enter a ${cat.account.toLowerCase()}` : !provider ? `Choose a ${cat.provider.toLowerCase()}` : 'Next'} disabled={!validAccount || !provider} onPress={() => setStep('amount')} />
+                        <Footer bottom={insets.bottom} label={!validAccount ? `Enter ${/^[aeiou]/i.test(cat.account) ? 'an' : 'a'} ${cat.account.toLowerCase()}` : notSold ? `${network} isn’t available now` : !provider ? `Choose a ${cat.provider.toLowerCase()}` : 'Next'} disabled={!validAccount || !provider || (category === 'data' && !product)} onPress={() => go(category === 'data' && fixed ? 'review' : 'amount')} />
                     </>
                 ) : step === 'amount' ? (
-                    choices.length > 1 || category === 'data' ? (
+                    choices.length > 1 && category !== 'data' ? (
                         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
                             <View style={styles.who}>
                                 <ProviderMark provider={provider} size={40} fallback={cat.Icon} />
@@ -311,11 +404,11 @@ export default function PayBillScreen() {
                             {choices.map((p) => (
                                 <Pressable
                                     key={p.id}
-                                    onPress={() => { hapticImpact('Light'); setProductId(p.id); if (p.amountType === 'fixed') { setStep('review'); } }}
+                                    onPress={() => { hapticImpact('Light'); setProductId(p.id); if (p.amountType === 'fixed') { go('review'); } }}
                                     style={({ pressed }) => [styles.option, (p.id === productId) && styles.chipOn, pressed && { opacity: 0.7 }]}
                                     accessibilityRole="button"
                                 >
-                                    <Text style={styles.optionName}>{p.name.replace(p.provider, '').trim() || p.name}</Text>
+                                    <Text style={styles.optionName}>{shortName(p, provider)}</Text>
                                     <Text style={styles.optionPrice}>{p.amountType === 'fixed' ? formatKwacha(Number(p.amount)) : 'Any amount'}</Text>
                                 </Pressable>
                             ))}
@@ -323,7 +416,7 @@ export default function PayBillScreen() {
                                 <>
                                     <View style={{ paddingVertical: 12 }}><AmountDisplay value={amount} shake={shake} /></View>
                                     <Keypad value={amount} onChange={setAmount} onRefused={() => setShake((n) => n + 1)} />
-                                    <PrimaryButton label={overMax ? `Up to ${formatKwacha(max)} each time` : total < 1 ? 'Enter an amount' : 'Review'} disabled={total < 1 || overMax} onPress={() => setStep('review')} />
+                                    <PrimaryButton label={overMax ? `Up to ${formatKwacha(max)} each time` : total < 1 ? 'Enter an amount' : 'Review'} disabled={total < 1 || overMax} onPress={() => go('review')} />
                                 </>
                             )}
                         </ScrollView>
@@ -333,7 +426,7 @@ export default function PayBillScreen() {
                                 <AmountDisplay value={String(total)} />
                                 <Text style={styles.quiet}>{product?.name}</Text>
                             </View>
-                            <Footer bottom={insets.bottom} label="Review" onPress={() => setStep('review')} />
+                            <Footer bottom={insets.bottom} label="Review" onPress={() => go('review')} />
                         </>
                     ) : (
                         <View style={[styles.padScreen, { paddingBottom: insets.bottom + 12 }]}>
@@ -354,7 +447,7 @@ export default function PayBillScreen() {
                             {short > 0 ? (
                                 <PrimaryButton label="Add money" onPress={() => router.push({ pathname: '/wallet/deposit', params: { amount: String(Math.ceil(short)) } })} />
                             ) : (
-                                <PrimaryButton label={total < 1 ? 'Enter an amount' : 'Review'} disabled={!product || total < 1 || overMax} onPress={() => setStep('review')} />
+                                <PrimaryButton label={total < 1 ? 'Enter an amount' : 'Review'} disabled={!product || total < 1 || overMax} onPress={() => go('review')} />
                             )}
                         </View>
                     )
@@ -373,7 +466,7 @@ export default function PayBillScreen() {
                             {!!checkError && (
                                 <View style={styles.alert}>
                                     <Text style={styles.alertText}>{checkError}</Text>
-                                    <Pressable onPress={() => setStep('who')} hitSlop={8}><Text style={styles.alertLink}>Change the {cat.account.toLowerCase()}</Text></Pressable>
+                                    <Pressable onPress={() => go('who')} hitSlop={8}><Text style={styles.alertLink}>Change the {cat.account.toLowerCase()}</Text></Pressable>
                                 </View>
                             )}
                             {!!error && (
@@ -484,6 +577,9 @@ const styles = StyleSheet.create({
     option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.borderStrong },
     optionName: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text },
     optionPrice: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
+    picked: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.chipActiveBg, marginBottom: 4 },
+    notice: { backgroundColor: '#FEF6E7', borderRadius: 16, padding: 14, gap: 8 },
+    noticeText: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 19, color: '#7A4A00' },
     hero: { alignItems: 'center', gap: 12, paddingVertical: 8 },
     fact: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, minHeight: 44, alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border },
     factK: { fontFamily: fonts.body, fontSize: 14, color: '#5B6472' },

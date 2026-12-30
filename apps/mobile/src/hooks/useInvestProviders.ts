@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { apiJson, investmentService } from 'core';
 import { buildInvestProviders, type InvestProduct, type InvestProductType, type InvestProvider, type InvestRisk } from '../data/investCatalog';
 
@@ -14,13 +14,10 @@ export interface RealFund {
 
 const KIND_TO_TYPE: Record<string, InvestProductType> = { UNIT_TRUST: 'UNIT_TRUST', MONEY_MARKET: 'UNIT_TRUST', BOND: 'BOND', FIXED_DEPOSIT: 'FIXED_DEPOSIT', OTHER: 'UNIT_TRUST' };
 const fmtNav = (nav: number) => `K${nav.toFixed(nav < 10 ? 4 : 2)}`;
-const pct = (n: number | null | undefined) => (n == null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`);
-const prettyDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const risk = (r: string | null): InvestRisk => (/low/i.test(r ?? '') ? 'Low' : /high/i.test(r ?? '') ? 'High' : 'Medium');
 
 /** One real fund, in the shape the Invest screens already show. Nothing is made up: no price means it says so. */
 export function fundToProduct(f: RealFund, companyName: string): InvestProduct {
-    const change = f.change?.ytd ?? f.yields?.m12 ?? f.change?.m3 ?? f.change?.m1 ?? null;
     return {
         id: f.id,
         name: f.name,
@@ -28,14 +25,11 @@ export function fundToProduct(f: RealFund, companyName: string): InvestProduct {
         type: KIND_TO_TYPE[f.kind] ?? 'UNIT_TRUST',
         price: f.latest ? fmtNav(f.latest.nav) : 'No price yet',
         priceUnit: '/unit',
-        ytd: f.demo ? 'Demo prices' : f.change?.ytd != null ? `${pct(f.change.ytd)} YTD` : f.yields?.m12 != null ? `${pct(f.yields.m12)} 12M` : f.latest ? 'Since first price' : 'No prices sent yet',
-        performance: f.latest ? `${fmtNav(f.latest.nav)} (${pct(change)})` : 'Awaiting prices',
-        lastUpdated: f.latest ? prettyDate(f.latest.date) : 'never',
-        reviews: '',
-        investors: '',
         description: f.description || '',
-        expectedReturn: f.yields?.m12 != null ? `${pct(f.yields.m12)} over 12 months` : '—',
         risk: risk(f.risk),
+        riskText: f.risk ? `${f.risk.replace(/\s*risk$/i, '')} risk` : undefined,
+        minDeposit: f.minDeposit,
+        demo: f.demo,
     };
 }
 
@@ -60,3 +54,6 @@ export function useInvestProviders(): InvestProvider[] {
             .filter((p) => p.products.length > 0);
     }, [targets.data, funds.data]);
 }
+
+/** True while the first list of funds is on its way, so an empty page isn't mistaken for "no funds". */
+export const useInvestLoading = () => useIsFetching({ queryKey: ['invest', 'funds'], predicate: (q) => q.state.data === undefined }) > 0;

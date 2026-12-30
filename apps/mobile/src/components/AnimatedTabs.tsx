@@ -20,6 +20,8 @@ const SPRING = { damping: 26, stiffness: 260, mass: 0.9 } as const;
 export interface SegmentedItem {
     value: string;
     content: React.ReactNode;
+    /** What a screen reader says. With one, the item is announced as a tab. */
+    label?: string;
 }
 
 interface AnimatedSegmentedProps {
@@ -102,6 +104,7 @@ export function AnimatedSegmented({ value, onChange, items, trackStyle, indicato
                     onLayout={(e) => handleLayout(item.value, e)}
                     onPress={() => onChange(item.value)}
                     style={itemStyle}
+                    {...(item.label ? { accessibilityRole: 'tab' as const, accessibilityLabel: item.label, accessibilityState: { selected: item.value === value } } : null)}
                 >
                     {item.content}
                 </Pressable>

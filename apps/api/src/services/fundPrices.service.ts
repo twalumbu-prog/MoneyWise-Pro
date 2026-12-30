@@ -189,6 +189,8 @@ export async function deletePrice(orgId: string, fundId: string, date: string) {
 export interface Position {
     fundId: string; targetId: string; name: string; units: number; invested: number; averagePrice: number; latestNav: number; asOf: string; stale: boolean;
     value: number; gain: number; gainPct: number;
+    /** Each time money was put in, oldest first. `price` is what one unit cost; `confirmed` means the units came from the company, not our estimate. */
+    purchases: { date: string; amount: number; units: number; price: number; confirmed: boolean }[];
 }
 
 /**
@@ -205,7 +207,7 @@ export async function positionsFor(inv: { investment_target_id: string; product_
     const series = await seriesFor(funds.map((f: any) => f.id));
     const byKey = new Map<string, any>(funds.map((f: any) => [`${f.investment_target_id}|${String(f.name).trim().toLowerCase()}`, f]));
 
-    const acc = new Map<string, { fund: any; units: number; invested: number }>();
+    const acc = new Map<string, { fund: any; units: number; invested: number; purchases: Position['purchases'] }>();
     const covered = new Map<string, { all: number; priced: number }>();
     for (const i of inv) {
         const c = covered.get(i.investment_target_id) ?? { all: 0, priced: 0 };
@@ -216,8 +218,10 @@ export async function positionsFor(inv: { investment_target_id: string; product_
         // Units the company's portal confirmed beat an estimate (amount ÷ the price that day, which ignores fees and the portal's own pricing).
         const portalUnits = i.units != null && i.units > 0 ? i.units : null;
         if (fund && (at || portalUnits)) {
-            const e = acc.get(fund.id) ?? { fund, units: 0, invested: 0 };
-            e.units += portalUnits ?? i.amount / at!.nav; e.invested += i.amount; acc.set(fund.id, e);
+            const e = acc.get(fund.id) ?? { fund, units: 0, invested: 0, purchases: [] };
+            const units = portalUnits ?? i.amount / at!.nav;
+            e.units += units; e.invested += i.amount; acc.set(fund.id, e);
+            e.purchases.push({ date: String(i.at).slice(0, 10), amount: round(i.amount, 2), units: round(units, 4), price: round(i.amount / units, 6), confirmed: portalUnits != null });
             c.priced++;
         }
         covered.set(i.investment_target_id, c);
@@ -231,6 +235,7 @@ export async function positionsFor(inv: { investment_target_id: string; product_
         positions.push({
             fundId, targetId: e.fund.investment_target_id, name: e.fund.name, units: round(e.units, 4), invested: round(e.invested, 2), averagePrice: round(e.invested / e.units, 4),
             latestNav: last.nav, asOf: last.date, stale: isStale(e.fund.frequency, last.date), value, gain: round(value - e.invested, 2), gainPct: round(((value - e.invested) / e.invested) * 100, 2),
+            purchases: e.purchases.sort((a, b) => a.date.localeCompare(b.date)),
         });
     }
     // A company counts as fully priced only when every investment with it was matched to a fund and a price.
