@@ -12,6 +12,7 @@ import { userService, investmentService, rewardsService } from 'core';
 import { useQuery } from '@tanstack/react-query';
 import { AskSheet } from '../../src/components/assistant/AskSheet';
 import { useAuth } from '../../src/context/AuthContext';
+import { captureElsewhere, clearCaptureDevice } from '../../src/lib/momoCapture';
 import { usePersonalAccount } from '../../src/hooks/usePersonalAccount';
 import { OtherServiceIcon } from '../../src/components/icons/OtherServiceIcon';
 import { SegmentedToggle } from '../../src/components/rewards/RewardsUI';
@@ -71,6 +72,7 @@ export default function MenuScreen() {
                                         Alert.alert('Could not delete account', e?.message || 'Please try again.');
                                         return;
                                     }
+                                    if (!captureElsewhere()) clearCaptureDevice();
                                     try { await signOut(); } finally { router.replace('/(auth)/login'); }
                                 },
                             },

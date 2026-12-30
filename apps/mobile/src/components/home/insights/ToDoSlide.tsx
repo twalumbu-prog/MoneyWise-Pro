@@ -6,7 +6,7 @@ import { momoCaptureService, captureService, isPersonalOrgName } from 'core';
 import type { MomoCapture } from 'core';
 import { useAuth } from '../../../context/AuthContext';
 import {
-    MOMO_CAPTURES_KEY, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
+    MOMO_CAPTURES_KEY, captureElsewhere, androidCaptureAvailable, getAndroidStatus, iosCaptureAvailable, getIosStatus, isIosShortcutSetUp, iosIntentAvailable,
 } from '../../../lib/momoCapture';
 import { colors, fonts } from '../../../theme/tokens';
 import { TEXT, SUB, SUB_INK } from './shared';
@@ -84,7 +84,9 @@ export function useToDo() {
     void tick;
     let captureOn: boolean | null = null; // null = this phone can't capture at all, so don't ask
     let accessLost = false;
-    if (androidCaptureAvailable) {
+    if (captureElsewhere()) {
+        // The phone already captures for another login: don't nag this one into taking it over.
+    } else if (androidCaptureAvailable) {
         // On means a source is switched on, Android still allows it, AND the phone holds a capture key (without one
         // nothing is ever sent, so it isn't really capturing). A status that can't be read counts as off.
         const s = getAndroidStatus();

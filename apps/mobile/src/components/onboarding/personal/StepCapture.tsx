@@ -8,7 +8,7 @@ import type { StepContext } from './stepContext';
 import { AndroidCaptureGuide, type AndroidGuideKind } from './AndroidCaptureGuide';
 import {
     androidCaptureAvailable, iosIntentAvailable, iosCaptureAvailable, getAndroidStatus, getIosStatus, setAndroidSources,
-    connectIphone, isIosShortcutSetUp, bankMessagesOn, setBankMessages,
+    connectIphone, captureElsewhere, isIosShortcutSetUp, bankMessagesOn, setBankMessages,
     importFirstTime, smsReadingInBuild, FIRST_IMPORT_COUNT, type OpeningBalance,
 } from '../../../lib/momoCapture';
 import { askToReadBankMessages } from '../../../lib/bankConsent';
@@ -54,7 +54,7 @@ export function useCaptureSetup(preview: boolean) {
     // Notification access was switched on in Settings but capture was never configured (the person did it by hand, or
     // an earlier try stopped half way): finish it, so "done" on screen means messages really are being read.
     useEffect(() => {
-        if (preview || Platform.OS !== 'android' || !android?.notificationAccess || android.notificationsEnabled) return;
+        if (preview || Platform.OS !== 'android' || !android?.notificationAccess || android.notificationsEnabled || captureElsewhere()) return;
         void setAndroidSources({ notifications: true, sms: !!android.smsPermission && android.smsEnabled }).then(reread).catch(() => undefined);
     }, [preview, android, reread]);
 
