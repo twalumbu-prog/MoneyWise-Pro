@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { clearCaptureDevice } from '../lib/momoCapture';
+import { setCaptureViewer } from '../lib/momoCapture';
 import { AppState } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
@@ -111,6 +111,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const mounted = useRef(true);
     const loadingRef = useRef(true);
     loadingRef.current = loading;
+    // Set while rendering, so screens below never read capture status for the previous account.
+    setCaptureViewer(user);
 
     // Keep the last known profile on the device for offline starts.
     useEffect(() => {
@@ -442,7 +444,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const signOut = async () => {
         trackSignedOut();
-        clearCaptureDevice();
+        // Mobile money capture is deliberately left on: it belongs to this phone's owner (see lib/momoCapture).
         Promise.race([
             (async () => {
                 const result = await registerForPushNotificationsAsync();

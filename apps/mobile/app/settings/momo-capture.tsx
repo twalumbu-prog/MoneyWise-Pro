@@ -9,7 +9,7 @@ import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { colors, fonts, radius } from '../../src/theme/tokens';
 import { askToReadBankMessages } from '../../src/lib/bankConsent';
 import {
-    androidCaptureAvailable, iosCaptureAvailable, iosIntentAvailable, getIosStatus, getAndroidStatus, setAndroidSources, isIosShortcutSetUp, disconnectCapture, bankMessagesOn, setBankMessages,
+    androidCaptureAvailable, iosCaptureAvailable, iosIntentAvailable, getIosStatus, getAndroidStatus, setAndroidSources, isIosShortcutSetUp, disconnectCapture, captureElsewhere, bankMessagesOn, setBankMessages,
     importRecentMessages, importFirstTime, firstImportDone, requestSmsPermission, RECENT_IMPORT_COUNT, FIRST_IMPORT_COUNT, MOMO_SETTINGS_KEY, MOMO_CAPTURES_KEY,
 } from '../../src/lib/momoCapture';
 
@@ -198,6 +198,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                         />
                     )}
                 </View>
+                {!!captureElsewhere() && <Text style={[styles.hint, { color: colors.warn }]}>Messages on this phone go to {captureElsewhere()!.label}. Setting up capture here moves them to this account.</Text>}
                 {!!lastSeen && <Text style={styles.hint}>{lastSeen}.</Text>}
                 {!!s && !s.capturingHere && (
                     <Pressable onPress={() => moveHere.mutate()} disabled={moveHere.isPending} style={({ pressed }) => [styles.hintBox, pressed && { opacity: 0.7 }]}>

@@ -4,7 +4,7 @@ import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { momoCaptureService } from 'core';
-import { cacheStore } from '../platform/storage';
+import { cacheStore, cacheStoreSync } from '../platform/storage';
 
 /**
  * Mobile money capture on this device.
@@ -101,6 +101,7 @@ export async function bankMessagesOn(): Promise<boolean> {
 }
 /** Turns bank messages on or off on this phone, keeping whichever sources (notifications, SMS) are already on. */
 export async function setBankMessages(on: boolean): Promise<void> {
+    if (captureElsewhere()) return;
     await cacheStore.set(BANKS_KEY, on ? '1' : '0');
     const s = native?.getStatus();
     if (s) await setAndroidSources({ notifications: s.notificationsEnabled, sms: s.smsEnabled }, { askToPrompt: false });
@@ -121,7 +122,85 @@ export const iosIntentAvailable = !!iosNative;
 export const iosShortcutAvailable = Platform.OS === 'ios' && !iosNative && !!SHORTCUT_URL;
 export const iosCaptureAvailable = iosIntentAvailable || iosShortcutAvailable;
 
+// ── Whose capture this phone is running ──────────────────────────────────────
+//
+// Capture belongs to the phone, not to whoever is signed in: signing out or switching accounts leaves it running for the
+// account that set it up, until that account turns it off or another account sets capture up here. Under any other
+// account the status getters below read as "not set up", so no screen claims it as theirs.
+
+const OWNER_KEY = 'momo-capture:owner';
+const NOTICE_KEY = 'momo-capture:notice-seen';
+export interface CaptureOwner { userId: string; label: string }
+let viewer: CaptureOwner | null = null;
+
+function captureOwner(): CaptureOwner | null {
+    try { return JSON.parse(cacheStoreSync.getItem(OWNER_KEY) ?? 'null'); } catch { return null; }
+}
+/** The account capture runs for, when that isn't the one signed in now. */
+export function captureElsewhere(): CaptureOwner | null {
+    const owner = captureOwner();
+    return owner && viewer && owner.userId !== viewer.userId ? owner : null;
+}
+/** Whether messages are being sent (or kept to send) from this phone, whichever account is signed in. */
+function captureRunning(): boolean {
+    try {
+        const a = native?.getStatus();
+        if (a) return a.smsEnabled || a.notificationsEnabled;
+        const i = iosNative?.getStatus();
+        return !!i && (i.hasToken || i.queued > 0);
+    } catch { return false; }
+}
+function claimCapture() {
+    if (!viewer) return;
+    cacheStoreSync.setItem(OWNER_KEY, JSON.stringify(viewer));
+    cacheStoreSync.removeItem(NOTICE_KEY);
+}
+function releaseCapture() {
+    cacheStoreSync.removeItem(OWNER_KEY);
+    cacheStoreSync.removeItem(NOTICE_KEY);
+}
+
+/** Told who is signed in. A phone already capturing from before owners were recorded belongs to that person. */
+export function setCaptureViewer(user: { id: string; email?: string | null } | null) {
+    if ((user?.id ?? null) === (viewer?.userId ?? null)) return;
+    viewer = user ? { userId: user.id, label: user.email || 'another account' } : null;
+    if (viewer && !captureOwner() && captureRunning()) claimCapture();
+}
+
+/** The owner to tell this account about, once: capture on this phone is still going to someone else's login. */
+export function captureNoticeDue(): CaptureOwner | null {
+    const owner = captureElsewhere();
+    if (!owner || !captureRunning()) return null;
+    return noticeSeenBy().includes(viewer!.userId) ? null : owner;
+}
+function noticeSeenBy(): string[] {
+    try { return JSON.parse(cacheStoreSync.getItem(NOTICE_KEY) ?? '[]'); } catch { return []; }
+}
+export function markCaptureNoticeSeen() {
+    if (viewer) cacheStoreSync.setItem(NOTICE_KEY, JSON.stringify([...noticeSeenBy(), viewer.userId]));
+}
+
+/**
+ * Moves this phone's capture from another account to the one signed in. What the other account still has waiting is sent
+ * with its own key first: it must never go out under the new one.
+ */
+async function handOver(): Promise<void> {
+    const other = captureElsewhere();
+    if (!other) return;
+    const phone = native ?? iosNative;
+    try { await phone?.flush(); } catch { /* checked below */ }
+    const left = phone?.getStatus();
+    if (left && left.queued > 0 && left.hasToken) {
+        throw new Error(`Messages for ${other.label} are still waiting to send. Check your connection and try again.`);
+    }
+    phone?.clear();
+    // The other account's choices aren't this one's.
+    await cacheStore.set(BANKS_KEY, '0');
+    await cacheStore.remove(FIRST_IMPORT_KEY);
+}
+
 export function getIosStatus(): IosCaptureStatus | null {
+    if (captureElsewhere()) return null;
     try { return iosNative?.getStatus() ?? null; } catch { return null; }
 }
 
@@ -150,7 +229,9 @@ export async function deviceInfo(): Promise<{ deviceId: string; label: string; p
 export async function connectIphone(): Promise<void> {
     if (!iosNative) throw new Error('Update MoneyWise to set up capture on this iPhone.');
     const { token } = await momoCaptureService.rotateToken(await deviceInfo());
+    await handOver();
     iosNative.configure({ apiUrl: API_URL, token });
+    claimCapture();
     // Anything kept while this iPhone had no key goes out now.
     void iosNative.flush().catch(() => undefined);
     // The "captured: K2.00 received…" notification after each message. Declining is fine: capture still works.
@@ -173,7 +254,15 @@ export const pasteboardChangeCount = (): number | null => { try { return iosNati
 export const pasteboardMightBeMessage = async (): Promise<boolean> => { try { return (await iosNative?.pasteboardMightBeMessage()) ?? false; } catch { return false; } };
 
 export function getAndroidStatus(): NativeStatus | null {
-    try { return native?.getStatus() ?? null; } catch { return null; }
+    try {
+        const s = native?.getStatus() ?? null;
+        if (!s || !captureElsewhere()) return s;
+        // Permissions are the phone's; the switches and what was sent are the other account's.
+        return {
+            ...s, hasToken: false, smsEnabled: false, notificationsEnabled: false, queued: 0, lastSentAt: null, lastError: null,
+            smsSeenAt: null, smsSeenResult: null, notifSeenAt: null, notifSeenResult: null, listenerState: null, promptResult: null,
+        };
+    } catch { return null; }
 }
 
 /**
@@ -190,11 +279,19 @@ export async function setAndroidSources(sources: { notifications: boolean; sms: 
     if (!native) throw new Error('This version of the app can’t capture messages yet. Update MoneyWise from the Play Store.');
     const status = native.getStatus();
     const anyOn = sources.notifications || sources.sms;
+    const takingOver = !!captureElsewhere();
+    // Switching "off" under an account that never had it on must not stop the owner's capture.
+    if (takingOver && !anyOn) return;
     let token: string | undefined;
-    if (anyOn && !status.hasToken) {
+    if (anyOn && (takingOver || !status.hasToken)) {
         try { token = (await momoCaptureService.rotateToken(await deviceInfo())).token; }
-        catch (e) { console.warn('[MoMo capture] could not issue a capture key; will retry later:', e); }
+        catch (e) {
+            // Without its own key this account can't take the phone over: leave the owner's capture as it is.
+            if (takingOver) throw e;
+            console.warn('[MoMo capture] could not issue a capture key; will retry later:', e);
+        }
     }
+    await handOver();
     // The Record / Dismiss prompt is an ordinary notification, which Android 13+ only shows with this permission.
     if (anyOn && opts.askToPrompt !== false && Number(Platform.Version) >= 33) {
         try { await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); } catch { /* capture still works without the prompt */ }
@@ -203,6 +300,7 @@ export async function setAndroidSources(sources: { notifications: boolean; sms: 
         apiUrl: API_URL, token, smsEnabled: sources.sms, notificationsEnabled: sources.notifications,
         senderPattern: (await bankMessagesOn()) ? SENDER_PATTERN_WITH_BANKS : SENDER_PATTERN, providerPackages: PROVIDER_PACKAGES, captureAll: CAPTURE_EVERYTHING,
     });
+    if (anyOn) claimCapture();
 }
 
 export async function requestSmsPermission(): Promise<'granted' | 'denied' | 'blocked'> {
@@ -238,6 +336,8 @@ export const smsReadingInBuild: boolean = Platform.OS === 'android'
  */
 export async function importSmsHistory(days = 30, max = 500): Promise<number> {
     if (!native) return 0;
+    const other = captureElsewhere();
+    if (other) throw new Error(`This phone’s capture goes to ${other.label}. Turn capture on for this account first.`);
     const n = await native.importSmsHistory(Date.now() - days * 24 * 3600 * 1000, max);
     return n;
 }
@@ -301,7 +401,8 @@ async function runFirstImport(): Promise<{ imported: number; balances: OpeningBa
 export async function flushQueued(): Promise<void> {
     try {
         const s = native?.getStatus();
-        if (s && !s.hasToken && (s.smsEnabled || s.notificationsEnabled)) {
+        // Only for the owner: another account's key would silently move the phone's messages to it.
+        if (s && !s.hasToken && (s.smsEnabled || s.notificationsEnabled) && !captureElsewhere()) {
             await setAndroidSources({ notifications: s.notificationsEnabled, sms: s.smsEnabled }, { askToPrompt: false });
         }
     } catch { /* signed out or offline: the next foreground tries again */ }
@@ -334,6 +435,7 @@ export async function markIosShortcutSetUp(done: boolean) {
 export async function installIosShortcut(): Promise<void> {
     if (!SHORTCUT_URL) throw new Error('The MoneyWise shortcut isn’t published yet.');
     const { token } = await momoCaptureService.rotateToken();
+    claimCapture();
     await Clipboard.setStringAsync(token);
     await Linking.openURL(SHORTCUT_URL);
 }
@@ -342,17 +444,19 @@ export const openShortcutsApp = () => Linking.openURL('shortcuts://').catch(() =
 
 /** Stops capture on this device and invalidates the key, so a forgotten shortcut or old phone can't keep sending. */
 export async function disconnectCapture(): Promise<void> {
-    try { native?.clear(); iosNative?.clear(); } catch { /* ignore */ }
-    await cacheStore.set(BANKS_KEY, '0').catch(() => undefined);
-    await markIosShortcutSetUp(false);
+    if (!captureElsewhere()) clearCaptureDevice();
     // Only this phone's key: the account's other phones keep capturing.
     await momoCaptureService.revokeToken((await deviceInfo()).deviceId);
 }
 
-/** On sign-out: forget the key locally (the next person to sign in must not send messages as this user). */
+/**
+ * Forgets the key on this phone: capture turned off, the account deleted, or someone else on this phone said to stop it.
+ * NOT for sign-out, which leaves capture running for its owner.
+ */
 export function clearCaptureDevice() {
     try { native?.clear(); iosNative?.clear(); } catch { /* ignore */ }
-    // The next person to sign in decides about bank messages for themselves.
+    releaseCapture();
+    // The next person to set it up decides about bank messages for themselves.
     void cacheStore.set(BANKS_KEY, '0').catch(() => undefined);
     void markIosShortcutSetUp(false);
 }

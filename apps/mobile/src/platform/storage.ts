@@ -90,7 +90,10 @@ export const secureStore: KeyValueStore = {
     },
 };
 
+/** Settings of the phone itself, not of whoever is signed in: they outlive sign-out and workspace switches. */
+const DEVICE_PREFIX = 'momo-capture:';
+
 /** Clears cached financial data. Must run on sign-out — shared devices are common. */
 export function clearCache(): void {
-    mmkv.clearAll();
+    for (const key of mmkv.getAllKeys()) if (!key.startsWith(DEVICE_PREFIX)) mmkv.remove(key);
 }
