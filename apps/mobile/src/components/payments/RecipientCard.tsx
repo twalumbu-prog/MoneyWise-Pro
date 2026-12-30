@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AlertCircle, BadgeCheck, X } from 'lucide-react-native';
+import { AccountTag, type AccountKind } from './AccountTag';
 import { colors, fonts } from '../../theme/tokens';
 
 /** Who is about to be paid: their picture or initials, the verified name, where the money goes. */
-export function RecipientCard({ name, line, logoUrl, state, action, onClear }: {
-    name: string; line: string; logoUrl?: string | null;
+export function RecipientCard({ name, line, logoUrl, state, onClear, kind }: {
+    name: string; line: string;
+    /** Shows the provider's coloured label before the number or username. */
+    kind?: AccountKind; logoUrl?: string | null;
     state: 'checking' | 'verified' | 'problem';
-    /** E.g. the favourite star. */
-    action?: React.ReactNode;
     onClear?: () => void;
 }) {
     const [failed, setFailed] = useState(false);
@@ -26,9 +27,11 @@ export function RecipientCard({ name, line, logoUrl, state, action, onClear }: {
                     <Text style={s.name} numberOfLines={2}>{state === 'checking' ? 'Checking the name…' : name}</Text>
                     {state === 'verified' && <BadgeCheck size={17} color="#FFFFFF" fill={colors.blue} accessibilityLabel="Verified" />}
                 </View>
-                <Text style={s.line} numberOfLines={1}>{line}</Text>
+                <View style={s.lineRow}>
+                    {kind && <AccountTag {...kind} />}
+                    <Text style={s.line} numberOfLines={1}>{line}</Text>
+                </View>
             </View>
-            {action}
             {onClear && (
                 <Pressable onPress={onClear} style={s.clear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change recipient">
                     <X size={16} color={colors.textMuted} />
@@ -48,6 +51,7 @@ const s = StyleSheet.create({
     initials: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#FFFFFF' },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     name: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 16, color: colors.text },
-    line: { fontFamily: fonts.body, fontSize: 13, color: '#5B6472' },
+    lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+    line: { flexShrink: 1, fontFamily: fonts.body, fontSize: 13, color: '#5B6472' },
     clear: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.canvasAlt, alignItems: 'center', justifyContent: 'center' },
 });

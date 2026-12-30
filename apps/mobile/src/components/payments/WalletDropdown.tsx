@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Check, ChevronsUpDown } from 'lucide-react-native';
+import { Check, ChevronsUpDown, Plus } from 'lucide-react-native';
 import { formatKwacha } from 'core';
 import { GlassView } from 'expo-glass-effect';
 import { hapticImpact, hapticTick } from '../../lib/haptics';
@@ -12,13 +12,15 @@ export interface WalletOption { id: string; name: string; balance?: number | str
 const money = (v: unknown): string | null => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : formatKwacha(Number(v)));
 
 /** "From Main Wallet · K8,240.50" with up and down arrows; tapping drops the list of wallets underneath. */
-export function WalletDropdown({ wallets, selectedId, balance, onSelect, align = 'center' }: {
+export function WalletDropdown({ wallets, selectedId, balance, onSelect, align = 'center', onAddWallet }: {
     wallets: WalletOption[];
     selectedId: string | null;
     /** The freshest balance of the selected wallet, when it has been re-read. */
     balance?: number | null;
     onSelect: (id: string) => void;
     align?: 'center' | 'stretch';
+    /** Adds an "Add a new wallet" row at the foot of the list; left out for people who can't create one. */
+    onAddWallet?: () => void;
 }) {
     const chip = useRef<View>(null);
     const window = useWindowDimensions();
@@ -28,11 +30,12 @@ export function WalletDropdown({ wallets, selectedId, balance, onSelect, align =
     const glass = hasLiquidGlass();
     const Face: React.ElementType = glass ? GlassView : View;
     const shown = money(balance ?? selected.balance);
-    const many = wallets.length > 1;
+    // With one wallet there is still something to open when another can be added.
+    const many = wallets.length > 1 || !!onAddWallet;
 
     const open = () => {
         chip.current?.measureInWindow((_x, y, _w, h) => {
-            const rowsHeight = Math.min(wallets.length * 60 + 12, 320);
+            const rowsHeight = Math.min((wallets.length + (onAddWallet ? 1 : 0)) * 60 + 12, 320);
             const below = window.height - (y + h) - 32;
             // Drop down where there is room, otherwise open upwards.
             setAnchor(below >= Math.min(rowsHeight, 180)
@@ -74,6 +77,12 @@ export function WalletDropdown({ wallets, selectedId, balance, onSelect, align =
                                         </Pressable>
                                     );
                                 })}
+                                {onAddWallet && (
+                                    <Pressable onPress={() => { hapticTick(); setAnchor(null); onAddWallet(); }} style={({ pressed }) => [styles.row, styles.addRow, pressed && { backgroundColor: colors.canvasAlt }]} accessibilityRole="button">
+                                        <Plus size={18} color={colors.blue} />
+                                        <Text style={styles.addText}>Add a new wallet</Text>
+                                    </Pressable>
+                                )}
                             </ScrollView>
                         </View>
                     )}
@@ -96,5 +105,7 @@ const styles = StyleSheet.create({
     },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16 },
     name: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.text },
+    addRow: { borderTopWidth: 1, borderTopColor: colors.borderStrong, gap: 8 },
+    addText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.blue },
     sub: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 2 },
 });

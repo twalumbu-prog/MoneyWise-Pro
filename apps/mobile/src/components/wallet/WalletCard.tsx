@@ -47,6 +47,7 @@ export const WalletCard: React.FC<{
     alert?: boolean;
 }> = ({ name, balance, organizationName, brand, dots, logo, alert }) => {
     const width = useCardWidth();
+    const shown = formatKwacha(balance);
     return (
         <LinearGradient
             {...navyGradient}
@@ -64,13 +65,9 @@ export const WalletCard: React.FC<{
                             ? <OutlineWalletLogo name={logo.name} providerType={logo.providerType} providerName={logo.providerName} size={20} color="#FFFFFF" />
                             : <MoneywiseMark color="#FFFFFF" height={20} />}
                 </View>
-                <Text
-                    style={styles.balance}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                >
-                    {formatKwacha(balance)}
+                {/* Sized by length: iOS's shrink-to-fit ignores its minimum here and leaves the amount unreadably small. */}
+                <Text style={[styles.balance, shown.length > 13 ? { fontSize: 26 } : shown.length > 11 && { fontSize: 30 }]} numberOfLines={1}>
+                    {shown}
                 </Text>
                 <View style={styles.footer}>
                     <Text style={styles.org} numberOfLines={1}>
