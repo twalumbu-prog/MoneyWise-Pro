@@ -315,7 +315,7 @@ export const onboardingService = {
     /** The AI's category for each found payment (the Wallets classifier), without saving anything. */
     async classifyPreview(items: { id: string; description: string; amount: number; direction: 'in' | 'out' | null }[]): Promise<ClassifyPreviewResult[]> {
         const r = await apiFetch('/onboarding/business/classify-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
-        if (!r.ok) throw new Error('Could not classify those payments.');
+        if (!r.ok) throw new Error('Could not sort those payments.');
         return (await r.json()).results ?? [];
     },
     /** Remember the categories the owner chose, so the next payment like each one is categorised on its own. */

@@ -125,7 +125,7 @@ export const CHECKLIST_ITEMS: Record<ChecklistKey, ChecklistItemDef> = {
     send_invoice: { key: 'send_invoice', title: 'Send your first invoice', body: 'Invoice a customer; when they pay, it’s matched and booked.', href: '/sales/new', cta: 'Create invoice' },
     share_link: { key: 'share_link', title: 'Share your store link', body: 'Put it in your WhatsApp status and Instagram bio.', href: '/products', cta: 'Share' },
     fund_wallet: { key: 'fund_wallet', title: 'Fund your wallet', body: 'Deposit by mobile money or bank to pay suppliers and staff from MoneyWise.', href: '/cashbook', cta: 'Deposit' },
-    pay_out: { key: 'pay_out', title: 'Pay a supplier or expense from MoneyWise', body: 'Payments from the wallet are recorded and categorised automatically.', href: '/requisitions/new', cta: 'Make a payment' },
+    pay_out: { key: 'pay_out', title: 'Pay a supplier or expense from MoneyWise', body: 'Payments from the wallet are recorded and sorted automatically.', href: '/requisitions/new', cta: 'Make a payment' },
     reconcile: { key: 'reconcile', title: 'Reconcile your bank', body: 'Upload a bank or mobile money statement and match it to your books.', href: '/cashbook', cta: 'Upload statement' },
     regular_bills: { key: 'regular_bills', title: 'Add your regular bills', body: 'Rent, salaries and subscriptions — reminded and booked on time.', href: '/schedules', cta: 'Add bills' },
     run_payroll: { key: 'run_payroll', title: 'Run your first payroll', body: 'Pay staff and get PAYE, NAPSA and NHIMA worked out for you.', href: '/apps/payroll', cta: 'Set up payroll' },

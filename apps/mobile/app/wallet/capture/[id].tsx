@@ -47,10 +47,10 @@ export default function CaptureDetailScreen() {
             <Stack.Screen options={{ headerShown: false }} />
             <ScreenHeader
                 title="Transaction"
-                right={<Pressable onPress={() => Alert.alert('Not ready yet', 'You can download the receipt once this is categorized.')} hitSlop={10} accessibilityLabel="Download transaction receipt"><Download size={20} color={colors.textMuted} /></Pressable>}
+                right={<Pressable onPress={() => Alert.alert('Not ready yet', 'You can download the receipt once this is sorted.')} hitSlop={10} accessibilityLabel="Download transaction receipt"><Download size={20} color={colors.textMuted} /></Pressable>}
             />
             {list.isLoading && !capture && <View style={styles.centre}><ActivityIndicator color={colors.blue} /></View>}
-            {!list.isLoading && !capture && <View style={styles.centre}><Text style={styles.missing}>This transaction has already been confirmed.</Text></View>}
+            {!list.isLoading && !capture && <View style={styles.centre}><Text style={styles.missing}>This transaction has already been sorted.</Text></View>}
             {capture && (
                 <ScrollView contentContainerStyle={styles.scroll}>
                     <View style={styles.card}>
@@ -58,7 +58,7 @@ export default function CaptureDetailScreen() {
                             <View style={[styles.pill, inflow ? styles.pillIn : styles.pillOut]}>
                                 <Text style={[styles.pillText, { color: inflow ? '#059669' : colors.textMuted }]}>{inflow ? 'RECEIVED' : 'PAID OUT'}</Text>
                             </View>
-                            <View style={[styles.pill, styles.pillPending]}><Text style={[styles.pillText, { color: '#B45309' }]}>NOT CATEGORIZED</Text></View>
+                            <View style={[styles.pill, styles.pillPending]}><Text style={[styles.pillText, { color: '#B45309' }]}>NOT SORTED</Text></View>
                         </View>
                         <Text style={[styles.amount, inflow && { color: colors.positiveInk }]}>{formatKwacha(Number(capture.amount))}</Text>
                         <Text style={styles.description}>{label}</Text>

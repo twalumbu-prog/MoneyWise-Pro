@@ -58,7 +58,7 @@ export default function PreferencesScreen() {
     const p = data?.preferences;
     const pushOff = p?.notifications.channel === 'EMAIL';
     const topics: { id: PushTopic; label: string; sub: string; icon: React.ReactNode }[] = [
-        { id: 'to_confirm', label: 'Transactions to confirm', sub: 'A daily nudge to categorise captured transactions', icon: <ListChecks size={18} color={colors.blue} /> },
+        { id: 'to_confirm', label: 'Transactions to sort', sub: 'A daily nudge to sort captured transactions', icon: <ListChecks size={18} color={colors.blue} /> },
         { id: 'reminders', label: 'Money owed', sub: 'When someone owes you, or you owe someone', icon: <HandCoins size={18} color={colors.blue} /> },
         { id: 'insights', label: 'Progress updates', sub: 'How your spending, saving and growth are going', icon: <TrendingUp size={18} color={colors.blue} /> },
     ];
@@ -153,7 +153,7 @@ export default function PreferencesScreen() {
                             placeholder="Automatic (recommended)" searchPlaceholder="Search models…" maxVisible={8}
                             onSelect={(i) => save.mutate({ ai: { assistant_model: i.id === DEFAULT_ID ? null : i.id } })}
                         />
-                        <View style={[styles.aiHead, { marginTop: 18 }]}><Text style={styles.aiTitle}>Categorising transactions</Text></View>
+                        <View style={[styles.aiHead, { marginTop: 18 }]}><Text style={styles.aiTitle}>Sorting transactions</Text></View>
                         <Text style={styles.aiSub}>The model that sorts your payments into categories.</Text>
                         <InlineSearchSelect
                             items={modelItems(data.options.categorizationModels)} selectedId={p.ai.categorization_model ?? DEFAULT_ID}

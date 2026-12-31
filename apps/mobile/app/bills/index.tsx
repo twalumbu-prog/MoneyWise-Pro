@@ -1,3 +1,4 @@
+import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import { useCallback } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,14 +52,14 @@ export default function BillsScreen() {
                     refreshControl={<RefreshControl refreshing={history.isRefetching} onRefresh={() => { void refetchStatus(); void refetchHistory(); }} tintColor={colors.blue} />}
                 >
                     {status.data!.canBuy ? (
-                        <View style={styles.grid}>
+                        <TourTarget id="bills-list"><View style={styles.grid}>
                             {CATEGORIES.map(({ value, label }) => (
                                 <Pressable key={value} onPress={() => open(value)} style={({ pressed }) => [styles.tile, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label}>
                                     <Image source={SERVICE_ART[value]} style={styles.art} resizeMode="contain" accessibilityIgnoresInvertColors />
                                     <Text style={styles.tileText}>{label}</Text>
                                 </Pressable>
                             ))}
-                        </View>
+                        </View></TourTarget>
                     ) : <Text style={styles.note}>Only a workspace admin can pay bills. You can see what has been paid.</Text>}
 
                     {status.data!.canBuy && again.length > 0 && (

@@ -76,7 +76,7 @@ export function ClassifyList({ items, onSaved, onError }: {
             if (!results.some((r) => r.accountId)) onError?.('The AI wasn’t sure about these. Pick the categories yourself; it learns from what you choose.');
         } catch (e: any) {
             trackClassifyRun({ items: items.length, classified: 0, ms: Date.now() - t0, failed: true });
-            onError?.(e?.message || 'Could not classify those payments.');
+            onError?.(e?.message || 'Could not sort those payments.');
         }
         setClassifying(false);
     };
@@ -103,7 +103,7 @@ export function ClassifyList({ items, onSaved, onError }: {
         <View style={{ gap: 10 }}>
             <Text style={text.small}>Pick a category for each, or let the AI do it.</Text>
             <View style={{ alignSelf: 'flex-start' }}>
-                <Pill tone="blue" label={classifying ? 'Classifying…' : 'Classify with AI'} icon={<Sparkles size={14} color="#FFFFFF" />} busy={classifying} disabled={!accounts.length} onPress={() => void classify()} />
+                <Pill tone="blue" label={classifying ? 'Sorting…' : 'Sort with AI'} icon={<Sparkles size={14} color="#FFFFFF" />} busy={classifying} disabled={!accounts.length} onPress={() => void classify()} />
             </View>
             {items.map((it) => {
                 const s = ai[it.id];

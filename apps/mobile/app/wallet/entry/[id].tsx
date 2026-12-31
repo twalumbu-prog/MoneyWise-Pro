@@ -170,20 +170,20 @@ export default function EntryDetailScreen() {
                 await requisitionService.retriggerAI(reqId);
                 await refetchReq();
                 qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
-                Alert.alert('AI Classification Complete', 'AI assistant has re-analyzed line items and mapped them to general ledger accounts.');
+                Alert.alert('Sorted', 'AI assistant has re-analyzed line items and mapped them to general ledger accounts.');
             } else if (entry?.id) {
                 // A plain deposit / payment: classify just this entry against the org's own chart of accounts.
                 const r = await cashbookService.classifyEntry(entry.id);
                 if (r.classified && r.account) {
                     setLocalClassifications((prev) => ({ ...prev, SINGLE: { id: r.account!.id, name: r.account!.name, code: r.account!.code ?? '' } }));
                     qc.invalidateQueries({ queryKey: ['cashbook-entries'] });
-                    Alert.alert('Classified', `${r.account.name}${r.reasoning ? `\n\n${r.reasoning}` : ''}`);
+                    Alert.alert('Sorted', `${r.account.name}${r.reasoning ? `\n\n${r.reasoning}` : ''}`);
                 } else {
-                    Alert.alert('Couldn’t classify', r.message || 'Please choose an account yourself.');
+                    Alert.alert('Couldn’t sort it', r.message || 'Please choose an account yourself.');
                 }
             }
         } catch (e: any) {
-            Alert.alert('AI Classification Failed', e?.message ?? 'Please select accounts manually.');
+            Alert.alert('Couldn’t sort it', e?.message ?? 'Please select accounts manually.');
         } finally {
             setIsClassifying(false);
         }
@@ -303,10 +303,10 @@ export default function EntryDetailScreen() {
                     {!!autoFiled.data && (
                         <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
                             <View style={{ flex: 1, gap: 2 }}>
-                                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text }}>Classified automatically</Text>
+                                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.text }}>Sorted automatically</Text>
                                 {!!autoFiled.data.reason && <Text style={{ fontFamily: fonts.body, fontSize: 12, color: colors.textMuted }}>{autoFiled.data.reason}</Text>}
                             </View>
-                            <Pressable onPress={undoAutoFiled} hitSlop={10} accessibilityRole="button" accessibilityLabel="Undo automatic classification">
+                            <Pressable onPress={undoAutoFiled} hitSlop={10} accessibilityRole="button" accessibilityLabel="Undo automatic sorting">
                                 <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.blue }}>Undo</Text>
                             </Pressable>
                         </View>
@@ -358,7 +358,7 @@ export default function EntryDetailScreen() {
                                         ) : (
                                             <>
                                                 <AstroidIcon size={13} color={colors.blue} />
-                                                <Text style={styles.aiClassifyBtnText}>Auto Classify</Text>
+                                                <Text style={styles.aiClassifyBtnText}>Sort for me</Text>
                                             </>
                                         )}
                                     </Pressable>

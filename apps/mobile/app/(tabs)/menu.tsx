@@ -1,10 +1,11 @@
 import { View, Text, ScrollView, Pressable, StyleSheet, Alert, Linking, Image } from 'react-native';
+import { useTourReady, useTourScroll } from '../../src/lib/tour';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
-    ShieldCheck, ShoppingBag, LayoutGrid, TrendingUp, Landmark, Store,
+    ShieldCheck, GraduationCap, ShoppingBag, LayoutGrid, TrendingUp, Landmark, Store,
     User, Settings as SettingsIcon, Users, LogOut, Plug, FolderTree, FileText, Lock, UserX, SlidersHorizontal, Nfc,
     MessageSquareText, Trophy, Gift, Heart,
 } from 'lucide-react-native';
@@ -81,6 +82,9 @@ export default function MenuScreen() {
             ],
         );
 
+    useTourReady(['menu-learn', 'menu-services', 'menu-invest', 'menu-general', 'menu-team'], () => setTab('general'));
+    const tourScroll = useTourScroll('/menu');
+
     const allServices = [
         { icon: ShieldCheck, label: 'Audit', go: () => router.push('/audit'), proOnly: true },
         { icon: ShoppingBag, label: 'Products', go: () => router.push('/products'), proOnly: true },
@@ -94,7 +98,7 @@ export default function MenuScreen() {
 
     return (
         <View style={styles.root}>
-        <ScrollView style={styles.root} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}>
+        <ScrollView style={styles.root} {...tourScroll} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: barSpace + 24 }]}>
             <Text style={styles.title}>Menu</Text>
 
             <Pressable style={({ pressed }) => [styles.profileCard, pressed && { opacity: 0.7 }]} onPress={() => router.push((isPersonal ? '/settings/general' : '/settings/profile') as any)} accessibilityRole="button" accessibilityLabel="Open my profile">
@@ -134,7 +138,7 @@ export default function MenuScreen() {
 
             <AnimatedTabContent tabKey={tab} index={tab === 'rewards' ? 1 : 0} style={{ gap: 14 }}>
             {tab === 'rewards' ? <RewardsTab /> : (<>
-            <View style={styles.card}>
+            <TourTarget id="menu-services"><View style={styles.card}>
                 <Text style={styles.cardTitle}>Other Services</Text>
                 <View style={styles.grid}>
                     {services.map((s) => {
@@ -152,12 +156,19 @@ export default function MenuScreen() {
                         );
                     })}
                 </View>
-            </View>
+            </View></TourTarget>
 
             <View style={styles.card}>
                 <Text style={styles.cardTitle}>Settings</Text>
+                <TourTarget id="menu-learn"><Pressable onPress={() => router.push('/learn' as any)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button">
+                    <GraduationCap size={18} color={colors.blue} />
+                    <View style={styles.rowMain}>
+                        <Text style={styles.rowLabel}>Learn</Text>
+                        <Text style={styles.rowSub}>{isPersonal ? 'Short lessons, and anything left to set up' : 'Short lessons on using MoneyWise'}</Text>
+                    </View>
+                </Pressable></TourTarget>
                 {isPersonal ? (
-                    <TourTarget id="menu-general"><Pressable onPress={() => router.push('/settings/general')} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+                    <TourTarget id="menu-general"><Pressable onPress={() => router.push('/settings/general')} style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}>
                         <User size={18} color={colors.blue} />
                         <View style={styles.rowMain}>
                             <Text style={styles.rowLabel}>My Profile</Text>
@@ -166,7 +177,7 @@ export default function MenuScreen() {
                     </Pressable></TourTarget>
                 ) : <Pressable
                     onPress={() => router.push('/settings/profile')}
-                    style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+                    style={({ pressed }) => [styles.row, styles.rowBorder, pressed && { opacity: 0.6 }]}
                 >
                     <User size={18} color={colors.blue} />
                     <View style={styles.rowMain}>

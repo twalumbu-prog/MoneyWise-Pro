@@ -146,7 +146,7 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
                 <View style={s.hero}>
                     <DoneTick />
                     <Text style={s.heroTitle}>{left === 0 ? 'All caught up' : 'Nice work'}</Text>
-                    <Text style={s.sub}>{confirmed} transaction{confirmed === 1 ? '' : 's'} confirmed{left > 0 ? `, ${left} still waiting` : ''}</Text>
+                    <Text style={s.sub}>{confirmed} transaction{confirmed === 1 ? '' : 's'} sorted{left > 0 ? `, ${left} still waiting` : ''}</Text>
                     {!!earned && <Text style={s.earned} numberOfLines={1}>{earned}</Text>}
                 </View>
 
@@ -157,7 +157,7 @@ export function ConfirmReward({ confirmed, left, before, after, results, learned
                         <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_BEFORE }]} /><Text style={s.note}>{weekBefore} already</Text></View>
                         <View style={s.key}><View style={[s.swatch, { backgroundColor: POINTS_NEW }]} /><Text style={[s.note, s.addedNote]}>+{added} just now</Text></View>
                     </View>
-                    {settled && confirmed > 0 && added === 0 && !!after?.rates.dayLimit && <Text style={s.note}>You’ve had today’s points for this. Confirming still keeps your month on track.</Text>}
+                    {settled && confirmed > 0 && added === 0 && !!after?.rates.dayLimit && <Text style={s.note}>You’ve had today’s points for this. Sorting still keeps your month on track.</Text>}
                     {!!move && (
                         <View style={s.move} accessible accessibilityLabel={`${move.month} score ${move.to} of ${move.max}`}>
                             <View style={{ flex: 1, minWidth: 0 }}>

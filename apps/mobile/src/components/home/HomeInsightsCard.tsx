@@ -18,7 +18,8 @@ import { InvestmentsSlide, INVESTMENTS_KEY } from './insights/InvestmentsSlide';
 import { ToDoSlide, useToDo, type ToDoTask } from './insights/ToDoSlide';
 import { LeaderboardSlide } from './insights/ProgressSlides';
 import { SlideActiveContext } from './insights/shared';
-import { walkthroughUi } from '../../lib/walkthroughUi';
+import { TourTarget } from '../walkthrough/TourTarget';
+import { useTourReady } from '../../lib/tour';
 import { cardBorder, navyGradient } from '../../theme/tokens';
 
 /** Room between two cards, and how much narrower a card is than the page so the next one shows at the edge. */
@@ -120,6 +121,8 @@ export const HomeInsightsCard: React.FC = () => {
 
     const goTo = useCallback((i: number, animated = true) => scroll.current?.scrollTo({ x: i * step, y: 0, animated }), [scroll, step]);
 
+    useTourReady(['home-track'], () => { const i = slides.findIndex((s) => s.key === 'start-track'); if (i >= 0) goTo(i, false); });
+
     // If a card disappears (e.g. the investments one), never point past the end.
     useEffect(() => { if (active > count - 1) { setActive(count - 1); goTo(count - 1, false); } }, [active, count, goTo]);
 
@@ -137,14 +140,16 @@ export const HomeInsightsCard: React.FC = () => {
         const tone = s.tone ? TONES[s.tone] : null;
         const navy = s.tone === 'navy';
         const Face = (navy ? LinearGradient : View) as React.ComponentType<any>;
+        // The walkthrough points at the card that opens what came in.
+        const Card = (s.key === 'start-track' ? TourTarget : View) as React.ComponentType<any>;
         return (
-            <View style={[styles.card, { width: cardWidth }, tone && { backgroundColor: tone.face }, s.tone === 'peach' && styles.flat]}>
+            <Card {...(s.key === 'start-track' ? { id: 'home-track' } : {})} style={[styles.card, { width: cardWidth }, tone && { backgroundColor: tone.face }, s.tone === 'peach' && styles.flat]}>
                 {/* The colour is a view of its own: clipping the card itself would cut off its shadow. */}
                 <Face {...(navy ? navyGradient : {})} style={[styles.face, tone && { backgroundColor: tone.face, borderColor: 'transparent' }]}>
-                    <HomeCardHead title={s.title} light={navy} actionLabel="See more" onAction={() => (s.route ? router.navigate(s.route as any) : walkthroughUi.openList())} />
+                    <HomeCardHead title={s.title} light={navy} actionLabel="See more" onAction={() => (s.route ? router.navigate(s.route as any) : router.push('/learn' as any))} />
                     {s.node}
                 </Face>
-            </View>
+            </Card>
         );
     };
 

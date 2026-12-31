@@ -13,8 +13,8 @@ const WINDOW_DAYS = 30;
 
 export function confirmDigestMessage(count: number): { title: string; body: string } {
     return count === 1
-        ? { title: '1 transaction to confirm', body: 'Tap its category and you’re done.' }
-        : { title: `${count} transactions to confirm`, body: 'Tap a category for each and press Next. It takes under a minute.' };
+        ? { title: '1 transaction to sort', body: 'Tap its category and you’re done.' }
+        : { title: `${count} transactions to sort`, body: 'Tap a category for each and press Next. It takes under a minute.' };
 }
 
 /** Groups waiting captures by person and workspace. Pure, so it can be tested without a database. */

@@ -78,7 +78,7 @@ export const AccountsCard: React.FC = () => {
                 <View style={{ gap: 16 }}>
                     {rows.map((w) => (
                         <Pressable key={w.id} onPress={() => openAccount(w)} onLongPress={openPicker} delayLongPress={350} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} accessibilityRole="button"
-                            accessibilityLabel={`${w.name}, ${formatKwacha(w.balance)}${unclassified.count(w.id) > 0 ? `, ${unclassified.count(w.id)} to classify` : ''}`}>
+                            accessibilityLabel={`${w.name}, ${formatKwacha(w.balance)}${unclassified.count(w.id) > 0 ? `, ${unclassified.count(w.id)} to sort` : ''}`}>
                             {w.external ? <ExternalLogo name={w.name} providerType={(w as any).providerType} providerName={(w as any).providerName} /> : <WalletLogo />}
                             <View style={styles.nameRow}>
                                 <Text style={styles.nameText} numberOfLines={1}>{w.name}</Text>

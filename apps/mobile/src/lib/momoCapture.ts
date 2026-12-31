@@ -5,6 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { momoCaptureService } from 'core';
 import { cacheStore, cacheStoreSync } from '../platform/storage';
+import { bringInStarter, STARTER_COUNT } from './starterImport';
 
 /**
  * Mobile money capture on this device.
@@ -391,6 +392,40 @@ async function runFirstImport(): Promise<{ imported: number; balances: OpeningBa
     let balances: OpeningBalance[] = [];
     try { balances = await momoCaptureService.openingBalances(); } catch (e) { console.warn('[MoMo capture] opening balances failed:', e); }
     return { imported, balances };
+}
+
+/** Longest one send may take during sign-up before the person can carry on; the phone keeps sending by itself. */
+const STARTER_SEND_MS = 25_000;
+const STARTER_TOTAL_MS = 45_000;
+const pendingCount = async () => (await momoCaptureService.list('PENDING')).length;
+let starterRun: Promise<StarterResult> | null = null;
+
+export interface StarterResult { waiting: number; unsent: boolean; balances: OpeningBalance[] }
+
+/**
+ * Sign-up on Android: instead of the newest 300 texts, just the newest few payments, to sort there and then (see
+ * bringInStarter). Balances are set from them as in the first import. It counts as the first import, so switching SMS
+ * capture on later doesn't pour the rest in; "Import recent messages" in Settings does that when the person wants it.
+ */
+export function importStarter(): Promise<StarterResult> {
+    if (!starterRun) starterRun = runStarter().finally(() => { starterRun = null; });
+    return starterRun;
+}
+
+async function runStarter(): Promise<StarterResult> {
+    const r = await bringInStarter({
+        read: (texts) => importRecentMessages(texts),
+        send: async () => {
+            try { await Promise.race([native?.flush(), new Promise((resolve) => setTimeout(resolve, STARTER_SEND_MS))]); } catch { /* retried by the phone */ }
+            return (native?.getStatus().queued ?? 0) === 0;
+        },
+        waiting: pendingCount,
+    }, STARTER_COUNT, FIRST_IMPORT_COUNT, Date.now() + STARTER_TOTAL_MS);
+    // With nothing sent yet, the full first import is still to come.
+    if (!r.unsent) { try { await cacheStore.set(FIRST_IMPORT_KEY, '1'); } catch { /* harmless */ } }
+    let balances: OpeningBalance[] = [];
+    try { balances = await momoCaptureService.openingBalances(); } catch (e) { console.warn('[MoMo capture] opening balances failed:', e); }
+    return { ...r, balances };
 }
 
 /**

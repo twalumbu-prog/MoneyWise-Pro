@@ -9,7 +9,7 @@ import { WEB_ORIGIN } from '../platform/constants';
 const TEST_RESULTS: Record<string, string> = {
     [NOTIFICATION_ACTIONS.SEND_REMINDER]: 'The "Send reminder" button works. Real reminders will open WhatsApp or SMS with the message ready.',
     [NOTIFICATION_ACTIONS.PAY_BACK]: 'The "Pay back" button works. Real ones will open the send-money screen, filled in.',
-    [NOTIFICATION_ACTIONS.REVIEW_NOW]: 'The "Review now" button works. It opens your transactions to confirm.',
+    [NOTIFICATION_ACTIONS.REVIEW_NOW]: 'The "Review now" button works. It opens your transactions to sort.',
 };
 
 /** Server paths that have a screen in the app. Anything else (seller orders, Pay in 4, ads) opens on the web. */

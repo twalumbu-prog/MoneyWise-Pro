@@ -7,7 +7,6 @@ import { apiJson, cashbookService, engagementService, investmentService, isReque
 import { useAuth } from '../../../context/AuthContext';
 import { LEADERBOARD_QUERY_KEY } from '../../../engagement/Leaderboard';
 import { useToDo } from './ToDoSlide';
-import { walkthroughUi } from '../../../lib/walkthroughUi';
 import { colors, fonts, navyGradient, type } from '../../../theme/tokens';
 import { INVESTMENTS_KEY } from './InvestmentsSlide';
 
@@ -51,7 +50,7 @@ export function startCard(key: StartKey, isPersonal: boolean, capture?: CaptureS
             // Captured transactions come first: they are already here and only need a category.
             if (capture?.href) {
                 const n = capture.count;
-                return { ...base, title: 'Categorise what came in', why: n > 0 ? `${n} captured transaction${n === 1 ? ' is' : 's are'} waiting. Say what ${n === 1 ? 'it was' : 'they were'} for to see where money goes.` : 'Captured payments are waiting. Say what they were for to see where money goes.', cta: 'Categorise now', href: capture.href };
+                return { ...base, title: 'Sort what came in', why: n > 0 ? `${n} captured transaction${n === 1 ? ' is' : 's are'} waiting. Say what ${n === 1 ? 'it was' : 'they were'} for to see where money goes.` : 'Captured payments are waiting. Say what they were for to see where money goes.', cta: 'Sort now', href: capture.href };
             }
             // Nothing waiting and capture off: switching it on saves typing every spend.
             if (capture?.off) return { ...base, title: isPersonal ? 'Track what you spend' : 'Record your expenses', why: 'MoneyWise reads your mobile money messages, so you only pick a category.', cta: 'Turn on capture', href: '/settings/momo-capture' };
@@ -115,7 +114,7 @@ export function useGetStarted(isPersonal: boolean) {
 export function GetStartedSlide({ card, art, full }: { card: StartKey; art: StartCard; full?: boolean }) {
     const router = useRouter();
     const image = ART[card];
-    const go = () => (art.href ? router.push(art.href as any) : walkthroughUi.openList());
+    const go = () => router.push((art.href ?? '/learn') as any);
     const tone = TONES[full ? START_TONE[card] : 'navy'];
     // `full`: the whole Home card is coloured (it draws the background and title), so this is only what goes inside.
     const Face = (full ? View : LinearGradient) as React.ComponentType<any>;

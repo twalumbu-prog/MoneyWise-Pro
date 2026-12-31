@@ -1,3 +1,5 @@
+import { useLearn } from '../src/hooks/useLearn';
+import { lessonForQuestion } from '../src/lib/lessons';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +44,10 @@ export default function AskScreen() {
     const input = useRef<TextInput>(null);
     const { listening, level, toggle, stop } = useDictation(question, setQuestion);
     const empty = !question.trim();
+    // "How do I…" has a better answer than words: being shown.
+    const { ctx, start } = useLearn();
+    const lesson = lessonForQuestion(question, ctx);
+    const showMe = () => { hapticTick(); close(); setTimeout(() => start(lesson!.id), 450); };
     useEffect(() => { if (listen) toggle(); }, []);
 
     const close = () => { stop(); Keyboard.dismiss(); router.back(); };
@@ -79,6 +85,13 @@ export default function AskScreen() {
                         ))}
                     </View>
 
+                    {!!lesson && (
+                        <Pressable onPress={showMe} style={({ pressed }) => [s.show, pressed && s.pressed]} accessibilityRole="button">
+                            <Text style={s.showText} numberOfLines={1}>{lesson.title}</Text>
+                            <Text style={s.showLink}>Show me</Text>
+                        </Pressable>
+                    )}
+
                     <View style={s.composer}>
                         <TextInput
                             ref={input} autoFocus={!listen} style={s.input} value={question} onChangeText={setQuestion} multiline
@@ -107,6 +120,9 @@ const s = StyleSheet.create({
     card: { width: '48.8%', minHeight: 74, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(17,24,39,0.07)', backgroundColor: '#F8F9FB', padding: 12, gap: 8, justifyContent: 'space-between' },
     cardText: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 17, color: colors.text },
     pressed: { opacity: 0.6 },
+    show: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, borderRadius: 16, backgroundColor: '#EAF2FF', paddingHorizontal: 16, marginBottom: 10 },
+    showText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: type.title, color: colors.text },
+    showLink: { fontFamily: fonts.bodyBold, fontSize: type.title, color: colors.blue },
     composer: { borderWidth: 1, borderColor: 'rgba(17,24,39,0.12)', borderRadius: 22, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 },
     input: { fontFamily: fonts.body, fontSize: type.title, color: colors.text, minHeight: 40, maxHeight: 110, paddingTop: 8, paddingBottom: 8, paddingHorizontal: 4, letterSpacing: 0 },
     tools: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },

@@ -43,7 +43,7 @@ function Row({ line, moved, friend, onRemind, busy, unranked }: { line: Line; mo
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.name} numberOfLines={1}>{line.me ? 'You' : line.name}</Text>
                 {line.me && gain > 0 && <Text style={s.gain}>+{gain} points just now</Text>}
-                {!!friend && <Text style={s.waiting} numberOfLines={1}>To classify</Text>}
+                {!!friend && <Text style={s.waiting} numberOfLines={1}>To sort</Text>}
             </View>
             {!!friend && (
                 <Pressable style={[s.remind, friend.reminded && s.reminded]} disabled={friend.reminded || busy} onPress={onRemind} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Remind ${line.name}`}>
@@ -118,7 +118,7 @@ export function RewardLeaderboard({ before, ready: settled, allClassified, activ
     return (
         <View style={{ gap: 8 }}>
             {allClassified && toRemind && (
-                <Text style={s.cheer}>{friends.length === 1 ? 'A friend has' : 'Your friends have'} uncategorized transactions. Remind them to classify them.</Text>
+                <Text style={s.cheer}>{friends.length === 1 ? 'A friend has' : 'Your friends have'} transactions waiting. Remind them to sort them.</Text>
             )}
             <View style={s.head}>
                 <Text style={s.eyebrow}>{board.scope === 'friends' ? 'FRIENDS' : `${board.league.name.toUpperCase()} LEAGUE`}</Text>

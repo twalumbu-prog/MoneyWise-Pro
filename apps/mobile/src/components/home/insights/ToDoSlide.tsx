@@ -120,7 +120,7 @@ export function useToDo() {
     if (captures.length > 0) {
         const n = captures.length;
         tasks.push({
-            key: 'book', tone: 'money', title: 'Classify Pending Transactions',
+            key: 'book', tone: 'money', title: 'Sort Pending Transactions',
             // A long list: offer to file the ones MoneyWise is sure about in one go, instead of one SMS at a time.
             ...(n > AUTO_CATEGORIZE_FROM
                 ? { action: 'Auto-file', sub: `You have ${n} pending. MoneyWise can file most of them for you.`, href: '/momo-auto-categorize' }

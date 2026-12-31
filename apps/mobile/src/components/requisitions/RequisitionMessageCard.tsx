@@ -21,7 +21,7 @@ import { colors, fonts, radius } from '../../theme/tokens';
  * covering every stage a requisition passes through: creation (requestor +
  * line items + Approve/Reject), disbursal (embeds the existing DisburseSheet/
  * PayrollDisburseSheet), AI categorization review (per-line account-override
- * picker plus Approve Categorizations), QuickBooks posting (credit-account
+ * picker plus Approve Sorting), QuickBooks posting (credit-account
  * picker plus Post, via QuickBooksPostSheet), the fund-confirmation/expense-
  * summary step (Return Cash, Deposit to Wallet via DepositChangeSheet — the
  * native-compatible replacement for web's browser-only Lenco-SDK widget,
@@ -270,7 +270,7 @@ export const RequisitionMessageCard: React.FC<{
                     await requisitionService.approveCategorization(requisitionData?.id || message.requisition_id, overrides);
                     onDisbursed();
                 } catch (e: any) {
-                    Alert.alert('Could not approve categorization', e?.message ?? 'Please try again.');
+                    Alert.alert('Could not approve the sorting', e?.message ?? 'Please try again.');
                 } finally {
                     setIsApprovingAI(false);
                 }
@@ -316,7 +316,7 @@ export const RequisitionMessageCard: React.FC<{
                         <View style={styles.cardBody}>
                             <View style={styles.stageHeader}>
                                 <View style={styles.stageIcon}><Building2 size={13} color={colors.blue} /></View>
-                                <Text style={styles.stageTitle}>AI Categorization Assistant</Text>
+                                <Text style={styles.stageTitle}>AI Sorting Assistant</Text>
                                 {!isCompleted && !autoApplied && (
                                     <Pressable onPress={reload} disabled={isReloadingAI} hitSlop={8}>
                                         <RefreshCw size={14} color={colors.textFaint} />
@@ -325,19 +325,19 @@ export const RequisitionMessageCard: React.FC<{
                                 {(isCompleted || autoApplied) && (
                                     <View style={[styles.badgePill, styles.badgePillApproved]}>
                                         <Check size={9} color="#059669" />
-                                        <Text style={[styles.badgePillText, { color: '#059669' }]}>{autoApplied ? 'In your reports' : isFullyCompleted ? 'Posted' : 'Categorized'}</Text>
+                                        <Text style={[styles.badgePillText, { color: '#059669' }]}>{autoApplied ? 'In your reports' : isFullyCompleted ? 'Posted' : 'Sorted'}</Text>
                                     </View>
                                 )}
                             </View>
 
                             {isThinking ? (
-                                <Text style={styles.stageMuted}>AI Categorization Assistant is thinking…</Text>
+                                <Text style={styles.stageMuted}>AI Sorting Assistant is thinking…</Text>
                             ) : hasError ? (
-                                <Text style={styles.stageMuted}>AI categorization encountered an error. Tap reload to try again.</Text>
+                                <Text style={styles.stageMuted}>Something went wrong while sorting. Tap reload to try again.</Text>
                             ) : (
                                 <>
                                     <Text style={styles.stageBody}>
-                                        {autoApplied ? (message.content || 'Categorised and added to your reports. Tap a category to change it.') : isCompleted ? 'The following account mapping was approved.' : 'The AI suggested the following account mapping. Tap a row to change the account.'}
+                                        {autoApplied ? (message.content || 'Sorted and added to your reports. Tap a category to change it.') : isCompleted ? 'The following account mapping was approved.' : 'The AI suggested the following account mapping. Tap a row to change the account.'}
                                     </Text>
                                     <View style={styles.itemsTable}>
                                         {items.map((item: any, idx: number) => (
@@ -361,7 +361,7 @@ export const RequisitionMessageCard: React.FC<{
                                     </View>
                                     {!isCompleted && !autoApplied && (
                                         <Pressable style={styles.acceptBtn} onPress={approve} disabled={isApprovingAI}>
-                                            {isApprovingAI ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.acceptBtnText}>Approve Categorizations</Text>}
+                                            {isApprovingAI ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.acceptBtnText}>Approve Sorting</Text>}
                                         </Pressable>
                                     )}
                                 </>

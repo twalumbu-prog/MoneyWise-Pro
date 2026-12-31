@@ -15,8 +15,8 @@ const MAX_BYTES = 3 * 1024 * 1024;
 
 export const receiptKey = (targetId: string) => ['transaction-receipt', targetId] as const;
 
-export function useReceipt(targetId: string) {
-    return useQuery({ queryKey: receiptKey(targetId), queryFn: async () => (await transactionReceiptService.get(targetId)).receipt, retry: false });
+export function useReceipt(targetId: string, enabled = true) {
+    return useQuery({ queryKey: receiptKey(targetId), queryFn: async () => (await transactionReceiptService.get(targetId)).receipt, enabled, retry: false });
 }
 
 /** A receipt's own total in kwacha, when it can be told. */

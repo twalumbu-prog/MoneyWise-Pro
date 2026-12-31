@@ -54,7 +54,7 @@ export const TransactionRow: React.FC<{
             onPress={onPress}
             style={({ pressed }) => [styles.root, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`${label}, ${isInflow ? 'received' : 'paid'} ${formatKwacha(amount)}${unclassified ? ', not classified yet' : category ? `, ${category}` : ''}`}
+            accessibilityLabel={`${label}, ${isInflow ? 'received' : 'paid'} ${formatKwacha(amount)}${unclassified ? ', not sorted yet' : category ? `, ${category}` : ''}`}
         >
             <DirectionIcon inflow={isInflow} />
             <View style={styles.body}>
@@ -80,7 +80,7 @@ export const CaptureRow: React.FC<{ capture: MomoCapture; onPress: () => void }>
     const label = who ? (inflow ? `From ${who}` : `To ${who}`) : inflow ? 'Money received' : 'Money sent';
     return (
         <Pressable onPress={onPress} style={({ pressed }) => [styles.root, pressed && styles.pressed]} accessibilityRole="button"
-            accessibilityLabel={`${label}, ${formatKwacha(Number(capture.amount))}, not classified yet. Tap to classify.`}>
+            accessibilityLabel={`${label}, ${formatKwacha(Number(capture.amount))}, not sorted yet. Tap to sort.`}>
             <DirectionIcon inflow={inflow} />
             <View style={styles.body}>
                 <View style={styles.line}>

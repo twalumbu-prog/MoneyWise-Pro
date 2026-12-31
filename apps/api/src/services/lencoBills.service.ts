@@ -1,3 +1,5 @@
+import { isPersonalOrganization } from '../lib/orgType';
+import { billAccount, type BillAccount } from '../utils/billCategory';
 import axios from 'axios';
 import { randomUUID } from 'crypto';
 import { supabase } from '../lib/supabase';
@@ -208,6 +210,15 @@ async function funding(orgId?: string | null) {
 }
 export const walletFunding = funding;
 
+/** A personal account's bills sort themselves: what was bought says what it was for. Never stands in the way of recording the payment. */
+async function billAccountId(orgId: string, category: string | null): Promise<string | null> {
+    try {
+        if (!(await isPersonalOrganization(orgId))) return null;
+        const { data } = await supabase.from('accounts').select('id, name').eq('organization_id', orgId).eq('type', 'EXPENSE').eq('is_active', true);
+        return billAccount(category, (data ?? []) as BillAccount[])?.id ?? null;
+    } catch { return null; }
+}
+
 /** Takes the money for one confirmed bill out of the workspace wallet. Safe to call again: the transfer reference is fixed per bill, which Lenco will not accept twice. */
 export async function collect(id: string) {
     const { data: row } = await supabase.from('lenco_bill_payments').select('*').eq('id', id).maybeSingle();
@@ -234,7 +245,8 @@ export async function collect(id: string) {
         const { data: have } = await supabase.from('cashbook_entries').select('id').eq('organization_id', row.organization_id).eq('external_reference', ref).maybeSingle();
         if (!have) {
             const today = new Date().toISOString().split('T')[0];
-            await cashbookService.createEntry(row.organization_id, { description: `Bill payment: ${row.product_name} ${row.account_number} | Ref: ${ref}`, credit: Number(row.amount), debit: 0, account_type: 'MONEYWISE_WALLET', entry_type: 'EXPENSE', status: 'COMPLETED', date: today, reference_number: ref, external_reference: ref, ...(row.wallet_id ? { wallet_id: row.wallet_id } : {}) } as any);
+            const accountId = await billAccountId(row.organization_id, row.category);
+            await cashbookService.createEntry(row.organization_id, { description: `Bill payment: ${row.product_name} ${row.account_number} | Ref: ${ref}`, credit: Number(row.amount), debit: 0, account_type: 'MONEYWISE_WALLET', entry_type: 'EXPENSE', status: 'COMPLETED', date: today, reference_number: ref, external_reference: ref, ...(accountId ? { account_id: accountId } : {}), ...(row.wallet_id ? { wallet_id: row.wallet_id } : {}) } as any);
         }
         await supabase.from('lenco_bill_payments').update({ charge_status: 'COLLECTED', updated_at: new Date().toISOString() }).eq('id', id);
     } catch (e: any) {

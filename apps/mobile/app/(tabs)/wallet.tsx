@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTourReady, useTourScroll } from '../../src/lib/tour';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import {
     View, Text, StyleSheet, ScrollView, FlatList, Pressable, TextInput,
@@ -150,6 +151,10 @@ export default function WalletScreen() {
         onError: (e: Error) => { Alert.alert('Could not record it', e.message); void qc.invalidateQueries({ queryKey: MOMO_CAPTURES_KEY }); },
     });
 
+    // The walkthrough points at the MoneyWise side of the page.
+    useTourReady(['wallet-cards', 'wallet-deposit', 'wallet-activate', 'wallet-paylink'], () => { if (group !== 'MONEYWISE') { setGroup('MONEYWISE'); setSlide(0); } });
+    const tourScroll = useTourScroll('/wallet');
+
     // Opened from Home's Accounts card: show that account.
     const params = useLocalSearchParams<{ group?: string; account?: string }>();
     const openedFor = useRef<string | null>(null);
@@ -208,6 +213,7 @@ export default function WalletScreen() {
     return (
         <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
             <FlatList
+                {...tourScroll}
                 data={group === 'VIRTUAL' ? [] : sections}
                 keyExtractor={(s) => s.dateKey}
                 contentContainerStyle={[styles.list, { paddingBottom: barSpace + 40 }]}
@@ -230,7 +236,7 @@ export default function WalletScreen() {
                             </TourTarget>
                         </View>
 
-                        <AnimatedSegmented
+                        <TourTarget id="wallet-groups"><AnimatedSegmented
                             value={group}
                             onChange={(v) => { const g = v as Group; setGroup(g); setSlide(0); goToSlide(0); }}
                             trackStyle={styles.segment}
@@ -244,7 +250,7 @@ export default function WalletScreen() {
                                     </Text>
                                 ),
                             }))}
-                        />
+                        /></TourTarget>
 
                         {group === 'VIRTUAL' ? (
                             <View style={{ marginTop: 6 }}><VirtualCardTab /></View>
@@ -255,7 +261,7 @@ export default function WalletScreen() {
                                         <ActivityIndicator color={colors.blue} />
                                     </View>
                                 ) : (
-                                    <ScrollView
+                                    <TourTarget id="wallet-cards"><ScrollView
                                         ref={carousel}
                                         horizontal
                                         showsHorizontalScrollIndicator={false}
@@ -286,7 +292,7 @@ export default function WalletScreen() {
                                         {group === 'EXTERNAL' && !isRequestor && (
                                             <AddWalletCard label="Add External Account" onPress={() => router.push('/wallet/new?kind=EXTERNAL')} />
                                         )}
-                                    </ScrollView>
+                                    </ScrollView></TourTarget>
                                 )}
 
                                 {!isRequestor && group === 'MONEYWISE' && (
@@ -295,7 +301,7 @@ export default function WalletScreen() {
                                         <View style={styles.actionDivider} />
                                         <Action icon={ArrowLeftRight} label="Transfer" onPress={() => router.push('/wallet/transfer')} />
                                         <View style={styles.actionDivider} />
-                                        <Action
+                                        <TourTarget id="wallet-paylink" style={{ flex: 1 }}><Action
                                             icon={Link2}
                                             label="Pay Link"
                                             onPress={() => {
@@ -305,7 +311,7 @@ export default function WalletScreen() {
                                                     params: { walletId: card?.id ?? '', walletName: card?.name ?? '' },
                                                 });
                                             }}
-                                        />
+                                        /></TourTarget>
                                     </View>
                                 )}
 
@@ -321,10 +327,10 @@ export default function WalletScreen() {
                         {toClassify > 0 && (
                             <Animated.View style={[styles.classifyCard, shift]}>
                                 <View style={styles.classifyHead}>
-                                    <Text style={styles.classifyTitle}>Categorize Your Transactions</Text>
+                                    <Text style={styles.classifyTitle}>Sort Your Transactions</Text>
                                     <View style={styles.classifyBadge}><Text style={styles.classifyBadgeText}>{toClassify > 99 ? '99+' : toClassify}</Text></View>
                                 </View>
-                                <Text style={styles.classifySub}>Categorize your transactions to keep your Budget information accurate.</Text>
+                                <Text style={styles.classifySub}>Sort your transactions to keep your Budget information accurate.</Text>
                                 <Pressable onPress={startClassifying} style={({ pressed }) => [styles.classifyBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
                                     <Text style={styles.classifyBtnText}>Get Started</Text>
                                 </Pressable>
@@ -393,15 +399,16 @@ export default function WalletScreen() {
                 ListEmptyComponent={
                     group !== 'VIRTUAL' && !isLoading && (!isError || !!data) ? (
                         isInactiveWallet ? (
-                            <View style={styles.inactiveCard}>
+                            <TourTarget id="wallet-activate"><View style={styles.inactiveCard}>
                                 <View style={styles.inactiveIconBox}>
                                     <AlertCircle size={24} color="#D97706" />
                                 </View>
                                 <View style={styles.inactiveInfo}>
-                                    <Text style={styles.inactiveTitle}>Your Wallet is Inactive</Text>
+                                    <Text style={styles.inactiveTitle}>{isPersonalOrgName(organizationName) ? 'Your wallet isn’t on yet' : 'Your Wallet is Inactive'}</Text>
                                     <Text style={styles.inactiveSub}>
                                         {walletStatus?.poolAvailable || walletStatus?.linked
                                             ? 'You skipped wallet activation during setup. Activate your wallet now to complete account setup and start receiving payments.'
+                                            : isPersonalOrgName(organizationName) ? 'Send our team a message and we’ll turn it on for you. Then you can add money, send it and pay bills.'
                                             : 'An account has not been provisioned for your organization yet. Contact our team to have your wallet provisioned.'}
                                     </Text>
                                 </View>
@@ -421,7 +428,7 @@ export default function WalletScreen() {
                                         <Text style={styles.contactBtnText}>Contact Team</Text>
                                     </Pressable>
                                 )}
-                            </View>
+                            </View></TourTarget>
                         ) : (
                             <View style={styles.empty}>
                                 <Text style={styles.emptyText}>

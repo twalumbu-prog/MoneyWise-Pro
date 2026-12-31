@@ -127,7 +127,7 @@ export const BUSINESS_STEPS: Record<BusinessStepKey, BusinessStepDef> = {
         key: 'sources', chapter: 'connect', required: true,
         title: 'Connect where your money data lives',
         subtitle: 'Pick at least one. Every source is money we record for you, without typing — and it fills in the rest of your setup.',
-        help: 'MoneyWise reads payment alerts, statements and order chats, then records and categorises each transaction with AI. What we find also fills in the next steps: your Facebook page fills your profile, and your history suggests your regular payments. You need at least one way for money data to come in. You can add more any time in Settings → Integrations.',
+        help: 'MoneyWise reads payment alerts, statements and order chats, then records and sorts each transaction with AI. What we find also fills in the next steps: your Facebook page fills your profile, and your history suggests your regular payments. You need at least one way for money data to come in. You can add more any time in Settings → Integrations.',
     },
     first_findings: {
         key: 'first_findings', chapter: 'connect', required: false,
@@ -181,7 +181,7 @@ export const BUSINESS_STEPS: Record<BusinessStepKey, BusinessStepDef> = {
         key: 'wallet', chapter: 'start', required: false,
         title: 'Activate your wallet',
         subtitle: 'Money in and out of your wallet needs no data entry.',
-        help: 'Your MoneyWise wallet receives customer payments and pays suppliers and staff. Every movement is recorded and categorised for you.',
+        help: 'Your MoneyWise wallet receives customer payments and pays suppliers and staff. Every movement is recorded and sorted for you.',
     },
     // The guided tasks take their title and reason from the task picked for this business (ONBOARDING_TASKS); these are fallbacks.
     task_books: {

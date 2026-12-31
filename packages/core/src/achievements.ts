@@ -467,7 +467,7 @@ export const GUIDED_TOURS: Record<string, GuidedTour> = {
     },
     pay_out: {
         id: 'pay_out', title: 'Pay a supplier', icon: 'Send',
-        steps: [step({ id: 'send', icon: 'Send', title: 'Press Send Money', description: 'Pay a supplier, a staff member or a bill to mobile money or a bank. It is recorded and categorised for you.', targetPath: '/cashbook', targetSelector: sel('wallet-send'), arrowPosition: 'bottom' })],
+        steps: [step({ id: 'send', icon: 'Send', title: 'Press Send Money', description: 'Pay a supplier, a staff member or a bill to mobile money or a bank. It is recorded and sorted for you.', targetPath: '/cashbook', targetSelector: sel('wallet-send'), arrowPosition: 'bottom' })],
     },
     reconcile: {
         id: 'reconcile', title: 'Reconcile your bank', icon: 'Landmark',

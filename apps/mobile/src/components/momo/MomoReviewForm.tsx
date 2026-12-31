@@ -1,3 +1,4 @@
+import { TourTarget } from '../walkthrough/TourTarget';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, StyleSheet } from 'react-native';
 import { SparkleMark } from '../icons/SparkleMark';
@@ -82,8 +83,10 @@ const LIKELY = 5;
  * confirm screen (`layout="page"`: the buttons stay pinned at the bottom). Render it with `key={capture.id}`: a new
  * capture starts clean, or from its `draft` when the page kept one.
  */
-export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel, layout, header, footerInset = 0, locked, savedAs, infoOnly, onStartCategorize, suggestion: given, draft: kept, onDraft }: {
+export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel, layout, header, footerInset = 0, locked, savedAs, infoOnly, onStartCategorize, suggestion: given, draft: kept, onDraft, practice }: {
     capture: MomoCapture;
+    /** An example to try (Learn): nothing about it is on the server, so there is nothing to attach a receipt to. */
+    practice?: boolean;
     /** What MoneyWise thinks it is, when it was fetched apart from the capture. */
     suggestion?: MomoSuggestion | null;
     busy: boolean;
@@ -178,7 +181,7 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
     }, [bestKey, locked, infoOnly, sheet]);
 
     // A receipt is better evidence than history: the category it points to replaces a suggestion (never their own choice).
-    const receipt = useReceipt(capture.id);
+    const receipt = useReceipt(capture.id, !practice);
     const fromReceipt = chart.find((a) => a.id === receipt.data?.suggestedAccountId);
     useEffect(() => {
         if (!fromReceipt || withdrawal || locked || infoOnly) return;
@@ -305,9 +308,9 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
             {!infoOnly && (
                 <>
                     <View style={{ gap: 12 }}>
-                        <Text style={styles.section} accessibilityRole="header">{locked ? 'Category' : 'Categorise this transaction'}</Text>
+                        <Text style={styles.section} accessibilityRole="header">{locked ? 'Category' : 'Sort this transaction'}</Text>
 
-                        <Pressable onPress={openSheet} disabled={locked} style={({ pressed }) => [styles.pick, pressed && { opacity: 0.85 }]} accessibilityRole="button"
+                        <TourTarget id="sort-category"><Pressable onPress={openSheet} disabled={locked} style={({ pressed }) => [styles.pick, pressed && { opacity: 0.85 }]} accessibilityRole="button"
                             accessibilityLabel={chosen ? `${chosen.title}, ${chosen.sub}${draft.auto ? '. Auto-suggested' : ''}${locked ? '. Saved' : '. Change'}` : savedAs ?? 'Choose a category'}>
                             <View style={styles.pickRow}>
                                 <View style={styles.iconBox}>
@@ -333,7 +336,7 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
                                     <Text style={styles.pickFootText}>{locked ? 'Saved' : fromReceipt?.id === accountId ? 'Suggested from your receipt' : 'This transaction was Auto-suggested'}</Text>
                                 </View>
                             )}
-                        </Pressable>
+                        </Pressable></TourTarget>
                     </View>
 
                     {/* The note and the receipt sit together. */}
@@ -348,7 +351,7 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
                             />
                         </View>
                     )}
-                    <ReceiptAttach targetId={capture.id} amount={amount} />
+                    {!practice && <ReceiptAttach targetId={capture.id} amount={amount} />}
                     </View>
 
                     <CategorySheet
@@ -366,16 +369,16 @@ export function MomoReviewForm({ capture, busy, onConfirm, onSkip, primaryLabel,
     const off = busy || !!locked || (needsWallet && !walletId);
     const buttons = infoOnly ? (
         <View style={styles.buttons}>
-            <Pressable onPress={onStartCategorize} style={({ pressed }) => [styles.done, pressed && { opacity: 0.85 }]}><Text style={styles.doneText}>Categorize</Text></Pressable>
+            <Pressable onPress={onStartCategorize} style={({ pressed }) => [styles.done, pressed && { opacity: 0.85 }]}><Text style={styles.doneText}>Sort</Text></Pressable>
         </View>
     ) : (
         <View style={styles.buttons}>
             {!!onSkip && !locked && (
                 <Pressable onPress={onSkip} disabled={busy} style={({ pressed }) => [styles.skip, pressed && { opacity: 0.7 }]} accessibilityRole="button"><Text style={styles.skipText}>Skip</Text></Pressable>
             )}
-            <Pressable onPress={main} disabled={off} style={({ pressed }) => [styles.done, pressed && { opacity: 0.85 }, off && { opacity: 0.45 }]} accessibilityRole="button">
+            <TourTarget id="sort-next" style={{ flex: 1 }}><Pressable onPress={main} disabled={off} style={({ pressed }) => [styles.done, { flex: undefined }, pressed && { opacity: 0.85 }, off && { opacity: 0.45 }]} accessibilityRole="button">
                 {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.doneText}>{locked ? 'Saved' : missing ?? primaryLabel}</Text>}
-            </Pressable>
+            </Pressable></TourTarget>
         </View>
     );
 

@@ -1,3 +1,4 @@
+import { TourTarget } from '../walkthrough/TourTarget';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, useWindowDimensions, Platform,
@@ -230,9 +231,9 @@ function GrowEmpty({ onSetup, bottomInset }: { onSetup: () => void; bottomInset:
                 {isPersonal ? 'Turn your money goals' : 'Turn your business targets'} into a clear path — and see at a glance whether you're on track.
             </Text>
 
-            <Pressable onPress={onSetup} style={({ pressed }) => [styles.setupBtn, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+            <TourTarget id="grow-start" style={{ alignSelf: 'stretch', marginTop: 28 }}><Pressable onPress={onSetup} style={({ pressed }) => [styles.setupBtn, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
                 <Text style={styles.setupText}>Get started</Text>
-            </Pressable>
+            </Pressable></TourTarget>
             <Text style={styles.emptyHint}>Takes about a minute</Text>
 
             <View style={styles.steps}>
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
     emptyTitle: { fontFamily: fonts.display, fontSize: 24, color: '#000', marginTop: 18 },
     emptyBody: { fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 8, lineHeight: 21 },
     // Edge to edge, black.
-    setupBtn: { alignSelf: 'stretch', alignItems: 'center', marginTop: 28, backgroundColor: '#000000', borderRadius: 999, paddingVertical: 16 },
+    setupBtn: { alignSelf: 'stretch', alignItems: 'center', backgroundColor: '#000000', borderRadius: 999, paddingVertical: 16 },
     setupText: { fontFamily: fonts.bodyBold, fontSize: 16, color: '#FFF' },
     emptyHint: { fontFamily: fonts.body, fontSize: 12, color: colors.textFaint, marginTop: 10 },
     steps: { alignSelf: 'stretch', marginTop: 36, gap: 18 },

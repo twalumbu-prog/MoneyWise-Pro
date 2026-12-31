@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { learn, startWhenHome } from '../src/lib/learn';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator, BackHandler, LogBox, Alert } from 'react-native';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { PUSH_EASE, PUSH_MS, SCREEN_W } from '../src/lib/pagePush';
@@ -27,7 +28,7 @@ import { colors, fonts } from '../src/theme/tokens';
  * step with no saved state.
  *
  *   /personal-onboarding                       the wizard (from the gate in app/index.tsx)
- *   /personal-onboarding?step=<key>&single=1   one step on its own (Home "Finish setting up"); returns when saved
+ *   /personal-onboarding?step=<key>&single=1   one step on its own (Learn, "Finish setting up"); returns when saved
  *   /personal-onboarding?preview=1             dev builds only: in-memory fake server, to walk the screens
  */
 type Cursor = PersonalStepKey | 'done';
@@ -223,13 +224,15 @@ export default function PersonalOnboardingScreen() {
         }
     }, [saving, single, advanceFrom, built, goNext]);
 
-    const finish = async () => {
+    const finish = async (around: boolean) => {
         setFinishing(true);
         setError(null);
         try {
             await service.complete();
             void queryClient.invalidateQueries({ queryKey: PERSONAL_ONBOARDING_QUERY_KEY });
             if (preview) { if (router.canGoBack()) router.back(); else router.replace('/'); return; }
+            learn.answer('home', around);
+            if (around) startWhenHome();
             router.replace('/');
         } catch (e: any) {
             setError(e?.message || 'Couldn’t finish. Check your connection and try again.');

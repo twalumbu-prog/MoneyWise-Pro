@@ -12,7 +12,8 @@ export function PersonalAllSet({ firstName, steps, finishing, error, onFinish, o
     steps: PersonalStepsMap;
     finishing: boolean;
     error: string | null;
-    onFinish: () => void;
+    /** `around`: they'd like to be shown how it works. */
+    onFinish: (around: boolean) => void;
     onOpenStep: (key: PersonalStepKey) => void;
 }) {
     const insets = useSafeAreaInsets();
@@ -26,7 +27,7 @@ export function PersonalAllSet({ firstName, steps, finishing, error, onFinish, o
                 <Text style={styles.subtitle}>Your MoneyWise Personal account is ready.</Text>
                 {open.length > 0 && (
                     <View style={styles.card}>
-                        <Text style={styles.cardTitle}>Finish later from Home</Text>
+                        <Text style={styles.cardTitle}>Finish anytime in Menu, under Learn</Text>
                         {open.map(({ def }) => (
                             <Pressable key={def.key} onPress={() => onOpenStep(def.key)} style={styles.row} accessibilityRole="button">
                                 <Circle size={18} color={colors.textFaint} />
@@ -44,8 +45,12 @@ export function PersonalAllSet({ firstName, steps, finishing, error, onFinish, o
                 )}
             </View>
             <View style={{ paddingHorizontal: 20 }}>
-                <Pressable onPress={onFinish} disabled={finishing} accessibilityRole="button" style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}>
-                    {finishing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{error ? 'Try again' : 'Go to my dashboard'}</Text>}
+                <Text style={styles.offer}>Want to see how it works? About a minute, and you can stop anytime.</Text>
+                <Pressable onPress={() => onFinish(true)} disabled={finishing} accessibilityRole="button" style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}>
+                    {finishing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Show me around</Text>}
+                </Pressable>
+                <Pressable onPress={() => onFinish(false)} disabled={finishing} accessibilityRole="button" style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
+                    <Text style={styles.secondaryText}>I’ll look around myself</Text>
                 </Pressable>
             </View>
         </View>
@@ -63,6 +68,9 @@ const styles = StyleSheet.create({
     rowLink: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.blue },
     errorBox: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#FEF2F2', borderRadius: radius.sm, padding: 12, marginTop: 20 },
     errorText: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: '#B91C1C' },
+    offer: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.text, textAlign: 'center', marginBottom: 12, paddingHorizontal: 12 },
+    secondary: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
+    secondaryText: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text },
     primary: { minHeight: 46, borderRadius: radius.pill, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' },
     primaryText: { fontFamily: fonts.bodyMedium, fontSize: 14, color: '#FFFFFF' },
 });

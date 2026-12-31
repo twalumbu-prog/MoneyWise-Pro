@@ -1,3 +1,4 @@
+import { TourTarget } from '../src/components/walkthrough/TourTarget';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { KB_DONE_ID } from '../src/components/KeyboardDoneBar';
 import {
@@ -246,9 +247,9 @@ export default function SchedulesScreen() {
                     </Pressable>
                     <Text style={styles.pageTitle}>Schedules</Text>
                 </View>
-                <Pressable style={[styles.iconBtn, styles.iconBtnPrimary]} onPress={() => { setEditItem(null); setAddOpen(true); }} accessibilityRole="button" accessibilityLabel="Add to Schedule">
+                <TourTarget id="schedules-add"><Pressable style={[styles.iconBtn, styles.iconBtnPrimary]} onPress={() => { setEditItem(null); setAddOpen(true); }} accessibilityRole="button" accessibilityLabel="Add to Schedule">
                     <Plus size={20} color="#FFFFFF" />
-                </Pressable>
+                </Pressable></TourTarget>
             </View>
 
             {/* Bills | Calendar | Debts: the same toggle as Home and Grow */}

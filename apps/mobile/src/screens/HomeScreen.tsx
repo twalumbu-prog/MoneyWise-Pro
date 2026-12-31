@@ -29,7 +29,6 @@ import { HeaderCount } from '../components/HeaderCount';
 import { StreakChip } from '../engagement/StreakChip';
 import { useFriendRequests } from '../engagement/FriendRequests';
 import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
-import { FinishSetupCard } from '../components/onboarding/personal/FinishSetupCard';
 import { useAttentionCount } from '../hooks/useBadgeSync';
 import { useTabBarSpace } from '../components/navigation/GlassTabBar';
 import { setJoinedBar } from '../components/navigation/joinedBar';
@@ -38,6 +37,9 @@ import { GlassDock } from '../components/home/GlassDock';
 import { DailyBrief } from '../components/home/DailyBrief';
 import { cardBorder, colors, fonts, radius, type } from '../theme/tokens';
 import { useGrowRequest } from '../lib/goToGrow';
+import { setGrowShowing } from '../lib/learn';
+import { useTourReady, useTourScroll } from '../lib/tour';
+import { setAskBox } from '../lib/barState';
 import { hapticImpact } from '../lib/haptics';
 import { useBillsStatus } from '../components/bills/shared';
 
@@ -77,6 +79,12 @@ export function HomeScreen() {
     const mode: HomeMode = canGrow ? modeState : 'home';
     // A finished money task lands here on Grow.
     useGrowRequest(useCallback(() => setMode('grow'), []));
+    // The walkthrough points at things on both sides of the toggle.
+    useTourReady(['home-accounts', 'home-track', 'home-insights', 'inbox-new', 'home-bills', 'home-switch'], () => setMode('home'));
+    useTourReady(['ask-box'], () => { setMode('home'); setAskBox(true); });
+    useTourReady(['home-grow', 'grow-start'], () => setMode('grow'));
+    useEffect(() => { setGrowShowing(mode === 'grow'); return () => setGrowShowing(false); }, [mode]);
+    const tourScroll = useTourScroll('/');
     const navigation = useNavigation();
     // With the custom tab bar, the Assistant box and the bar read as one card while Home (not Grow) is showing.
     const joined = !systemBar && Platform.OS !== 'android' && mode === 'home';
@@ -130,14 +138,14 @@ export function HomeScreen() {
                     ) : (
                         <>
                             {/* Straight to your partners and friends, without going through Menu */}
-                            {!isPro && <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.push('/couple' as any)} accessibilityRole="button" accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} request${friendRequests === 1 ? '' : 's'}` : 'Friends'}>
+                            {!isPro && <TourTarget id="home-friends"><Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.push('/couple' as any)} accessibilityRole="button" accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} request${friendRequests === 1 ? '' : 's'}` : 'Friends'}>
                                 <Users size={20} color={colors.textMuted} />
                                 {friendRequests > 0 && <HeaderCount value={friendRequests} color={colors.danger} />}
-                            </Pressable>}
-                            <Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
+                            </Pressable></TourTarget>}
+                            <TourTarget id="home-inbox"><Pressable style={({ pressed }) => [styles.pillBtn, pressed && styles.pillBtnPressed]} onPress={() => router.navigate('/inbox')} accessibilityRole="button" accessibilityLabel={attention > 0 ? `Inbox, ${attention} need attention` : 'Inbox'}>
                                 <Inbox size={20} color={colors.textMuted} />
                                 {attention > 0 && <HeaderCount value={attention} color={colors.danger} />}
-                            </Pressable>
+                            </Pressable></TourTarget>
                         </>
                     )}
                     <Pressable style={styles.avatarBtn} onPress={() => setAccountMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Account and Organizations">
@@ -148,7 +156,7 @@ export function HomeScreen() {
 
             {/* Home | Grow */}
             {canGrow && <View style={styles.toggleWrap}>
-                <AnimatedSegmented
+                <TourTarget id="home-switch"><TourTarget id="home-grow"><AnimatedSegmented
                     value={mode}
                     onChange={(v) => setMode(v as HomeMode)}
                     trackStyle={styles.segment}
@@ -164,7 +172,7 @@ export function HomeScreen() {
                             </View>
                         ),
                     }))}
-                />
+                /></TourTarget></TourTarget>
             </View>}
 
             <AnimatedTabContent tabKey={mode} index={mode === 'grow' ? 1 : 0} style={{ flex: 1 }}>
@@ -173,14 +181,14 @@ export function HomeScreen() {
             ) : (
             <View style={{ flex: 1 }}>
             <ScrollView
+                {...tourScroll}
                 style={{ flex: 1 }}
                 contentContainerStyle={[styles.scroll, { paddingBottom: (systemBar ? 24 : 96) + barSpace }]}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
             >
-                {!isPro && <FinishSetupCard />}
-                <AccountsCard />
+                <TourTarget id="home-accounts"><AccountsCard /></TourTarget>
 
                 <View style={styles.quick}>
                     <Pressable onPress={() => { hapticImpact('Light'); setReceiveOpen(true); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={'Deposit or receive money'}>
@@ -197,24 +205,24 @@ export function HomeScreen() {
                     {showBills && (
                         <>
                             <View style={styles.quickDivider} />
-                            <Pressable onPress={() => { hapticImpact('Light'); router.push('/bills' as any); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={"Pay bills"}>
+                            <TourTarget id="home-bills" style={{ flex: 1 }}><Pressable onPress={() => { hapticImpact('Light'); router.push('/bills' as any); }} style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={"Pay bills"}>
                                 <ReceiptText size={18} color="#000000" strokeWidth={1.8} />
                                 <Text style={styles.quickText} numberOfLines={1}>Bills</Text>
-                            </Pressable>
+                            </Pressable></TourTarget>
                         </>
                     )}
                 </View>
 
                 {!isPro && <PartnerApprovalsCard />}
 
-                <HomeInsightsCard />
+                <TourTarget id="home-insights"><HomeInsightsCard /></TourTarget>
                 {isPro ? <QuickActionsCard /> : null}
                 <OtherServicesCard billsOnly={isPro} />
             </ScrollView>
 
             {!dock && !systemBar && (
                 <View style={[styles.assistantWrap, joined ? styles.assistantWrapJoined : null, { bottom: joined ? barSpace - 4 : barSpace }]}>
-                    <View style={[styles.assistant, joined && styles.assistantJoined]}><AskRow /></View>
+                    <View style={[styles.assistant, joined && styles.assistantJoined]}><AskRow tour /></View>
                 </View>
             )}
             </View>
@@ -227,8 +235,8 @@ export function HomeScreen() {
             <AccountMenuSheet visible={accountMenuOpen} onClose={() => setAccountMenuOpen(false)} />
             <DailyBrief name={myName} />
         </KeyboardAvoidingView>
-        {dock && mode === 'home' && !quickAddOpen && <GlassDock><AskRow /></GlassDock>}
-        {systemBar && <AskSheet />}
+        {dock && mode === 'home' && !quickAddOpen && <GlassDock><AskRow tour /></GlassDock>}
+        {systemBar && <AskSheet tour />}
         </View>
     );
 }

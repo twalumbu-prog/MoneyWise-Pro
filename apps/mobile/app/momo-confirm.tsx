@@ -1,3 +1,5 @@
+import { tour } from '../src/lib/tour';
+import { learn } from '../src/lib/learn';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ActivityIndicator, KeyboardAvoidingView, Alert, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useReducedMotion } from 'react-native-reanimated';
@@ -18,6 +20,7 @@ import { ConfirmReward } from '../src/components/momo/ConfirmReward';
 import { PointsCounter, PointsGain } from '../src/components/momo/PointsCounter';
 import { colors, fonts, radius } from '../src/theme/tokens';
 import { MOMO_CAPTURES_KEY } from '../src/lib/momoCapture';
+import { STARTER_COUNT } from '../src/lib/starterImport';
 import { bookCapture, bookEntryAsCash } from '../src/lib/cashWithdrawal';
 import { PROGRESS_QUERY_KEY, STREAK_QUERY_KEY } from '../src/engagement/CelebrationHost';
 import { useGoBack } from '../src/hooks/useGoBack';
@@ -34,7 +37,7 @@ interface Done { direction: 'IN' | 'OUT'; amount: number; who: string | null; ac
 /**
  * Confirm the waiting transactions one after another, as a page of its own (it used to be a popup over the Captured
  * transactions list). Opened by "Get Started" on an account's Categorize card (`?wallet=` limits it to that account), the
- * Home to-do and the daily "to confirm" push.
+ * Home to-do and the daily "to confirm" push. `?setup=1` is sign-up on Android: only the newest few, then back to the step.
  *
  * The topmost bar names the page and has the back button; a thin bar under it says how far along you are. Swipe the page
  * left (next) and right (previous) to move between transactions; what was chosen or typed is kept, and nothing is booked
@@ -52,8 +55,8 @@ export default function MomoConfirmScreen() {
     const finishToGrow = useFinishToGrow();
     const reduced = useReducedMotion();
     const dirSV = useSharedValue(1);
-    const { wallet, source } = useLocalSearchParams<{ wallet?: string; source?: string }>();
-    const { organizationId } = useAuth();
+    const { wallet, source, setup } = useLocalSearchParams<{ wallet?: string; source?: string; setup?: string }>();
+    const { organizationId, session } = useAuth();
     // `source=entries`: the booked transactions with no category yet (the Wallets tab), not captured messages.
     const entriesMode = source === 'entries';
 
@@ -93,8 +96,8 @@ export default function MomoConfirmScreen() {
     });
     const [items, setItems] = useState<MomoCapture[] | null>(null);
     useEffect(() => {
-        if (items === null && list.data && !list.isFetching) setItems(wallet ? list.data.filter((c) => c.wallet_id === wallet) : list.data);
-    }, [items, list.data, list.isFetching, wallet]);
+        if (items === null && list.data && !list.isFetching) setItems(setup ? list.data.slice(0, STARTER_COUNT) : wallet ? list.data.filter((c) => c.wallet_id === wallet) : list.data);
+    }, [items, list.data, list.isFetching, wallet, setup]);
 
     const [pos, setPos] = useState(0);
     const [moved, setMoved] = useState(false);
@@ -215,6 +218,8 @@ export default function MomoConfirmScreen() {
         setSavedAs((m) => ({ ...m, [id]: `${label}${spentOn ? ` · ${spentOn}` : detail ? ` · ${detail}` : ''}` }));
         ok.current.set(id, done);
         hapticSuccess();
+        tour.did('sorted');
+        if (setup && session) learn.sortedAtSignUp(session.user.id);
 
         // Booking runs in the background while the next one is already on screen. A failure puts it back to waiting.
         const send = entriesMode ? bookEntry(item, choice) : bookCapture(item, choice);
@@ -282,7 +287,7 @@ export default function MomoConfirmScreen() {
                     <ChevronLeft size={24} color="#000000" />
                 </Pressable>
                 </View>
-                <Text style={styles.pageTitle} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Confirm your Transaction'}</Text>
+                <Text style={styles.pageTitle} numberOfLines={1} accessibilityRole="header">{phase === 'reward' ? 'All done' : 'Sort your Transaction'}</Text>
                 {/* Goes up as each one is saved. */}
                 <View style={[styles.side, { alignItems: 'flex-end' }]}><PointsCounter points={earned} /></View>
             </View>
@@ -299,7 +304,8 @@ export default function MomoConfirmScreen() {
                     done={summary.done}
                     beforeBoards={beforeBoards}
                     settled={settled}
-                    onDone={() => finishToGrow(goBack)}
+                    // In the middle of a walkthrough or of signing up, back to where it carries on rather than to Grow.
+                    onDone={() => (setup || tour.state().lesson ? goBack() : finishToGrow(goBack))}
                 />
             ) : items === null ? (
                 <ActivityIndicator style={{ marginTop: 60 }} color={colors.blue} />
@@ -307,7 +313,7 @@ export default function MomoConfirmScreen() {
                 <View style={styles.empty}>
                     <CheckCircle2 size={44} color={colors.positiveInk} />
                     <Text style={styles.emptyTitle}>All caught up</Text>
-                    <Text style={styles.emptySub}>There are no transactions waiting to be confirmed.</Text>
+                    <Text style={styles.emptySub}>There are no transactions waiting to be sorted.</Text>
                     <Pressable onPress={goBack} style={({ pressed }) => [styles.emptyBtn, pressed && { opacity: 0.85 }]}><Text style={styles.emptyBtnText}>Back</Text></Pressable>
                 </View>
             ) : current && (

@@ -14,7 +14,7 @@ import * as Notifications from 'expo-notifications';
 const CHANNELS: { id: string; name: string; description: string; importance: Notifications.AndroidImportance }[] = [
     { id: 'default', name: 'General', description: 'Payments, requests and account updates', importance: Notifications.AndroidImportance.DEFAULT },
     { id: 'reminders', name: 'Money owed', description: 'Reminders about money people owe you, and money you owe', importance: Notifications.AndroidImportance.HIGH },
-    { id: 'to_confirm', name: 'Transactions to confirm', description: 'Transactions waiting for you to pick a category', importance: Notifications.AndroidImportance.DEFAULT },
+    { id: 'to_confirm', name: 'Transactions to sort', description: 'Transactions waiting for you to pick a category', importance: Notifications.AndroidImportance.DEFAULT },
     { id: 'insights', name: 'Progress updates', description: 'How your spending, saving and growth are going', importance: Notifications.AndroidImportance.DEFAULT },
 ];
 

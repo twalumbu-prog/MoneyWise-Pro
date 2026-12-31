@@ -57,7 +57,7 @@ export const WalletCard: React.FC<{
                 <View style={styles.nameRow}>
                     <View style={styles.nameWrap}>
                         <Text style={styles.nameText} numberOfLines={1}>{name.toUpperCase()}</Text>
-                        {alert && <TriangleAlert size={14} color="#FFFFFF" strokeWidth={2} accessibilityLabel="Transactions to classify" />}
+                        {alert && <TriangleAlert size={14} color="#FFFFFF" strokeWidth={2} accessibilityLabel="Transactions to sort" />}
                     </View>
                     {brand === 'visa'
                         ? <VisaLogo width={50} />

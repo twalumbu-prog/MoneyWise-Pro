@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
+import { useTourReady, useTourScroll } from '../../src/lib/tour';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import {
     View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
@@ -343,6 +344,11 @@ export default function ReportingScreen() {
         });
     }, [chartRaw, chartPeriods, view]);
 
+    // The walkthrough points at where money went, which is on the Profit/Loss side.
+    useTourReady(['reporting-list'], () => setView('PROFIT_LOSS'));
+    useTourReady(['reporting-view', 'reporting-list', 'reporting-budgets'], () => setChartOpen(false));
+    const tourScroll = useTourScroll('/reporting');
+
     if (chartOpen) {
         return (
             <View style={[styles.root, { flex: 1, paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 10, gap: 14 }]}>
@@ -404,9 +410,10 @@ export default function ReportingScreen() {
                             const isOpen = expandedGroups.has(key);
                             const sectionTotal = all.reduce((sum, { item }) => sum + Math.max(0, Number(item.total_amount) || 0), 0);
                             const pictures = key === 'ASSET' || key === 'LIABILITY';
+                            const Group = (current && key === 'EXPENSE' ? TourTarget : View) as React.ComponentType<any>;
 
                             return (
-                                <View key={key} style={styles.groupCard}>
+                                <Group key={key} {...(current && key === 'EXPENSE' ? { id: 'reporting-list' } : {})} style={styles.groupCard}>
                                     <Pressable style={styles.groupHeader} onPress={() => toggleGroup(key)}>
                                         <View style={styles.groupHeaderMain}>
                                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -512,7 +519,7 @@ export default function ReportingScreen() {
                                             })}
                                         </View>
                                     )}
-                                </View>
+                                </Group>
                             );
                         })}
 
@@ -537,6 +544,7 @@ export default function ReportingScreen() {
         // adds its own status-bar inset on top of ours, which leaves a blank band above the title.
         <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <ScrollView
+            {...tourScroll}
             style={{ flex: 1 }}
             contentContainerStyle={[styles.scroll, { paddingBottom: barSpace + 24 }]}
             refreshControl={
@@ -558,7 +566,7 @@ export default function ReportingScreen() {
             </View>
 
             {/* Segmented View Toggle: Profit/Loss vs Net Worth */}
-            <AnimatedSegmented
+            <TourTarget id="reporting-view"><AnimatedSegmented
                 value={view}
                 onChange={(v) => setView(v as ReportView)}
                 trackStyle={styles.segment}
@@ -572,7 +580,7 @@ export default function ReportingScreen() {
                         </Text>
                     ),
                 }))}
-            />
+            /></TourTarget>
 
             <AnimatedTabContent tabKey={view} index={view === 'PROFIT_LOSS' ? 1 : 0} style={{ gap: 14 }}>
                     <>

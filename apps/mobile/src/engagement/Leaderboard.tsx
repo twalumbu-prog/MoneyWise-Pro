@@ -191,7 +191,7 @@ export function Leaderboard() {
                         <Pressable style={s.action} onPress={() => router.push('/couple' as any)} accessibilityRole="button"><UserPlus size={16} color={colors.blue} /><Text style={s.actionText}>Add a friend</Text></Pressable>
                     </View>
 
-                    <Text style={s.fine}>Discipline points this week: from categorising, logging, saving, planning bills, setting budgets, tracking debts and checking in, up to 40 a day. Never from how much money you have or move.</Text>
+                    <Text style={s.fine}>Discipline points this week: from sorting, logging, saving, planning bills, setting budgets, tracking debts and checking in, up to 40 a day. Never from how much money you have or move.</Text>
 
                     <LinkAccounts onChanged={refresh} />
 

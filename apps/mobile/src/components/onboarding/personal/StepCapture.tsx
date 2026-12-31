@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, AppState, ActivityIndicator, Switch } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { CheckCircle2, Circle, ShieldCheck } from 'lucide-react-native';
 import { momoCaptureService, formatKwacha } from 'core';
 import { PersonalStepShell } from './PersonalStepShell';
@@ -9,8 +9,9 @@ import { AndroidCaptureGuide, type AndroidGuideKind } from './AndroidCaptureGuid
 import {
     androidCaptureAvailable, iosIntentAvailable, iosCaptureAvailable, getAndroidStatus, getIosStatus, setAndroidSources,
     connectIphone, captureElsewhere, isIosShortcutSetUp, bankMessagesOn, setBankMessages,
-    importFirstTime, smsReadingInBuild, FIRST_IMPORT_COUNT, type OpeningBalance,
+    importFirstTime, importStarter, smsReadingInBuild, FIRST_IMPORT_COUNT, type OpeningBalance,
 } from '../../../lib/momoCapture';
+import { STARTER_COUNT } from '../../../lib/starterImport';
 import { askToReadBankMessages } from '../../../lib/bankConsent';
 import { colors, fonts, radius } from '../../../theme/tokens';
 
@@ -25,8 +26,11 @@ const PROVIDER_LABEL: Record<string, string> = { MTN: 'MTN', AIRTEL: 'Airtel', Z
 
 /**
  * The capture set-up itself, shared by Personal's "capture" step and the last step of business onboarding.
+ *
+ * `starter` (Personal, Android): past messages come in as just the newest few payments, sorted there and then on the
+ * same page as every day, so the person starts with something of their own in the app and has done it once.
  */
-export function useCaptureSetup(preview: boolean) {
+export function useCaptureSetup(preview: boolean, starter = false) {
     const router = useRouter();
     const [android, setAndroid] = useState(() => (preview ? null : getAndroidStatus()));
     const [ios, setIos] = useState(() => (preview ? null : getIosStatus()));
@@ -38,6 +42,24 @@ export function useCaptureSetup(preview: boolean) {
     const [autoPost, setAutoPost] = useState(false);
     const [imported, setImported] = useState<number | null>(null);
     const [balances, setBalances] = useState<OpeningBalance[]>([]);
+    // Sign-up's few payments: how many came in, how many still wait, and whether they have been offered for sorting.
+    const [ready, setReady] = useState<{ found: number; waiting: number } | null>(null);
+    const [unsent, setUnsent] = useState(false);
+    const [opened, setOpened] = useState(false);
+    const [bringing, setBringing] = useState(false);
+    const small = starter && Platform.OS === 'android' && !preview;
+    const recount = useCallback(async () => {
+        const waiting = Math.min(STARTER_COUNT, (await momoCaptureService.list('PENDING')).length);
+        // None waiting and none brought in yet: still to be offered. (Not read from the phone's own "first import done"
+        // mark: someone else may have signed up on this phone before.)
+        setReady((r) => (r || waiting ? { found: Math.max(r?.found ?? 0, waiting), waiting } : null));
+    }, []);
+    // Back from sorting, or back in the app after closing it half way through this step.
+    useFocusEffect(useCallback(() => {
+        if (small) void recount().catch(() => undefined);
+    }, [small, recount]));
+    const openSorting = useCallback(() => { setOpened(true); router.push('/momo-confirm?setup=1' as any); }, [router]);
+
     // Android: the guided walkthrough for the switches that live in system settings.
     const [guide, setGuide] = useState<AndroidGuideKind | null>(null);
 
@@ -82,6 +104,14 @@ export function useCaptureSetup(preview: boolean) {
     const importPast = () => act(async () => {
         if (preview) { setImported(3); setBalances([{ provider: 'MTN', name: 'MTN MoMo', found: true, balance: 245.5 }]); return; }
         if (!bothOn) return;
+        if (small) {
+            setBringing(true);
+            const s = await importStarter().finally(() => setBringing(false));
+            setBalances(s.balances);
+            setUnsent(s.unsent);
+            if (!s.unsent || s.waiting > 0) setReady({ found: Math.min(STARTER_COUNT, s.waiting), waiting: Math.min(STARTER_COUNT, s.waiting) });
+            return;
+        }
         // Reads the newest 300 texts, waits for the money ones to reach MoneyWise, then sets each mobile money account
         // from the newest balance its messages state (this replaces asking for accounts and balances on Android).
         const r = await importFirstTime();
@@ -110,8 +140,24 @@ export function useCaptureSetup(preview: boolean) {
                 <View style={{ gap: 12, marginTop: 20 }}>
                     <Item done={!!android?.notificationAccess} title="Read money notifications" body="Works with any SMS app. We’ll show you where to switch it on in Android settings." action="Show me" onPress={androidNotifications} busy={busy} />
                     <Item done={!!android?.smsPermission} title="Read money SMS" body="Also catches messages that arrive while notifications are muted." action="Allow" onPress={androidSms} busy={busy} />
-                    <Item done={banks} disabled={!androidOn} title="Read bank messages (optional)" body={androidOn ? 'Also picks up alerts from banks like FNB and Zanaco. You confirm each one.' : 'Turn on one of the steps above first.'} action="Turn on" onPress={readBanks} busy={busy} />
-                    {smsReadingInBuild && (
+                    <Item done={banks} disabled={!androidOn || bringing} title="Read bank messages (optional)" body={androidOn ? 'Also picks up alerts from banks like FNB and Zanaco. You sort each one.' : 'Turn on one of the steps above first.'} action="Turn on" onPress={readBanks} busy={busy && !bringing} />
+                    {smsReadingInBuild && small && (ready && ready.waiting > 0 ? (
+                        <Item
+                            done={false} title={ready.waiting === 1 ? 'Sort your latest payment' : `Sort your latest ${ready.waiting} payments`}
+                            body="Say what each one was for. It’s how MoneyWise shows you where your money goes." action="Sort" onPress={openSorting} busy={busy}
+                        />
+                    ) : (
+                        <Item
+                            done={!!ready} disabled={!bothOn}
+                            title={ready?.found ? (ready.found === 1 ? 'You sorted your first payment' : `You sorted your first ${ready.found} payments`) : 'Bring in your latest payments'}
+                            body={ready ? (ready.found > 0 ? 'New ones arrive by themselves. You can bring in older ones later from Settings.' : 'No mobile money payments in your recent messages. New ones will arrive as they come in.')
+                                : !bothOn ? 'Turn on the two steps above first.'
+                                    : unsent ? 'We couldn’t send them just now. Check your connection and try again.'
+                                        : `Only your newest ${STARTER_COUNT}, to sort now so you have something to start with. It also sets your balances.`}
+                            action={unsent ? 'Try again' : 'Bring in'} onPress={importPast} busy={busy}
+                        />
+                    ))}
+                    {smsReadingInBuild && !small && (
                         <Item
                             done={imported !== null}
                             disabled={!bothOn}
@@ -155,22 +201,22 @@ export function useCaptureSetup(preview: boolean) {
             {connected && (
                 <View style={styles.autoRow}>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>Classify automatically</Text>
-                        <Text style={styles.itemBody}>Only what you’ve classified the same way at least 5 times. You can undo any of them.</Text>
+                        <Text style={styles.itemTitle}>Sort automatically</Text>
+                        <Text style={styles.itemBody}>Only what you’ve sorted the same way at least 5 times. You can undo any of them.</Text>
                     </View>
-                    <Switch value={autoPost} onValueChange={setAutoPost} accessibilityLabel="Classify automatically" />
+                    <Switch value={autoPost} onValueChange={setAutoPost} accessibilityLabel="Sort automatically" />
                 </View>
             )}
         </>
     );
-    return { body, connected, supported, autoPost, error: err };
+    return { body, connected, supported, autoPost, error: err, toSort: small && !opened ? ready?.waiting ?? 0 : 0, openSorting, importing: small && busy, androidOn: small && connected };
 }
 
 export function StepCapture({ ctx }: { ctx: StepContext }) {
     const momo = (ctx.money?.accounts ?? []).filter((a) => a.providerType === 'MOBILE_MONEY');
     const names = [...new Set(momo.map((a) => PROVIDER_LABEL[a.providerCode ?? ''] ?? a.name))];
     const title = names.length ? `Keep ${names.join(' and ')} up to date automatically` : ctx.def.title;
-    const { body, connected, autoPost, error } = useCaptureSetup(ctx.preview);
+    const { body, connected, autoPost, error, toSort, openSorting, importing, androidOn } = useCaptureSetup(ctx.preview, true);
 
     const finish = () => void ctx.run('continue', async () => {
         if (!ctx.preview && autoPost) await momoCaptureService.updateSettings({ autoPost: true }).catch(() => undefined);
@@ -179,9 +225,11 @@ export function StepCapture({ ctx }: { ctx: StepContext }) {
 
     return (
         <PersonalStepShell
-            def={{ ...ctx.def, title }} progress={ctx.progress} onBack={ctx.onBack} onSkip={ctx.skip}
-            onContinue={finish} continueDisabled={!connected} saving={ctx.saving} error={ctx.error ?? error}
-            continueLabel={ctx.single ? 'Done' : 'Continue'}
+            def={{ ...ctx.def, title }} progress={ctx.progress} onBack={ctx.onBack}
+            // On Android, once capture is on the step is done, whatever is passed over after that.
+            onSkip={androidOn ? finish : ctx.skip}
+            onContinue={toSort > 0 ? openSorting : finish} continueDisabled={!connected || importing} saving={ctx.saving} error={ctx.error ?? error}
+            continueLabel={toSort > 0 ? (toSort === 1 ? 'Sort 1 payment' : `Sort ${toSort} payments`) : ctx.single ? 'Done' : 'Continue'}
         >
             {body}
         </PersonalStepShell>

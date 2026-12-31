@@ -1,3 +1,4 @@
+import { TourTarget } from '../src/components/walkthrough/TourTarget';
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -117,10 +118,10 @@ export default function MomoAutoCategorizeScreen() {
         const filed = done - failed;
         const rest = total - filed;
         Alert.alert(
-            `${filed} transaction${filed === 1 ? '' : 's'} filed`,
-            rest > 0 ? `${rest} still waiting${failed ? ` (${failed} couldn’t be filed just now)` : ''}.` : 'All caught up.',
+            `${filed} transaction${filed === 1 ? '' : 's'} sorted`,
+            rest > 0 ? `${rest} still waiting${failed ? ` (${failed} couldn’t be sorted just now)` : ''}.` : 'All caught up.',
             rest > 0
-                ? [{ text: 'Later', style: 'cancel', onPress: () => (filed > 0 ? finishToGrow(() => router.back()) : router.back()) }, { text: 'Confirm the rest', onPress: () => router.replace('/momo-confirm' as any) }]
+                ? [{ text: 'Later', style: 'cancel', onPress: () => (filed > 0 ? finishToGrow(() => router.back()) : router.back()) }, { text: 'Sort the rest', onPress: () => router.replace('/momo-confirm' as any) }]
                 : [{ text: 'Done', onPress: () => (filed > 0 ? finishToGrow(() => router.back()) : router.back()) }],
         );
         setFiling(null);
@@ -200,7 +201,7 @@ export default function MomoAutoCategorizeScreen() {
     return (
         <View style={styles.root}>
             <Stack.Screen options={{ headerShown: false }} />
-            <ScreenHeader title="Auto-categorize" />
+            <ScreenHeader title="Sort them together" />
             {plan.isLoading || pending.isLoading ? (
                 <View style={styles.center}>
                     <ActivityIndicator color={colors.blue} size="large" />
@@ -215,7 +216,7 @@ export default function MomoAutoCategorizeScreen() {
                 </View>
             ) : (
                 <>
-                    <ScrollView contentContainerStyle={styles.list}>
+                    <TourTarget id="sort-many" style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.list}>
                         {sure.length > 0 && (
                             <>
                                 <View style={styles.summary}>
@@ -251,7 +252,7 @@ export default function MomoAutoCategorizeScreen() {
                                                         <View style={[styles.boxSmall, on && styles.boxOn]}>{on && <Check size={11} color="#FFFFFF" strokeWidth={3} />}</View>
                                                         <View style={{ flex: 1 }}>
                                                             <Text style={styles.itemWho} numberOfLines={1}>{who(c)}</Text>
-                                                            <Text style={styles.itemMeta}>{day(c?.occurred_at)} · {p.source === 'HISTORY' ? 'as you filed them before' : p.source === 'BUSINESS' ? 'a payment to a business' : `${Math.round(p.confidence * 100)}% sure`}</Text>
+                                                            <Text style={styles.itemMeta}>{day(c?.occurred_at)} · {p.source === 'HISTORY' ? 'as you sorted them before' : p.source === 'BUSINESS' ? 'a payment to a business' : `${Math.round(p.confidence * 100)}% sure`}</Text>
                                                         </View>
                                                         <Text style={styles.itemAmount}>{c?.direction === 'IN' ? '+' : '−'}{formatKwacha(Number(c?.amount ?? 0))}</Text>
                                                     </Pressable>
@@ -281,13 +282,13 @@ export default function MomoAutoCategorizeScreen() {
 
                         {maybeRecorded > 0 && <Text style={styles.note}>{maybeRecorded} may already be in MoneyWise through your wallet, so they’re left for you to check one by one.</Text>}
                         {sure.length === 0 && people.length === 0 && <Text style={styles.empty}>Nothing waiting here.</Text>}
-                    </ScrollView>
+                    </ScrollView></TourTarget>
                     <View style={styles.footer}>
                         {filing && (
                             <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.round((filing.done / Math.max(filing.total, 1)) * 100)}%` }]} /></View>
                         )}
                         <Pressable onPress={file} disabled={toFile === 0 || !!filing} style={({ pressed }) => [styles.fileBtn, (toFile === 0 || !!filing) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}>
-                            <Text style={styles.fileText}>{filing ? `Filing ${filing.done} of ${filing.total}…` : `File ${toFile} transaction${toFile === 1 ? '' : 's'}`}</Text>
+                            <Text style={styles.fileText}>{filing ? `Sorting ${filing.done} of ${filing.total}…` : `Sort ${toFile} transaction${toFile === 1 ? '' : 's'}`}</Text>
                         </Pressable>
                     </View>
                 </>

@@ -85,7 +85,7 @@ export function StepSources({ shell, answers, industries, onSave }: {
     };
 
     return (
-        <BizShell shell={{ ...shell, subtitle: 'Every source is money we record for you, without typing — and it fills in the rest of your setup.', help: 'MoneyWise reads payment alerts, statements and order chats, then records and categorises each transaction with AI. What we find also fills in the next steps. Payments on this phone are set up at the last step. You can add more sources any time in Settings.' }} onContinue={() => onSave({ connected, planned: ['phone_app'] })} continueLabel={chosen ? 'Continue' : 'Skip for now'}>
+        <BizShell shell={{ ...shell, subtitle: 'Every source is money we record for you, without typing — and it fills in the rest of your setup.', help: 'MoneyWise reads payment alerts, statements and order chats, then records and sorts each transaction with AI. What we find also fills in the next steps. Payments on this phone are set up at the last step. You can add more sources any time in Settings.' }} onContinue={() => onSave({ connected, planned: ['phone_app'] })} continueLabel={chosen ? 'Continue' : 'Skip for now'}>
             <View style={{ gap: 12 }}>
                 {cards.map((s, i) => {
                     const on = s.connected(overview);

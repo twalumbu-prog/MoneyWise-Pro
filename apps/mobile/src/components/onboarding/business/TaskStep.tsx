@@ -247,7 +247,7 @@ function ConfirmCategories({ onDone, onError, onNothingFound, round }: FormProps
                 const was = (id: string) => f.transactions.find((t) => `e:${t.id}` === id)?.accountId ?? null;
                 const entries = saved.filter((x) => x.item.kind === 'entry');
                 onDone({
-                    line: saved.map((x) => `${x.item.title.slice(0, 28)} → ${x.accountName || 'Categorised'}`).join(' · '),
+                    line: saved.map((x) => `${x.item.title.slice(0, 28)} → ${x.accountName || 'Sorted'}`).join(' · '),
                     undo: entries.length && entries.length === saved.length && entries.every((x) => was(x.item.id))
                         ? async () => { for (const x of entries) await cashbookService.setEntryAccount(x.item.id.slice(2), was(x.item.id) as string); }
                         : undefined,

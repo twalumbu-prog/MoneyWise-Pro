@@ -7,7 +7,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Plus, User, X, CalendarDays, ArrowDownLeft, ArrowUpRight, Trophy, ChevronLeft, CheckCheck } from 'lucide-react-native';
+import { Search, Plus, User, X, CalendarDays, ArrowDownLeft, ArrowUpRight, ChevronLeft, CheckCheck } from 'lucide-react-native';
 import {
     requisitionService, getStatusConfig, groupByDate, cashbookService, payrollService, isRequestorRole,
 } from 'core';
@@ -18,8 +18,6 @@ import { INFLOW_TABS, getInflowTab, type InflowRow } from '../components/inflows
 import { OfflineNotice } from '../components/OfflineNotice';
 import { NewMenuSheet } from '../components/requisitions/NewMenuSheet';
 import { AccountMenuSheet } from '../components/requisitions/AccountMenuSheet';
-import { WalkthroughCard } from '../components/walkthrough/WalkthroughCard';
-import { walkthroughUi } from '../lib/walkthroughUi';
 import { AnimatedSegmented, AnimatedTabContent } from '../components/AnimatedTabs';
 import { useTabBarSpace } from '../components/navigation/GlassTabBar';
 import { useAuth } from '../context/AuthContext';
@@ -198,13 +196,6 @@ export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => voi
                             <CheckCheck size={18} color={colors.blue} />
                         </Pressable>
                     ) : null}
-                    <Pressable
-                        style={styles.iconBtn}
-                        onPress={walkthroughUi.openList}
-                        accessibilityLabel="Getting started checklist"
-                    >
-                        <Trophy size={18} color={colors.blue} />
-                    </Pressable>
                     <Pressable style={styles.iconBtn} onPress={() => router.push('/schedules')} accessibilityLabel="Schedules">
                         <CalendarDays size={18} color={colors.textMuted} />
                     </Pressable>
@@ -325,11 +316,11 @@ export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => voi
                 </View>
             )}
 
+            <TourTarget id="inbox-list" style={{ flex: 1 }}>
             <AnimatedTabContent tabKey={mode} index={mode === 'inflows' ? 1 : 0} style={{ flex: 1 }}>
             {mode === 'inflows' ? (
                 <SectionList
                     sections={inflowSections}
-                    ListHeaderComponent={<WalkthroughCard />}
                     keyExtractor={(item) => String(item.id)}
                     stickySectionHeadersEnabled={false}
                     contentContainerStyle={styles.list}
@@ -355,7 +346,6 @@ export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => voi
             ) : (
             <SectionList
                 sections={sections}
-                ListHeaderComponent={<WalkthroughCard />}
                 keyExtractor={(item) => String(item.id)}
                 stickySectionHeadersEnabled={false}
                 contentContainerStyle={styles.list}
@@ -395,6 +385,7 @@ export function InboxScreen({ onBack, withTabBar = false }: { onBack?: () => voi
             />
             )}
             </AnimatedTabContent>
+            </TourTarget>
 
             <TourTarget id="inbox-new" style={{ position: 'absolute', right: 20, bottom: fabBottom, width: 56, height: 56, borderRadius: 28 }}>
                 <Pressable

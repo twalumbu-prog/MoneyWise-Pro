@@ -28,7 +28,7 @@ const EARN: { kind: ActivityKind; label: string; href: string }[] = [
     { kind: 'SAVE', label: 'Put money into savings', href: '/savings' },
     { kind: 'PLAN', label: 'Plan a bill', href: '/schedules' },
     { kind: 'DEBT', label: 'Track a debt', href: '/schedules?view=debts' },
-    { kind: 'CONFIRM', label: 'Categorise a transaction', href: '/inbox' },
+    { kind: 'CONFIRM', label: 'Sort a transaction', href: '/inbox' },
     { kind: 'LOG', label: 'Log money in or out', href: '/manual-entry' },
 ];
 

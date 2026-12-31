@@ -14,7 +14,7 @@ import { AnimatedCheckbox } from '../personal/AnimatedCheckbox';
 import { Card, kw, text } from './ui';
 
 const POINTS = [
-    { Icon: ReceiptText, title: 'Your books keep themselves', body: 'Mobile money SMS, bank alerts and WhatsApp payment proofs become recorded, categorised transactions. No typing.' },
+    { Icon: ReceiptText, title: 'Your books keep themselves', body: 'Mobile money SMS, bank alerts and WhatsApp payment proofs become recorded, sorted transactions. No typing.' },
     { Icon: Wallet, title: 'Get paid faster', body: 'A store, payment links and invoices that customers pay by mobile money or card.' },
     { Icon: ShieldCheck, title: 'Stay in control of spending', body: 'Staff ask, you approve with one tap, and every kwacha comes back with a receipt. Payroll included.' },
     { Icon: FileText, title: 'Know your profit, any day', body: 'Live reports that are ready for the bank, investors and ZRA.' },

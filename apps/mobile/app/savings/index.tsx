@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTourReady } from '../../src/lib/tour';
 import { TourTarget } from '../../src/components/walkthrough/TourTarget';
 import { View, Text, Pressable, ScrollView, StyleSheet, Image, RefreshControl, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +43,7 @@ export default function SavingsScreen() {
     const qc = useQueryClient();
     const [tab, setTab] = useState<Tab>(tabFrom(params.tab) ?? 'WISHLIST');
     useEffect(() => { const next = tabFrom(params.tab); if (next) setTab(next); }, [params.tab]);
+    useTourReady(['savings-create'], () => setTab('GOAL'));
     const challenges = tab === 'CHALLENGES';
     const [createOpen, setCreateOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);

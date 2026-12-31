@@ -123,7 +123,7 @@ export default function MomoCapturesScreen() {
 
             {tab === 'PENDING' && (list.data?.length ?? 0) > AUTO_CATEGORIZE_FROM && (
                 <Pressable onPress={() => router.push('/momo-auto-categorize')} style={({ pressed }) => [styles.confirmAll, styles.autoAll, pressed && { opacity: 0.85 }]}>
-                    <Text style={styles.confirmAllText}>Auto-categorize {list.data!.length}</Text>
+                    <Text style={styles.confirmAllText}>Sort {list.data!.length}</Text>
                     <Text style={styles.confirmAllSub}>MoneyWise files the ones it’s sure about. You check them first.</Text>
                 </Pressable>
             )}

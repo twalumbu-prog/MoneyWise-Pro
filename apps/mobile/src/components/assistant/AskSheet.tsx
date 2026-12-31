@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -6,6 +6,7 @@ import { GlassView } from 'expo-glass-effect';
 import { useRouter, type Href } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { AskRow } from './AskRow';
+import { TourTarget } from '../walkthrough/TourTarget';
 import { AstroidIcon } from '../icons/AstroidIcon';
 import { hapticTick } from '../../lib/haptics';
 import { assistantRoute, setAskBox, useAskBox } from '../../lib/barState';
@@ -22,7 +23,7 @@ const HEIGHT = SYSTEM_SHEET.around + SYSTEM_BAR.height + SYSTEM_SHEET.over + ASK
  * It has to be drawn by the page, not over the tabs: only what is in the page lies *behind* the bar. So each tab's screen ends with one.
  * Swiping it down (or its arrow) hides it: Intelligence returns to the bar, the + moves just above it, and its menu offers the box back.
  */
-export function AskSheet() {
+export function AskSheet({ tour }: { tour?: boolean }) {
     const router = useRouter();
     const wanted = useAskBox();
     const reduced = useReducedMotion();
@@ -43,12 +44,13 @@ export function AskSheet() {
     const slide = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
     if (!mounted) return null;
+    const row = (children: ReactNode) => (tour ? <TourTarget id="ask-box" style={s.row}>{children}</TourTarget> : <View style={s.row}>{children}</View>);
 
     return (
         <GestureDetector gesture={swipe}>
             <Animated.View style={[s.wrap, slide]}>
                 <GlassView glassEffectStyle="regular" colorScheme="light" tintColor="rgba(255,255,255,0.72)" style={s.glass}>
-                    <View style={s.row}>
+                    {row(<>
                         <Pressable onPress={() => router.navigate(assistantRoute() as Href)} hitSlop={6} style={s.side} accessibilityRole="button" accessibilityLabel="Open Intelligence">
                             <AstroidIcon size={20} color="#303030" />
                         </Pressable>
@@ -59,7 +61,7 @@ export function AskSheet() {
                                 </Pressable>
                             )}
                         />
-                    </View>
+                    </>)}
                 </GlassView>
             </Animated.View>
         </GestureDetector>

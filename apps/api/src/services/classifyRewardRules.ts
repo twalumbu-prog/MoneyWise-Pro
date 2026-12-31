@@ -49,9 +49,9 @@ export function categoryChanges(added: Map<string, number>, chart: ChartAccount[
 export function reminderMessage(who: string, sender: { classifiedToday: boolean; xpToday: number }): { title: string; body: string } {
     if (sender.classifiedToday && sender.xpToday > 0) {
         return {
-            title: `${who} classified their money today 🎉`,
-            body: `They earned ${sender.xpToday} discipline points and sent you a reminder. Classify yours and keep up with them.`,
+            title: `${who} sorted their money today 🎉`,
+            body: `They earned ${sender.xpToday} discipline points and sent you a reminder. Sort yours and keep up with them.`,
         };
     }
-    return { title: `${who} sent you a reminder 👋`, body: 'You have transactions waiting to be classified. A minute is enough, and it earns you discipline points.' };
+    return { title: `${who} sent you a reminder 👋`, body: 'You have transactions waiting to be sorted. A minute is enough, and it earns you discipline points.' };
 }

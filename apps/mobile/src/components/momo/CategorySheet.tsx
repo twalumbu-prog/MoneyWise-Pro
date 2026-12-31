@@ -164,7 +164,7 @@ function Body({ kinds, value, amount, isIn, walletName, accounts, likely, accoun
             <View style={[styles.sheet, { height }]} pointerEvents={done ? 'none' : 'auto'}>
                 <View style={styles.handle} />
                 <View style={styles.header}>
-                    <Text style={styles.title} accessibilityRole="header">Categorise this transaction</Text>
+                    <Text style={styles.title} accessibilityRole="header">Sort this transaction</Text>
                     <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close"><X size={20} color={colors.textMuted} /></Pressable>
                 </View>
 

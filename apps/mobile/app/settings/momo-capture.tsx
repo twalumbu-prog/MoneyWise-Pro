@@ -180,7 +180,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                                 />
                                 <Row
                                     border icon={<Landmark size={18} color={colors.blue} />} label="Bank messages"
-                                    sub={anyOn ? 'Also reads alerts from banks like FNB and Zanaco. You confirm each one.' : 'Turn on Notifications or SMS first.'}
+                                    sub={anyOn ? 'Also reads alerts from banks like FNB and Zanaco. You sort each one.' : 'Turn on Notifications or SMS first.'}
                                     right={<Switch value={banks && anyOn} disabled={!anyOn} onValueChange={toggleBanks} trackColor={{ true: colors.blue }} />}
                                 />
                             </>
@@ -266,7 +266,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                     />
                     <Row border
                         icon={<Inbox size={18} color={colors.blue} />} label="Review captured" onPress={() => router.push('/momo-captures')}
-                        sub={s ? (s.pendingCount ? `${s.pendingCount} waiting for you to confirm` : 'Nothing waiting') : ' '}
+                        sub={s ? (s.pendingCount ? `${s.pendingCount} waiting for you to sort` : 'Nothing waiting') : ' '}
                         right={<ChevronRight size={18} color={colors.textFaint} />}
                     />
                     <Row
@@ -288,7 +288,7 @@ Balances set from your newest messages: ${set.map((b) => `${b.name} K${Number(b.
                         <Text style={[styles.sectionLabel, { marginTop: 24 }]}>BOOKING</Text>
                         <View style={styles.card}>
                             <Row
-                                label="Classify automatically" sub="Only what you’ve classified the same way at least 5 times. You can undo any of them."
+                                label="Sort automatically" sub="Only what you’ve sorted the same way at least 5 times. You can undo any of them."
                                 right={<Switch value={s.autoPost} onValueChange={(v) => save.mutate({ autoPost: v })} trackColor={{ true: colors.blue }} />}
                             />
                             <Choice border label="A separate account per provider" sub="MTN MoMo, Airtel Money… balances you can match to your phone" selected={s.destination === 'PROVIDER'} onPress={() => save.mutate({ destination: 'PROVIDER' })} />
