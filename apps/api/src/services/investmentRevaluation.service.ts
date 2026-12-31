@@ -49,7 +49,14 @@ export async function revalueOrg(orgId: string, userId?: string | null): Promise
         const { data: acct } = await supabase.from('accounts').select('id').eq('organization_id', orgId).eq('code', `INV-${h.targetId.slice(0, 8).toUpperCase()}`).maybeSingle();
         if (!acct) { out.push({ target: h.name, value, ledgerBefore: 0, posted: 0, status: 'skipped', note: 'No investment account in the ledger.' }); continue; }
         const before = await balanceOf(acct.id);
-        const delta = r2(value - before);
+        // A confirmed withdrawal whose money isn't booked against this account is still in its balance: not a market loss.
+        const { data: cashedIn } = await supabase.from('investment_withdrawals').select('amount, received_ref, received_via').eq('investor_organization_id', orgId).eq('investment_target_id', h.targetId).eq('status', 'CONFIRMED');
+        let unbooked = 0;
+        for (const w of cashedIn ?? []) {
+            const { data: entry } = (w as any).received_via === 'TRANSACTION' ? await supabase.from('cashbook_entries').select('account_id').eq('id', (w as any).received_ref).maybeSingle() : { data: null };
+            if ((entry as any)?.account_id !== acct.id) unbooked += Number((w as any).amount);
+        }
+        const delta = r2(value + unbooked - before);
         if (Math.abs(delta) < 0.01) { out.push({ target: h.name, value, ledgerBefore: before, posted: 0, status: 'in_step' }); continue; }
         if (Math.abs(delta) > Math.max(50, value * MAX_AUTO_SHARE)) { out.push({ target: h.name, value, ledgerBefore: before, posted: 0, status: 'needs_review', note: `The ledger is K${before} but the holding is worth K${value}. That is too large to book as a market move; check the deposits.` }); continue; }
 

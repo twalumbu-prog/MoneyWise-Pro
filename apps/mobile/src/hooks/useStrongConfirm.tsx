@@ -23,9 +23,9 @@ export function useStrongConfirm() {
     const canBio = config.biometric && biometric.available;
     const label = biometricLabel(biometric.kind, Platform.OS === 'ios');
 
-    const confirm = (what: string) => new Promise<boolean>((resolve) => {
+    const confirm = (what: string, note = "This can't be reversed.") => new Promise<boolean>((resolve) => {
         if (!user?.id || !config.enabled) {
-            Alert.alert('Please confirm', `${what}\n\nThis can't be reversed.`, [
+            Alert.alert('Please confirm', `${what}\n\n${note}`, [
                 { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
                 { text: 'Confirm', onPress: () => resolve(true) },
             ], { cancelable: true, onDismiss: () => resolve(false) });

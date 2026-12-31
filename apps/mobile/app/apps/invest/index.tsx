@@ -8,6 +8,8 @@ import { useInvestorAccounts } from '../../../src/hooks/useInvestorAccounts';
 import { InvestApplicationsBanner } from '../../../src/components/invest/InvestApplicationsBanner';
 import { InvestLogo } from '../../../src/components/invest/InvestLogo';
 import { ScreenHeader } from '../../../src/components/ScreenHeader';
+import { AnimatedSegmented, AnimatedTabContent } from '../../../src/components/AnimatedTabs';
+import { MyPortfolio } from '../../../src/components/invest/MyPortfolio';
 import { FundRow } from '../../../src/components/invest/FundRow';
 import { cardBorder, colors, fonts, radius, textQuiet } from '../../../src/theme/tokens';
 
@@ -15,6 +17,7 @@ import { cardBorder, colors, fonts, radius, textQuiet } from '../../../src/theme
 export default function InvestHomeScreen() {
     const router = useRouter();
     const [search, setSearch] = useState('');
+    const [tab, setTab] = useState<'funds' | 'mine'>('funds');
     const providers = useInvestProviders();
     const loading = useInvestLoading();
     const { accounts, accountFor } = useInvestorAccounts();
@@ -48,7 +51,14 @@ export default function InvestHomeScreen() {
                 />
             </View>
 
+            <AnimatedSegmented
+                value={tab} onChange={(v) => setTab(v as 'funds' | 'mine')}
+                trackStyle={styles.tabs} itemStyle={styles.tab} indicatorStyle={styles.tabOn}
+                items={(['funds', 'mine'] as const).map((v) => ({ value: v, label: v === 'funds' ? 'Investments' : 'My portfolio', content: <Text style={[styles.tabText, tab === v && styles.tabTextOn]}>{v === 'funds' ? 'Investments' : 'My portfolio'}</Text> }))}
+            />
 
+            <AnimatedTabContent tabKey={tab} index={tab === 'mine' ? 1 : 0} style={{ flex: 1 }}>
+            {tab === 'mine' ? <MyPortfolio providers={providers} search={search} onBrowse={() => setTab('funds')} /> : (
             <TourTarget id="invest-list" style={{ flex: 1 }}>
             <FlatList
                 data={groups}
@@ -93,6 +103,8 @@ export default function InvestHomeScreen() {
                 )}
             />
             </TourTarget>
+            )}
+            </AnimatedTabContent>
         </View>
     );
 }
@@ -104,6 +116,11 @@ const styles = StyleSheet.create({
         backgroundColor: colors.chipActiveBg, borderRadius: radius.pill, paddingHorizontal: 16, height: 48,
     },
     searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: colors.text },
+    tabs: { flexDirection: 'row', padding: 4, marginHorizontal: 16, marginTop: 12, backgroundColor: colors.chipActiveBg, borderRadius: radius.pill },
+    tab: { flex: 1, paddingVertical: 9, borderRadius: radius.pill, alignItems: 'center' },
+    tabOn: { backgroundColor: colors.surface, borderRadius: radius.pill, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+    tabText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.textMuted },
+    tabTextOn: { color: colors.text },
     list: { padding: 16, paddingTop: 12, gap: 24 },
     group: { gap: 8 },
     groupHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },

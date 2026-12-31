@@ -10,6 +10,7 @@ import {
     getMyPortfolio, setHoldingValue, getPortalView, postPortalTotals, postPortalOrderBook, listFunds, fundSeries, myFunds, saveFund, addFundPrices, deleteFundPrice, checkKycDocument, faceMatchStatusHandler, startFaceMatchHandler,
     nrcStatusHandler, checkNrcHandler,
 } from '../controllers/invest.controller';
+import { listWithdrawals, requestWithdrawal, closeWithdrawal, registeredPayout } from '../controllers/investWithdrawal.controller';
 
 const router = Router();
 
@@ -23,6 +24,11 @@ router.post('/confirm/:reference', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN'
 // Investor side: connect / register an account with a company.
 router.get('/my-accounts', listMyInvestorAccounts);
 router.get('/portfolio', getMyPortfolio);
+// Taking money out: an emailed request to the company, which pays the investor itself.
+router.get('/withdrawals', listWithdrawals);
+router.get('/withdrawals/bank/:targetId', registeredPayout);
+router.post('/withdrawals', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), requestWithdrawal);
+router.post('/withdrawals/:id/close', requireRole(['CASHIER', 'ACCOUNTANT', 'ADMIN']), closeWithdrawal);
 
 // Real fund prices: everyone reads them; only the investment company itself (an ADMIN or ACCOUNTANT) lists funds and sends prices.
 router.get('/funds', listFunds);

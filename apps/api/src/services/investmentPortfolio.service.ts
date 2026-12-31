@@ -9,6 +9,7 @@
 import { supabase } from '../lib/supabase';
 import { positionsFor } from './fundPrices.service';
 import type { Position } from './fundPrices.service';
+import { redeemUnits } from '../utils/redeemUnits';
 
 const round2 = (n: number) => Math.round(Number(n) * 100) / 100;
 
@@ -86,7 +87,11 @@ export async function getPortfolio(orgId: string) {
     let positions: Position[] = [];
     try {
         const priced = await positionsFor(rows.map((r) => ({ investment_target_id: r.investment_target_id, product_name: r.product_name ?? null, amount: r.amount, at: r.at, units: r.units ?? null })));
-        positions = priced.positions;
+        // Confirmed withdrawals come off what is held. Before the table exists there are none.
+        const { data: out } = await supabase.from('investment_withdrawals').select('fund_id, units_redeemed').eq('investor_organization_id', orgId).eq('status', 'CONFIRMED');
+        const redeemed = redeemUnits(priced.positions, (out ?? []).map((w: any) => ({ fundId: w.fund_id, units: Number(w.units_redeemed ?? 0) })));
+        positions = redeemed.positions;
+        for (const h of holdings) h.invested = round2(h.invested - (redeemed.removed.get(h.targetId) ?? 0));
         for (const h of holdings) {
             if (priced.unmatchedTargets.has(h.targetId)) continue;
             const mine = positions.filter((p) => p.targetId === h.targetId);
@@ -98,6 +103,8 @@ export async function getPortfolio(orgId: string) {
             h.valuedAt = mine.map((p) => p.asOf).sort().pop() ?? null;
         }
     } catch (e) { console.error('[Portfolio] could not value from fund prices:', e); }
+    // A company everything was taken out of is no longer a holding.
+    holdings.splice(0, holdings.length, ...holdings.filter((h) => h.invested > 0.005 || positions.some((x) => x.targetId === h.targetId)));
     const invested = round2(holdings.reduce((s, h) => s + h.invested, 0));
     const currentValue = round2(holdings.reduce((s, h) => s + h.currentValue, 0));
     const gain = round2(currentValue - invested);

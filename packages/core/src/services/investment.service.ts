@@ -33,7 +33,7 @@ export interface PortfolioHolding {
 }
 
 /** One time money was put into a fund. `confirmed` is false while the units are our own estimate. */
-export interface FundPurchase { date: string; amount: number; units: number; price: number; confirmed: boolean }
+export interface FundPurchase { date: string; amount: number; units: number; price: number; confirmed: boolean; /** How much of this deposit has since been withdrawn. */ takenOut?: number }
 
 /** What the person holds in one fund, worked out from the fund's real prices. */
 export interface FundPosition {
@@ -47,6 +47,16 @@ export interface Portfolio {
     holdings: PortfolioHolding[];
     positions?: FundPosition[];
     totals: { invested: number; currentValue: number; gain: number; gainPct: number };
+}
+
+export interface WithdrawalPayout { bankName?: string; accountNumber?: string; accountName?: string }
+export interface InvestmentWithdrawal {
+    id: string; targetId: string; fundId: string; amount: number; everything: boolean; payout: WithdrawalPayout;
+    /** PENDING until the money shows up in the investor's bank records, or they say it has. */
+    status: 'PENDING' | 'CONFIRMED' | 'CANCELLED'; createdAt: string;
+    receivedAmount: number | null; receivedOn: string | null; receivedVia: 'TRANSACTION' | 'STATEMENT' | 'MANUAL' | null; receivedAccount: string | null;
+    /** True on the one read that found the money, so holdings can be refreshed. */
+    justConfirmed?: boolean;
 }
 
 export type InvestorAccountStatus = 'PENDING_REVIEW' | 'INFO_REQUESTED' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED';
@@ -155,6 +165,20 @@ export const investmentService = {
     /** The caller's account or application with each company they have approached. */
     getPortfolio(): Promise<Portfolio> {
         return apiJson<Portfolio>('/investments/portfolio');
+    },
+    getWithdrawals(): Promise<InvestmentWithdrawal[]> {
+        return apiJson<InvestmentWithdrawal[]>('/investments/withdrawals');
+    },
+    /** The bank account registered with a company, which is where it pays. Empty when MoneyWise doesn't hold it. */
+    getRegisteredBank(targetId: string): Promise<{ bank: WithdrawalPayout }> {
+        return apiJson(`/investments/withdrawals/bank/${encodeURIComponent(targetId)}`);
+    },
+    /** Emails the company a request to take money out. Nothing moves until the company pays. */
+    requestWithdrawal(body: { fundId: string; amount: number; everything: boolean }): Promise<InvestmentWithdrawal> {
+        return apiJson('/investments/withdrawals', { method: 'POST', body: JSON.stringify(body) });
+    },
+    closeWithdrawal(id: string, action: 'CONFIRM' | 'CANCEL' | 'REOPEN'): Promise<InvestmentWithdrawal> {
+        return apiJson(`/investments/withdrawals/${encodeURIComponent(id)}/close`, { method: 'POST', body: JSON.stringify({ action }) });
     },
     /** Records what one holding is worth today (there is no live price feed from the companies). */
     setHoldingValue(targetId: string, value: number): Promise<PortfolioHolding> {

@@ -190,7 +190,7 @@ export interface Position {
     fundId: string; targetId: string; name: string; units: number; invested: number; averagePrice: number; latestNav: number; asOf: string; stale: boolean;
     value: number; gain: number; gainPct: number;
     /** Each time money was put in, oldest first. `price` is what one unit cost; `confirmed` means the units came from the company, not our estimate. */
-    purchases: { date: string; amount: number; units: number; price: number; confirmed: boolean }[];
+    purchases: { date: string; amount: number; units: number; price: number; confirmed: boolean; takenOut?: number }[];
 }
 
 /**
