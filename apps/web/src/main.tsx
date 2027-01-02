@@ -14,9 +14,6 @@ import { queryClient, persister, CACHE_BUSTER, MAX_CACHE_AGE_MS } from './lib/qu
 initCore()
 captureReferralFromUrl()
 
-// <SpeedInsights/> lives inside App.tsx (within the Router), not here — it needs
-// useLocation() to track SPA route changes. See SpeedInsightsRouteTracker.
-
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
         <PersistQueryClientProvider

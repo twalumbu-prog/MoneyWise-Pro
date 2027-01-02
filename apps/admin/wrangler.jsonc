@@ -9,5 +9,5 @@
         "not_found_handling": "single-page-application",
         "run_worker_first": ["/api", "/api/*"]
     },
-    "vars": { "API_ORIGIN": "https://money-wise-pro-api.vercel.app" }
+    "services": [{ "binding": "API", "service": "moneywise-api" }]
 }

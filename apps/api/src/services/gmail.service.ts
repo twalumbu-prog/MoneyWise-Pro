@@ -11,7 +11,7 @@ import { passesPrefilter, classifyEmail } from './emailIntent.service';
  *
  * Env (set on the PROD API — the callback and the cron both run there):
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  OAuth client (Google Cloud → APIs & Services → Credentials, type "Web application")
- *   GOOGLE_OAUTH_REDIRECT_URI               optional, default https://money-wise-pro-api.vercel.app/integrations/gmail/callback
+ *   GOOGLE_OAUTH_REDIRECT_URI               optional, default https://moneywise.blueopus.cloud/api/integrations/gmail/callback
  *   MESSAGING_TOKEN_KEY                     32-byte key for token encryption at rest (shared with Meta)
  *
  * gmail.readonly is a Google "restricted" scope: until the app passes Google verification + the CASA assessment,
@@ -28,7 +28,7 @@ const SKIP_LABELS = ['SPAM', 'TRASH', 'DRAFT'];
 export class GmailAuthError extends Error {}
 
 export const redirectUri = () =>
-    process.env.GOOGLE_OAUTH_REDIRECT_URI || 'https://money-wise-pro-api.vercel.app/integrations/gmail/callback';
+    process.env.GOOGLE_OAUTH_REDIRECT_URI || 'https://moneywise.blueopus.cloud/api/integrations/gmail/callback';
 export const isGmailConfigured = () =>
     !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.MESSAGING_TOKEN_KEY);
 

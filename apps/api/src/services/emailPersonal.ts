@@ -54,7 +54,7 @@ export const unsubscribeTokenValid = (userId: string, token: string) => {
     const a = Buffer.from(unsubscribeToken(userId)); const b = Buffer.from(String(token ?? ''));
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
-const apiBase = () => (process.env.API_PUBLIC_URL || 'https://money-wise-pro-api.vercel.app').replace(/\/$/, '');
+const apiBase = () => (process.env.API_PUBLIC_URL || 'https://moneywise.blueopus.cloud/api').replace(/\/$/, '');
 export const unsubscribeUrl = (userId: string) => `${apiBase()}/email-prefs/unsubscribe?u=${encodeURIComponent(userId)}&t=${unsubscribeToken(userId)}`;
 
 /** Headers that tell Gmail/Outlook this is mail the person can opt out of (one tap), which is what keeps it out of spam. */

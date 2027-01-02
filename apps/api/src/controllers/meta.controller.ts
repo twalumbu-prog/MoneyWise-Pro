@@ -157,7 +157,7 @@ export const metaDataDeletion = async (req: Request, res: Response) => {
     if (!parsed) return res.status(400).json({ error: 'Invalid signed request' });
     try {
         const code = await deleteMetaUserData(parsed.userId);
-        const base = process.env.API_PUBLIC_URL || 'https://money-wise-pro-api.vercel.app';
+        const base = process.env.API_PUBLIC_URL || 'https://moneywise.blueopus.cloud/api';
         res.json({ url: `${base}/integrations/meta/data-deletion/${code}`, confirmation_code: code });
     } catch (e: any) {
         console.error('[Meta] data deletion failed:', e?.message);

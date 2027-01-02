@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { usePersonalAccount } from './hooks/usePersonalAccount';
 import { onboardingService } from './services/onboarding.service';
@@ -241,19 +240,6 @@ const HomeRedirect = () => {
     return <Dashboard />;
 };
 
-// MoneyWise Pro is a client-side-routed SPA (react-router, no full page
-// reloads between screens). <SpeedInsights/>'s Web Vitals collection is tied
-// to the browser's real navigation event, which only fires once per hard
-// load — without this, a user could navigate the whole app for an hour and
-// only ever report ONE measurement. Passing `route` re-triggers collection on
-// every in-app navigation, so it needs useLocation() and must live inside
-// <Router>, not in main.tsx (which found b/c only 1 LCP + 3 FCP/TTFB/CLS
-// datapoints were recorded across an entire real user session on 2026-07-10).
-const SpeedInsightsRouteTracker: React.FC = () => {
-    const location = useLocation();
-    return <SpeedInsights route={location.pathname} />;
-};
-
 import { AchievementsProvider } from './context/AchievementsContext';
 
 function App() {
@@ -264,7 +250,6 @@ function App() {
             <ReferralClaimer />
             <Router>
                 <AchievementsProvider>
-                    <SpeedInsightsRouteTracker />
                     <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-[#0B57D0]" /></div>}>
                     <Routes>
                         <Route path="/login" element={<Login />} />
