@@ -59,6 +59,10 @@ export default function BillsScreen() {
                                     <Text style={styles.tileText}>{label}</Text>
                                 </Pressable>
                             ))}
+                            <Pressable onPress={() => router.push('/bills/school-fees')} style={({ pressed }) => [styles.tile, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="School fees">
+                                <Image source={SERVICE_ART.school} style={styles.art} resizeMode="contain" accessibilityIgnoresInvertColors />
+                                <Text style={styles.tileText}>School fees</Text>
+                            </Pressable>
                         </View></TourTarget>
                     ) : <Text style={styles.note}>Only a workspace admin can pay bills. You can see what has been paid.</Text>}
 

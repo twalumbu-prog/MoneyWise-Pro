@@ -171,6 +171,8 @@ export type {
 export { lencoService } from './services/lenco.service';
 export { billsService } from './services/bills.service';
 export type { BillProduct, BillPayment, BillsStatus } from './services/bills.service';
+export { schoolFeesService } from './services/schoolFees.service';
+export type { FeeChild, FeeLine, FeeQuote, FeeStarted, FeeStatus, FeeCart, FeeChildCart, FeeCatalog, FeeCategory, FeeService, FeeDiscount, FeeTerm } from './services/schoolFees.service';
 export { investmentService } from './services/investment.service';
 export type { Portfolio, PortfolioHolding, FundPosition, FundPurchase, InvestmentWithdrawal, WithdrawalPayout } from './services/investment.service';
 export { savingsService } from './services/savings.service';

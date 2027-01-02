@@ -23,12 +23,12 @@ const look = ({ method, bankCode, bankName }: AccountKind): { label: string; bg:
 
 export const accountKindLabel = (kind: AccountKind) => look(kind).label;
 
-/** The provider's mark and name in one coloured pill: the same wherever an account is shown. */
-export function AccountTag(kind: AccountKind) {
+/** The provider's mark and name in one coloured pill: the same wherever an account is shown. `plain` drops the fill (lists). */
+export function AccountTag({ plain, ...kind }: AccountKind & { plain?: boolean }) {
     const { label, bg, ink } = look(kind);
     const code = (kind.bankCode ?? '').toUpperCase();
     return (
-        <View style={[s.tag, { backgroundColor: bg }]}>
+        <View style={[s.tag, plain ? s.plain : { backgroundColor: bg }]}>
             {kind.method === 'MONEYWISE' ? <MoneywiseMark color={ink} height={10} />
                 : kind.method === 'BANK' ? <BankAvatar name={label} size={16} />
                     : <ProviderMark provider={code} size={code === 'MTN' ? 18 : 13} fallback={Smartphone} />}
@@ -39,5 +39,6 @@ export function AccountTag(kind: AccountKind) {
 
 const s = StyleSheet.create({
     tag: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 180, minHeight: 22, paddingLeft: 6, paddingRight: 9, borderRadius: 999 },
+    plain: { paddingLeft: 0, paddingRight: 0 },
     text: { flexShrink: 1, fontFamily: fonts.bodyMedium, fontSize: 11 },
 });

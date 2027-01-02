@@ -41,7 +41,7 @@ const Row: React.FC<{ r: SavedRecipient; bankNames: Record<string, string>; onPi
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text style={s.name} numberOfLines={1}>{r.name ?? 'Saved recipient'}</Text>
                 <View style={s.detailRow}>
-                    <AccountTag {...kind} />
+                    <AccountTag {...kind} plain />
                     {!!sub && <Text style={s.sub} numberOfLines={1}>{sub}</Text>}
                 </View>
             </View>

@@ -10,6 +10,7 @@ export const SERVICE_ART = {
     electricity: require('../../../assets/service-icons/electricity.png'),
     water: require('../../../assets/service-icons/water.png'),
     tv: require('../../../assets/service-icons/tv.png'),
+    school: require('../../../assets/service-icons/school.png'),
 } satisfies Record<string, ImageSourcePropType>;
 
 /** The tile a picture sits in, the same on Home and on Bills: a very light grey fill and no outline. */
